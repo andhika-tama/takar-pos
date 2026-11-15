@@ -41,7 +41,7 @@ final class ReceiveStock
                 $unit = $units[$line['product_unit_id']];
                 $base = $line['quantity'] * $unit->factor;
 
-                $receipt->items()->create($line);
+                $receipt->items()->create($line + ['unit_factor' => $unit->factor]);
                 StockMovement::record($unit->product, $base, 'purchase', $by, source: $receipt);
                 DB::update('UPDATE products SET on_order = GREATEST(0, on_order - ?), cost_price = ? WHERE id = ?',
                     [$base, Money::divide($line['unit_cost'], $unit->factor), $unit->product_id]);

@@ -259,6 +259,8 @@ class CatalogTest extends TestCase
 
     public function test_shop_settings_exist_with_defaults_and_the_owner_edits_them(): void
     {
+        $this->assertSame(1, ShopSetting::count()); // seeded by the migration, not by a page view
+        $this->assertSame(0, DB::table('audit_entries')->where('action', 'shop_setting.created')->count());
         $settings = ShopSetting::current();
         $this->assertSame([1, 'Asia/Jakarta', false, 90, 7, 10000, 1000, 0, null], [
             $settings->id, $settings->time_zone, $settings->tax_enabled, $settings->service_level, $settings->review_period_days,

@@ -93,13 +93,19 @@ class Suppliers extends Component
             return;
         }
 
+        if ($supplier->purchaseReceipts()->exists()) {
+            $this->addError('delete', __(':name has goods received, so it cannot be deleted.', ['name' => $supplier->name]));
+
+            return;
+        }
+
         $supplier->delete();
     }
 
     public function render(): View
     {
         return view('livewire.suppliers', [
-            'suppliers' => Supplier::withCount('products')->orderBy('name')->get(),
+            'suppliers' => Supplier::withCount('products')->withExists('purchaseReceipts')->orderBy('name')->get(),
             'confirming' => $this->confirmingId ? Supplier::findOrFail($this->confirmingId) : null,
         ])->title(__('Suppliers'));
     }

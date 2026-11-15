@@ -17,6 +17,8 @@ class PriceChange extends Model
 
     public $timestamps = false;
 
+    protected $dateFormat = 'Y-m-d H:i:s.uP'; // keep microseconds: two changes in one second must still order
+
     protected function casts(): array
     {
         return ['tiers' => 'array', 'effective_at' => 'datetime'];

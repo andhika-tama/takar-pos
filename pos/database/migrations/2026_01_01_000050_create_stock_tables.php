@@ -23,6 +23,7 @@ return new class extends Migration
             $table->foreignId('purchase_receipt_id')->constrained()->restrictOnDelete();
             $table->foreignId('product_unit_id')->constrained()->restrictOnDelete();
             $table->integer('quantity');
+            $table->integer('unit_factor'); // the unit's factor when received; factors may be edited later
             $table->bigInteger('unit_cost');
         });
 
@@ -42,6 +43,7 @@ return new class extends Migration
 
         DB::statement('ALTER TABLE purchase_receipt_items
             ADD CONSTRAINT purchase_receipt_items_quantity CHECK (quantity >= 1),
+            ADD CONSTRAINT purchase_receipt_items_unit_factor CHECK (unit_factor >= 1),
             ADD CONSTRAINT purchase_receipt_items_unit_cost CHECK (unit_cost >= 0)');
 
         DB::statement("ALTER TABLE stock_movements

@@ -196,22 +196,31 @@ class ProductUnitTest extends TestCase
     {
         $product = Product::factory()->create();
 
+        // A fresh model per write, so one failed write cannot leave a dirty column that trips the next CHECK.
         foreach ([
-            fn () => $product->baseUnit()->update(['sell_price' => -1]),
-            fn () => ProductUnit::factory()->for($product)->create(['factor' => 0]),
-            fn () => $product->forceFill(['cost_price' => -1])->save(),
-            fn () => $product->forceFill(['stock_on_hand' => -1])->save(),
-            fn () => $product->forceFill(['on_order' => -1])->save(),
-        ] as $i => $write) {
+            'product_units_sell_price' => fn () => $product->baseUnit()->update(['sell_price' => -1]),
+            'product_units_factor' => fn () => ProductUnit::factory()->for($product)->create(['factor' => 0]),
+            'products_cost_price' => fn () => Product::find($product->id)->forceFill(['cost_price' => -1])->save(),
+            'products_stock_on_hand' => fn () => Product::find($product->id)->forceFill(['stock_on_hand' => -1])->save(),
+            'products_on_order' => fn () => Product::find($product->id)->forceFill(['on_order' => -1])->save(),
+        ] as $constraint => $write) {
             try {
                 DB::transaction($write);
-                $this->fail("Write $i was accepted.");
-            } catch (QueryException) {
-                // expected
+                $this->fail("$constraint accepted a bad write.");
+            } catch (QueryException $e) {
+                $this->assertStringContainsString($constraint, $e->getMessage());
             }
         }
 
         $this->assertSame(0, $product->refresh()->stock_on_hand);
+    }
+
+    public function test_price_change_times_keep_their_sub_second_part(): void
+    {
+        $at = now()->setMicrosecond(123456);
+        $change = PriceChange::factory()->create(['effective_at' => $at]);
+
+        $this->assertSame(123456, $change->refresh()->effective_at->microsecond);
     }
 
     public function test_a_purchase_unit_must_belong_to_the_same_product(): void

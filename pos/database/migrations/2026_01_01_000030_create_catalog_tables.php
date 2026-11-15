@@ -59,7 +59,7 @@ return new class extends Migration
             $table->foreignId('product_unit_id')->constrained()->restrictOnDelete();
             $table->bigInteger('sell_price');
             $table->jsonb('tiers')->default('[]');
-            $table->timestampTz('effective_at');
+            $table->timestampTz('effective_at', 6);
             $table->index(['product_unit_id', 'effective_at']);
         });
 

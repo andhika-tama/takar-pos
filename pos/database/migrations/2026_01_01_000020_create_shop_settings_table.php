@@ -9,7 +9,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // One row (id 1), created with defaults by ShopSetting::current(). Rates are basis points.
+        // One row (id 1), seeded below, so no page view or audit entry creates it. Rates are basis points.
         Schema::create('shop_settings', function (Blueprint $table) {
             $table->id();
             $table->string('business_name', 100);
@@ -34,6 +34,8 @@ return new class extends Migration
             ADD CONSTRAINT shop_settings_max_manual_discount_bp CHECK (max_manual_discount_bp BETWEEN 0 AND 10000),
             ADD CONSTRAINT shop_settings_min_margin_bp CHECK (min_margin_bp BETWEEN 0 AND 10000),
             ADD CONSTRAINT shop_settings_default_opening_float CHECK (default_opening_float >= 0)');
+
+        DB::table('shop_settings')->insert(['id' => 1, 'business_name' => config('app.name'), 'created_at' => now(), 'updated_at' => now()]);
     }
 
     public function down(): void

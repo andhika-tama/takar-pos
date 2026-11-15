@@ -40,13 +40,13 @@
                                     class="h-12 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted lg:h-10">
                                     {{ __('Edit') }}
                                 </button>
-                                @if ($supplier->products_count === 0)
+                                @if ($supplier->products_count === 0 && ! $supplier->purchase_receipts_exists)
                                     <button type="button" wire:click="confirmDelete({{ $supplier->id }})"
                                         class="h-12 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted lg:h-10">
                                         {{ __('Delete') }}
                                     </button>
                                 @else
-                                    <span class="self-center text-body-sm text-fg-muted">{{ __(':count products', ['count' => $supplier->products_count]) }}</span>
+                                    <span class="self-center text-body-sm text-fg-muted">{{ $supplier->products_count ? __(':count products', ['count' => $supplier->products_count]) : __('Has goods received') }}</span>
                                 @endif
                             </div>
                         </td>

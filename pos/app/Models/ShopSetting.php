@@ -27,13 +27,6 @@ class ShopSetting extends Model
 
     public static function current(): self
     {
-        if ($settings = static::find(1)) {
-            return $settings;
-        }
-
-        $settings = (new static)->forceFill(['id' => 1, 'business_name' => config('app.name')]);
-        $settings->save();
-
-        return $settings->refresh(); // load the column defaults
+        return static::findOrFail(1); // inserted by the shop_settings migration
     }
 }

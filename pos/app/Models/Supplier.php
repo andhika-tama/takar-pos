@@ -15,6 +15,11 @@ class Supplier extends Model
     /** @use HasFactory<SupplierFactory> */
     use HasFactory;
 
+    public function purchaseReceipts(): HasMany
+    {
+        return $this->hasMany(PurchaseReceipt::class);
+    }
+
     public function products(): HasMany
     {
         return $this->hasMany(Product::class);

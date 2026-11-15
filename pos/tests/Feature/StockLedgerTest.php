@@ -8,6 +8,7 @@ use App\Livewire\Products;
 use App\Livewire\Stock\Adjustments;
 use App\Livewire\Stock\Movements;
 use App\Livewire\Stock\Receipts;
+use App\Livewire\Suppliers;
 use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\PurchaseReceipt;
@@ -58,8 +59,21 @@ class StockLedgerTest extends TestCase
             [$movement->quantity, $movement->type, $movement->source_type, $movement->source_id, $movement->user_id],
         );
         $this->assertSame($this->supplier->id, $receipt->supplier_id);
-        $this->assertSame([[$gulaDus->id, 2, 100_000], [$kopiDus->id, 2, 100_000]],
-            $receipt->items()->orderBy('id')->get()->map(fn ($item) => [$item->product_unit_id, $item->quantity, $item->unit_cost])->all());
+        $this->assertSame([[$gulaDus->id, 2, 100_000, 24], [$kopiDus->id, 2, 100_000, 24]],
+            $receipt->items()->orderBy('id')->get()->map(fn ($item) => [$item->product_unit_id, $item->quantity, $item->unit_cost, $item->unit_factor])->all());
+    }
+
+    public function test_a_supplier_with_receipts_is_not_deleted(): void
+    {
+        [, $dus] = $this->productWithDus(24); // no product names this supplier
+        $this->receive([['product_unit_id' => $dus->id, 'quantity' => 1, 'unit_cost' => 100_000]]);
+
+        Livewire::test(Suppliers::class)
+            ->assertDontSeeHtml('confirmDelete('.$this->supplier->id.')')
+            ->call('delete', $this->supplier->id)
+            ->assertHasErrors('delete');
+
+        $this->assertModelExists($this->supplier);
     }
 
     public function test_the_unit_cost_becomes_the_base_cost_rounded_half_up(): void
