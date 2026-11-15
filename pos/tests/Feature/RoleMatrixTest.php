@@ -6,6 +6,9 @@ use App\Livewire\Categories;
 use App\Livewire\Products;
 use App\Livewire\Settings;
 use App\Livewire\Staff;
+use App\Livewire\Stock\Adjustments;
+use App\Livewire\Stock\Movements;
+use App\Livewire\Stock\Receipts;
 use App\Livewire\Suppliers;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -40,6 +43,9 @@ class RoleMatrixTest extends TestCase
         ['GET', '/categories', '/login', 200, 403, '/login'],
         ['GET', '/suppliers', '/login', 200, 403, '/login'],
         ['GET', '/settings', '/login', 200, 403, '/login'],
+        ['GET', '/stock/receipts', '/login', 200, 403, '/login'],
+        ['GET', '/stock/adjustments', '/login', 200, 403, '/login'],
+        ['GET', '/stock/movements', '/login', 200, 403, '/login'],
     ];
 
     /** Owner-only Livewire components and every action they expose. */
@@ -49,6 +55,9 @@ class RoleMatrixTest extends TestCase
         '/categories' => [Categories::class, ['create', 'edit', 'save', 'cancel', 'confirmDelete', 'delete']],
         '/suppliers' => [Suppliers::class, ['create', 'edit', 'save', 'cancel', 'confirmDelete', 'delete']],
         '/settings' => [Settings::class, ['save']],
+        '/stock/receipts' => [Receipts::class, ['create', 'addLine', 'removeLine', 'save', 'cancel']],
+        '/stock/adjustments' => [Adjustments::class, ['create', 'save', 'cancel']],
+        '/stock/movements' => [Movements::class, ['previousPage', 'nextPage', 'gotoPage']],
     ];
 
     public static function routeCases(): iterable

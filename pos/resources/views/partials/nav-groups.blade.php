@@ -6,6 +6,15 @@
 <x-nav-link :href="route('categories')" :active="request()->routeIs('categories')" class="flex h-12 items-center gap-3 px-6">
     <x-icon.tags class="size-6" />{{ __('Categories') }}
 </x-nav-link>
+<x-nav-link :href="route('stock.receipts')" :active="request()->routeIs('stock.receipts')" class="flex h-12 items-center gap-3 px-6">
+    <x-icon.package-plus class="size-6" />{{ __('Goods received') }}
+</x-nav-link>
+<x-nav-link :href="route('stock.adjustments')" :active="request()->routeIs('stock.adjustments')" class="flex h-12 items-center gap-3 px-6">
+    <x-icon.arrow-up-down class="size-6" />{{ __('Adjustments') }}
+</x-nav-link>
+<x-nav-link :href="route('stock.movements')" :active="request()->routeIs('stock.movements')" class="flex h-12 items-center gap-3 px-6">
+    <x-icon.history class="size-6" />{{ __('Stock history') }}
+</x-nav-link>
 
 <p class="px-6 pt-6 pb-2 text-body-sm text-fg-muted">{{ __('Settings') }}</p>
 <x-nav-link :href="route('settings')" :active="request()->routeIs('settings')" class="flex h-12 items-center gap-3 px-6">

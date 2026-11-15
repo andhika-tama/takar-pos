@@ -15,6 +15,7 @@
                     <th scope="col" class="h-11 px-4">{{ __('Name') }}</th>
                     <th scope="col" class="px-4">{{ __('Category') }}</th>
                     <th scope="col" class="px-4 text-right">{{ __('Units and sell prices') }}</th>
+                    <th scope="col" class="px-4 text-right">{{ __('Stock') }}</th>
                     <th scope="col" class="px-4">{{ __('Status') }}</th>
                     <th scope="col" class="px-4"><span class="sr-only">{{ __('Actions') }}</span></th>
                 </tr>
@@ -31,6 +32,10 @@
                                     · {{ rupiah($unit->sell_price) }}
                                 </span>
                             @endforeach
+                        </td>
+                        <td class="flex flex-wrap items-center gap-2 text-body-sm tabular-nums lg:table-cell lg:px-4 lg:text-right">
+                            <span><span class="lg:hidden">{{ __('Stock') }}: </span>{{ angka($product->stock_on_hand) }} {{ $product->units->first()->name }}</span>
+                            <x-low-stock-badge :product="$product" class="lg:ml-2" />
                         </td>
                         <td class="lg:px-4">
                             @if ($product->deactivated_at)
@@ -58,7 +63,7 @@
                                     {{-- CAT-4: the label says what will happen. --}}
                                     <button type="button" wire:click="confirmRemove({{ $product->id }})"
                                         class="h-12 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted lg:h-10">
-                                        {{ $product->hasHistory() ? __('Deactivate') : __('Delete') }}
+                                        {{ $product->has_history ? __('Deactivate') : __('Delete') }}
                                     </button>
                                 @endif
                             </div>

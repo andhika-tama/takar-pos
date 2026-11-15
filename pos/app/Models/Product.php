@@ -39,6 +39,11 @@ class Product extends Model
         return $this->hasMany(ProductUnit::class);
     }
 
+    public function stockMovements(): HasMany
+    {
+        return $this->hasMany(StockMovement::class);
+    }
+
     public function baseUnit(): ProductUnit
     {
         return $this->units()->where('factor', 1)->firstOrFail();
@@ -50,9 +55,9 @@ class Product extends Model
         return $this->purchase_unit_id ? $this->units()->findOrFail($this->purchase_unit_id) : $this->baseUnit();
     }
 
-    /** CAT-4: a product with history is deactivated, never deleted. */
+    /** CAT-4: a product with history is deactivated, never deleted. Lists use withExists('stockMovements'). */
     public function hasHistory(): bool
     {
-        return false; // Task 8 adds stock movements and Task 10 adds sale items.
+        return $this->stockMovements()->exists(); // Task 10 adds sale_items.
     }
 }
