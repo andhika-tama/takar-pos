@@ -2,7 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Livewire\Categories;
+use App\Livewire\Products;
+use App\Livewire\Settings;
 use App\Livewire\Staff;
+use App\Livewire\Suppliers;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route as RoutingRoute;
@@ -32,11 +36,19 @@ class RoleMatrixTest extends TestCase
         ['GET', '/', '/login', 200, '/pos', '/login'],
         ['GET', '/pos', '/login', 200, 200, '/login'],
         ['GET', '/staff', '/login', 200, 403, '/login'],
+        ['GET', '/products', '/login', 200, 403, '/login'],
+        ['GET', '/categories', '/login', 200, 403, '/login'],
+        ['GET', '/suppliers', '/login', 200, 403, '/login'],
+        ['GET', '/settings', '/login', 200, 403, '/login'],
     ];
 
     /** Owner-only Livewire components and every action they expose. */
     private const OWNER_COMPONENTS = [
         '/staff' => [Staff::class, ['create', 'edit', 'save', 'cancel', 'confirmDeactivate', 'deactivate', 'activate']],
+        '/products' => [Products::class, ['create', 'edit', 'addUnit', 'removeUnit', 'save', 'cancel', 'confirmRemove', 'remove', 'activate']],
+        '/categories' => [Categories::class, ['create', 'edit', 'save', 'cancel', 'confirmDelete', 'delete']],
+        '/suppliers' => [Suppliers::class, ['create', 'edit', 'save', 'cancel', 'confirmDelete', 'delete']],
+        '/settings' => [Settings::class, ['save']],
     ];
 
     public static function routeCases(): iterable

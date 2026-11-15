@@ -1,7 +1,11 @@
 <?php
 
 use App\Http\Controllers\Auth\LoginController;
+use App\Livewire\Categories;
+use App\Livewire\Products;
+use App\Livewire\Settings;
 use App\Livewire\Staff;
+use App\Livewire\Suppliers;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 
@@ -22,5 +26,9 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::middleware('can:owner')->group(function () {
         Route::livewire('/staff', Staff::class)->name('staff');
+        Route::livewire('/products', Products::class)->name('products');
+        Route::livewire('/categories', Categories::class)->name('categories');
+        Route::livewire('/suppliers', Suppliers::class)->name('suppliers');
+        Route::livewire('/settings', Settings::class)->name('settings');
     });
 });
