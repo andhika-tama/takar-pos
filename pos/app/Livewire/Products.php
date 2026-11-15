@@ -94,6 +94,8 @@ class Products extends Component
 
     public function save(): void
     {
+        // $units comes from the client: re-key it so row 0, the base unit, always gets the factor-1 rule.
+        $this->units = array_values($this->units);
         $product = $this->editingId ? Product::findOrFail($this->editingId) : new Product;
         $this->matchUnits($product);
         $data = $this->validate($this->rules($product));
@@ -116,8 +118,8 @@ class Products extends Component
                 $kept[$unit->factor] = $unit->id;
             }
 
-            // One by one, so each deactivation reaches the audit log.
-            $product->units()->whereNotIn('id', $kept)->whereNull('deactivated_at')->get()
+            // One by one, so each deactivation reaches the audit log. The base unit is never deactivated.
+            $product->units()->whereNotIn('id', $kept)->where('factor', '<>', 1)->whereNull('deactivated_at')->get()
                 ->each(fn (ProductUnit $unit) => $unit->forceFill(['deactivated_at' => now()])->save());
             $purchase = (int) $data['purchase_factor'];
             $product->update(['purchase_unit_id' => $purchase === 1 ? null : $kept[$purchase]]);

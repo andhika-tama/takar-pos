@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Livewire\Products;
+use App\Models\Category;
 use App\Models\PriceChange;
 use App\Models\Product;
 use App\Models\ProductUnit;
@@ -81,6 +82,37 @@ class ProductUnitTest extends TestCase
 
         $this->assertSame(1, $product->baseUnit()->factor);
         $this->assertNull($product->baseUnit()->deactivated_at);
+    }
+
+    public function test_re_keyed_units_on_edit_are_refused_and_the_base_unit_stays_active(): void
+    {
+        $product = Product::factory()->create();
+
+        $this->editing($product)
+            ->set('units', [1 => ['id' => null, 'name' => 'dus', 'factor' => '24', 'sell_price' => '80000', 'barcode' => '']])
+            ->set('purchase_factor', '24')
+            ->call('save')
+            ->assertHasErrors(['units.0.factor']);
+
+        $this->assertNull($product->baseUnit()->deactivated_at);
+        $this->assertSame(1, $product->units()->count());
+    }
+
+    public function test_re_keyed_units_on_create_cannot_save_a_product_without_a_base_unit(): void
+    {
+        $category = Category::factory()->create();
+
+        Livewire::test(Products::class)
+            ->call('create')
+            ->set('name', 'Gula')
+            ->set('category_id', $category->id)
+            ->set('cost_price', '12000')
+            ->set('units', [1 => ['id' => null, 'name' => 'dus', 'factor' => '24', 'sell_price' => '80000', 'barcode' => '']])
+            ->set('purchase_factor', '24')
+            ->call('save')
+            ->assertHasErrors(['units.0.factor']);
+
+        $this->assertSame(0, Product::count());
     }
 
     public function test_removing_a_unit_deactivates_it_and_adding_it_back_reuses_it(): void

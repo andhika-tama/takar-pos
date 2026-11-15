@@ -122,7 +122,7 @@
                                         <p class="flex h-12 items-center text-body text-fg-muted">{{ __('1 (base)') }}</p>
                                     </div>
                                 @else
-                                    <x-field :name="'units.'.$i.'.factor'" :label="__('Contains (in :unit)', ['unit' => $units[0]['name']])"
+                                    <x-field :name="'units.'.$i.'.factor'" :label="__('Contains (in :unit)', ['unit' => $units[0]['name'] ?? ''])"
                                         wire:model.live.blur="units.{{ $i }}.factor" inputmode="numeric" autocomplete="off" />
                                 @endif
                             </div>
