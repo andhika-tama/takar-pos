@@ -5,6 +5,8 @@ use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\ReceiptController;
 use App\Livewire\Categories;
 use App\Livewire\Products;
+use App\Livewire\Sales\Index as SalesIndex;
+use App\Livewire\Sales\Show as SalesShow;
 use App\Livewire\Settings;
 use App\Livewire\Staff;
 use App\Livewire\Stock\Adjustments;
@@ -32,6 +34,8 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/sales/{sale}/receipt', [ReceiptController::class, 'show'])->name('sales.receipt');
 
     Route::middleware('can:owner')->group(function () {
+        Route::livewire('/sales', SalesIndex::class)->name('sales.index');
+        Route::livewire('/sales/{sale}', SalesShow::class)->name('sales.show');
         Route::livewire('/staff', Staff::class)->name('staff');
         Route::livewire('/products', Products::class)->name('products');
         Route::livewire('/categories', Categories::class)->name('categories');

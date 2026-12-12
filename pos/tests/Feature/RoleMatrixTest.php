@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Livewire\Categories;
 use App\Livewire\Products;
+use App\Livewire\Sales\Index as SalesIndex;
 use App\Livewire\Settings;
 use App\Livewire\Staff;
 use App\Livewire\Stock\Adjustments;
@@ -40,6 +41,8 @@ class RoleMatrixTest extends TestCase
         ['GET', '/pos', '/login', 200, 200, '/login'],
         ['POST', '/pos/checkout', '/login', 302, 302, '/login'], // 302: the empty body fails validation (a redirect back), so this proves access only; PaymentTest posts valid sales as both roles
         ['GET', '/sales/{sale}/receipt', '/login', 404, 404, 404], // 404: no such sale (the model binding runs before the active check); ReceiptTest opens a real one
+        ['GET', '/sales', '/login', 200, 403, '/login'],
+        ['GET', '/sales/{sale}', '/login', 404, 404, 404], // 404: no such sale (binding runs before the role check); SalesListTest proves the 403 for a real sale
         ['GET', '/staff', '/login', 200, 403, '/login'],
         ['GET', '/products', '/login', 200, 403, '/login'],
         ['GET', '/categories', '/login', 200, 403, '/login'],
@@ -52,6 +55,7 @@ class RoleMatrixTest extends TestCase
 
     /** Owner-only Livewire components and every action they expose. */
     private const OWNER_COMPONENTS = [
+        '/sales' => [SalesIndex::class, ['previousPage', 'nextPage', 'gotoPage']], // the Show component is covered in SalesListTest
         '/staff' => [Staff::class, ['create', 'edit', 'save', 'cancel', 'confirmDeactivate', 'deactivate', 'activate']],
         '/products' => [Products::class, ['create', 'edit', 'addUnit', 'removeUnit', 'save', 'cancel', 'confirmRemove', 'remove', 'activate']],
         '/categories' => [Categories::class, ['create', 'edit', 'save', 'cancel', 'confirmDelete', 'delete']],
