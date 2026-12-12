@@ -20,6 +20,8 @@ class CheckoutRejected extends RuntimeException
 
     public const INVALID_DISCOUNT = 'invalid_discount'; // e.g. a nominal discount above its line
 
+    public const PAYMENT = 'payment'; // tunai below the total, or QRIS not confirmed
+
     public function __construct(public readonly string $reason, string $message, public readonly ?PricedSale $cart = null)
     {
         parent::__construct($message);

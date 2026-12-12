@@ -62,6 +62,12 @@ final class Checkout
             throw new CheckoutRejected(CheckoutRejected::PRICE_MISMATCH, __('Prices have changed. Check the cart and try again.'), $cart);
         }
 
+        // PAY-2, PAY-3: the till checks this too; the server is the authority.
+        $payment = $r->payment;
+        if ($payment['method'] === 'qris' ? ! ($payment['confirmed'] ?? false) : $payment['paid'] < $cart->grandTotal) {
+            throw new CheckoutRejected(CheckoutRejected::PAYMENT, __('The payment does not cover the total.'), $cart);
+        }
+
         try {
             return DB::transaction(fn () => $this->record($r, $cashier, $units, $cart, $taxBp));
         } catch (UniqueConstraintViolationException $e) {

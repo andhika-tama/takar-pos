@@ -38,6 +38,7 @@ class RoleMatrixTest extends TestCase
         ['POST', '/logout', '/login', '/login', '/login', '/login'],
         ['GET', '/', '/login', 200, '/pos', '/login'],
         ['GET', '/pos', '/login', 200, 200, '/login'],
+        ['POST', '/pos/checkout', '/login', 302, 302, '/login'], // 302: the empty body fails validation (a redirect back), so this proves access only; PaymentTest posts valid sales as both roles
         ['GET', '/sales/{sale}/receipt', '/login', 404, 404, 404], // 404: no such sale (the model binding runs before the active check); ReceiptTest opens a real one
         ['GET', '/staff', '/login', 200, 403, '/login'],
         ['GET', '/products', '/login', 200, 403, '/login'],
