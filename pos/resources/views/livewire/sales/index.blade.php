@@ -34,9 +34,7 @@
                         <td class="lg:px-4">
                             <a href="{{ route('sales.show', $sale) }}" class="inline-flex h-11 items-center text-label text-primary underline">{{ $sale->number }}</a>
                         </td>
-                        <td class="text-right text-label tabular-nums lg:px-4 lg:text-left lg:text-body lg:font-normal">
-                            <span class="lg:hidden">{{ rupiah($sale->grand_total) }}</span>
-                        </td>
+                        <td class="text-right text-label tabular-nums lg:hidden">{{ rupiah($sale->grand_total) }}</td>
                         <td class="col-span-2 text-body-sm text-fg-muted lg:px-4 lg:text-body lg:text-fg">
                             {{ waktu($sale->sold_at, $timeZone) }}
                             <span class="lg:hidden">· {{ $sale->cashier->name }} · {{ $sale->payment->method === 'qris' ? __('QRIS') : __('Cash') }}</span>

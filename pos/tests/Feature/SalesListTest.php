@@ -7,6 +7,7 @@ use App\Livewire\Sales\Index;
 use App\Livewire\Sales\Show;
 use App\Models\Product;
 use App\Models\Sale;
+use App\Models\ShopSetting;
 use App\Models\StockMovement;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -169,5 +170,61 @@ class SalesListTest extends TestCase
             ->set('reason', 'Lagi')->set("quantities.{$line->id}", '1')->call('returnItems')
             ->assertHasErrors(['sale']);
         $this->assertSame(1, $sale->corrections()->count());
+    }
+
+    private function soldAt(Sale $sale, string $utc): void
+    {
+        DB::statement('ALTER TABLE sales DISABLE TRIGGER USER');
+        DB::table('sales')->where('id', $sale->id)->update(['sold_at' => $utc.'+00']);
+        DB::statement('ALTER TABLE sales ENABLE TRIGGER USER');
+    }
+
+    public function test_table_cells_at_desktop_match_the_headers(): void
+    {
+        $this->sale();
+        $html = Livewire::actingAs($this->owner)->test(Index::class)->html();
+        $headers = substr_count(explode('</thead>', $html)[0], '<th ');
+        $row = explode('</tr>', explode('<tbody', $html)[1])[0];
+        preg_match_all('/<td\b([^>]*)>/', $row, $cells);
+        $visible = array_filter($cells[1], fn ($attrs) => ! str_contains($attrs, 'lg:hidden'));
+
+        $this->assertSame($headers, count($visible));
+    }
+
+    public function test_an_empty_or_unreadable_date_leaves_that_end_open(): void
+    {
+        $sale = $this->sale();
+        $this->soldAt($sale, '2020-01-05 03:00:00');
+
+        Livewire::actingAs($this->owner)->test(Index::class)
+            ->set('from', '')->assertOk()->assertSee($sale->number)
+            ->set('from', 'garbage')->assertOk()->assertSee($sale->number)
+            ->set('to', 'garbage')->assertOk();
+    }
+
+    public function test_day_boundaries_follow_the_shop_time_zone(): void
+    {
+        $late = $this->sale();
+        $early = $this->sale();
+        // Asia/Jakarta is UTC+7: 16:30 UTC is 23:30 on the 10th, 17:30 UTC is 00:30 on the 11th.
+        $this->soldAt($late, '2026-03-10 16:30:00');
+        $this->soldAt($early, '2026-03-10 17:30:00');
+
+        Livewire::actingAs($this->owner)->test(Index::class)
+            ->set('from', '2026-03-10')->set('to', '2026-03-10')
+            ->assertSee($late->number)->assertDontSee($early->number)
+            ->set('from', '2026-03-11')->set('to', '2026-03-11')
+            ->assertSee($early->number)->assertDontSee($late->number);
+    }
+
+    public function test_day_boundaries_use_the_shop_zone_not_the_app_zone(): void
+    {
+        ShopSetting::current()->update(['time_zone' => 'Asia/Makassar']); // UTC+8, the app runs on Asia/Jakarta
+        $sale = $this->sale();
+        $this->soldAt($sale, '2026-03-10 16:30:00'); // 00:30 on the 11th in Makassar, 23:30 on the 10th in Jakarta
+
+        Livewire::actingAs($this->owner)->test(Index::class)
+            ->set('from', '2026-03-11')->set('to', '2026-03-11')->assertSee($sale->number)
+            ->set('from', '2026-03-10')->set('to', '2026-03-10')->assertDontSee($sale->number);
     }
 }

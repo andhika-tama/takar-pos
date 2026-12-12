@@ -46,9 +46,11 @@ class Index extends Component
     public function render(): View
     {
         $timeZone = ShopSetting::current()->time_zone;
-        // An unreadable date leaves that end of the range open.
-        $start = CarbonImmutable::createFromFormat('!Y-m-d', $this->from, $timeZone);
-        $end = CarbonImmutable::createFromFormat('!Y-m-d', $this->to, $timeZone);
+        // An empty or unreadable date leaves that end open. Day edges are built in the shop zone and bound as UTC.
+        $day = fn (string $date) => CarbonImmutable::canBeCreatedFromFormat($date, 'Y-m-d')
+            ? CarbonImmutable::createFromFormat('!Y-m-d', $date, $timeZone) : null;
+        $start = $day($this->from)?->utc()->toIso8601String(); // with the offset, so the DB session zone cannot shift it
+        $end = $day($this->to)?->addDay()->utc()->toIso8601String();
 
         $sales = Sale::with(['cashier:id,name', 'payment:id,sale_id,method'])
             ->withExists([
@@ -56,7 +58,7 @@ class Index extends Component
                 'corrections as has_returns' => fn ($query) => $query->where('type', 'return'),
             ])
             ->when($start, fn ($query) => $query->where('sold_at', '>=', $start))
-            ->when($end, fn ($query) => $query->where('sold_at', '<', $end->addDay()))
+            ->when($end, fn ($query) => $query->where('sold_at', '<', $end))
             ->when($this->cashier !== '', fn ($query) => $query->where('cashier_id', (int) $this->cashier))
             ->latest('sold_at')->latest('id')
             ->paginate(20);
