@@ -41,6 +41,7 @@ class RoleMatrixTest extends TestCase
         ['GET', '/pos', '/login', 200, 200, '/login'],
         ['POST', '/pos/checkout', '/login', 302, 302, '/login'], // 302: the empty body fails validation (a redirect back), so this proves access only; PaymentTest posts valid sales as both roles
         ['GET', '/sales/{sale}/receipt', '/login', 404, 404, 404], // 404: no such sale (the model binding runs before the active check); ReceiptTest opens a real one
+        ['GET', '/closing', '/login', 200, 200, '/login'], // Owner-only actions inside are covered in DayClosingTest
         ['GET', '/sales', '/login', 200, 403, '/login'],
         ['GET', '/sales/{sale}', '/login', 404, 404, 404], // 404: no such sale (binding runs before the role check); SalesListTest proves the 403 for a real sale
         ['GET', '/staff', '/login', 200, 403, '/login'],

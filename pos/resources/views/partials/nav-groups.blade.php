@@ -3,6 +3,9 @@
 <x-nav-link :href="route('sales.index')" :active="request()->routeIs('sales.*')" class="flex h-12 items-center gap-3 px-6">
     <x-icon.receipt class="size-6" />{{ __('Sales list') }}
 </x-nav-link>
+<x-nav-link :href="route('closing')" :active="request()->routeIs('closing')" class="flex h-12 items-center gap-3 px-6">
+    <x-icon.wallet class="size-6" />{{ __('Day closing') }}
+</x-nav-link>
 
 <p class="px-6 pt-6 pb-2 text-body-sm text-fg-muted">{{ __('Stock') }}</p>
 <x-nav-link :href="route('products')" :active="request()->routeIs('products')" class="flex h-12 items-center gap-3 px-6">

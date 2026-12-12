@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\ReceiptController;
 use App\Livewire\Categories;
+use App\Livewire\DayClosing;
 use App\Livewire\Products;
 use App\Livewire\Sales\Index as SalesIndex;
 use App\Livewire\Sales\Show as SalesShow;
@@ -32,6 +33,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::view('/pos', 'pos')->name('pos');
     Route::post('/pos/checkout', CheckoutController::class)->name('pos.checkout');
     Route::get('/sales/{sale}/receipt', [ReceiptController::class, 'show'])->name('sales.receipt');
+    Route::livewire('/closing', DayClosing::class)->name('closing'); // Owner and Kasir; Owner-only actions check inside
 
     Route::middleware('can:owner')->group(function () {
         Route::livewire('/sales', SalesIndex::class)->name('sales.index');

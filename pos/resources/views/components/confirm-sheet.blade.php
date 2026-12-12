@@ -1,5 +1,5 @@
-{{-- Confirm a destructive action: a bottom sheet on phones, a centred dialog from 640 px. Escape and the scrim do not close it. The component's cancel() closes it. --}}
-@props(['title', 'confirm', 'action'])
+{{-- Confirm a destructive (or, with :danger="false", a final) action: a bottom sheet on phones, a centred dialog from 640 px. Escape and the scrim do not close it. The component's cancel() closes it. --}}
+@props(['title', 'confirm', 'action', 'danger' => true])
 
 <div class="fixed inset-0 z-30 bg-scrim"></div>
 <div role="dialog" aria-modal="true" aria-labelledby="confirm-title" x-trap.noscroll="true"
@@ -10,13 +10,14 @@
             <x-icon.x class="size-6" />
         </button>
     </div>
-    <p class="px-4 pt-2 text-body">{{ $slot }}</p>
+    <div class="px-4 pt-2 text-body">{{ $slot }}</div>
     <div class="flex gap-2 p-4">
         <button type="button" wire:click="cancel"
             class="h-12 flex-1 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">
             {{ __('Cancel') }}
         </button>
-        <button type="button" wire:click="{{ $action }}" class="h-12 flex-1 rounded-md bg-danger px-4 text-label text-on-primary">
+        <button type="button" wire:click="{{ $action }}" wire:loading.attr="disabled"
+            class="h-12 flex-1 rounded-md px-4 text-label text-on-primary {{ $danger ? 'bg-danger' : 'bg-primary active:bg-primary-strong' }}">
             {{ $confirm }}
         </button>
     </div>
