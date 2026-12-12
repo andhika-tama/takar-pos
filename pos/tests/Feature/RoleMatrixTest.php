@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Livewire\Categories;
 use App\Livewire\Products;
+use App\Livewire\Reports\Omzet;
 use App\Livewire\Sales\Index as SalesIndex;
 use App\Livewire\Settings;
 use App\Livewire\Staff;
@@ -37,7 +38,7 @@ class RoleMatrixTest extends TestCase
         ['GET', '/login', 200, '/', '/', '/'],
         ['POST', '/login', 302, '/', '/', '/'],
         ['POST', '/logout', '/login', '/login', '/login', '/login'],
-        ['GET', '/', '/login', 200, '/pos', '/login'],
+        ['GET', '/', '/login', 200, '/pos', '/login'], // the Dashboard; DashboardTest proves a Kasir's Livewire update gets 403
         ['GET', '/pos', '/login', 200, 200, '/login'],
         ['POST', '/pos/checkout', '/login', 302, 302, '/login'], // 302: the empty body fails validation (a redirect back), so this proves access only; PaymentTest posts valid sales as both roles
         ['GET', '/sales/{sale}/receipt', '/login', 404, 404, 404], // 404: no such sale (the model binding runs before the active check); ReceiptTest opens a real one
@@ -52,6 +53,7 @@ class RoleMatrixTest extends TestCase
         ['GET', '/stock/receipts', '/login', 200, 403, '/login'],
         ['GET', '/stock/adjustments', '/login', 200, 403, '/login'],
         ['GET', '/stock/movements', '/login', 200, 403, '/login'],
+        ['GET', '/reports/omzet', '/login', 200, 403, '/login'],
     ];
 
     /** Owner-only Livewire components and every action they expose. */
@@ -65,6 +67,7 @@ class RoleMatrixTest extends TestCase
         '/stock/receipts' => [Receipts::class, ['create', 'addLine', 'removeLine', 'save', 'cancel']],
         '/stock/adjustments' => [Adjustments::class, ['create', 'save', 'cancel']],
         '/stock/movements' => [Movements::class, ['previousPage', 'nextPage', 'gotoPage']],
+        '/reports/omzet' => [Omzet::class, []], // the year picker is a property update; OmzetReportTest covers it
     ];
 
     public static function routeCases(): iterable
