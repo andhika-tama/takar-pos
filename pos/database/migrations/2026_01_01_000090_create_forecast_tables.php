@@ -23,7 +23,7 @@ return new class extends Migration
         Schema::create('forecast_results', function (Blueprint $table) {
             $table->id();
             $table->foreignId('forecast_run_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('product_id')->constrained()->restrictOnDelete();
+            $table->foreignId('product_id')->constrained()->cascadeOnDelete(); // derived data: never blocks deleting a product (CAT-4)
             $table->string('status', 20); // ok, insufficient_data, missing_lead_time
             $table->string('demand_class', 20)->nullable();
             $table->string('method', 10)->nullable(); // MA4, SES, Croston, SBA, TSB, AVG, CATEGORY

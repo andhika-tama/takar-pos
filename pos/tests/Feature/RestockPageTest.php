@@ -175,4 +175,20 @@ class RestockPageTest extends TestCase
         $testable->call('refreshForecasts')->assertForbidden();
         Bus::assertNotDispatched(RefreshForecasts::class);
     }
+
+    public function test_a_stale_running_run_does_not_block_perbarui_but_a_fresh_one_does(): void
+    {
+        $this->store($this->forecastRun('2026-11-08 02:00'), 'Gula Pasir 1 kg');
+        $busy = 'Pembaruan dimulai di latar belakang.';
+
+        $run = ForecastRun::create(['status' => 'running', 'started_at' => now()->subSeconds(RefreshForecasts::TIMEOUT + 1)]);
+        $this->actingAs($this->owner)->get('/restock')->assertOk()
+            ->assertDontSee($busy)->assertDontSeeHtml('wire:poll')
+            ->assertSee('Pembaruan terakhir gagal');
+
+        $run->update(['started_at' => now()->subSeconds(10)]);
+        $this->actingAs($this->owner)->get('/restock')->assertOk()
+            ->assertSee($busy)->assertSeeHtml('wire:poll')
+            ->assertDontSee('Pembaruan terakhir gagal');
+    }
 }

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Jobs\RefreshForecasts;
+use App\Livewire\Products;
 use App\Models\ForecastResult;
 use App\Models\ForecastRun;
 use App\Models\Product;
@@ -18,6 +19,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Livewire\Livewire;
 use Tests\Concerns\SellsProducts;
 use Tests\TestCase;
 
@@ -177,5 +179,32 @@ class RefreshForecastsTest extends TestCase
 
         $this->travelTo(CarbonImmutable::parse('2026-06-10 02:00', 'Asia/Jakarta')); // 03:00 WITA
         $this->assertFalse($event->isDue($this->app) && $event->filtersPass($this->app));
+    }
+
+    public function test_a_never_sold_product_with_a_result_can_still_be_deleted(): void
+    {
+        $loose = Product::factory()->create();
+        Http::fake([self::URL => Http::response(['results' => [$this->serviceResult($this->gula->id), $this->serviceResult($loose->id, ['status' => 'missing_lead_time', 'suggested_quantity' => null])]])]);
+        RefreshForecasts::dispatchSync();
+
+        Livewire::actingAs($this->owner)->test(Products::class)->call('remove', $loose->id)->assertOk();
+
+        $this->assertNull(Product::find($loose->id));
+        $this->assertSame([$this->gula->id], ForecastResult::pluck('product_id')->all());
+    }
+
+    public function test_a_new_run_marks_a_stale_running_run_failed_but_not_a_fresh_one(): void
+    {
+        $stale = ForecastRun::create(['status' => 'running', 'started_at' => now()->subSeconds(RefreshForecasts::TIMEOUT + 1)]);
+        $fresh = ForecastRun::create(['status' => 'running', 'started_at' => now()->subSeconds(10)]);
+        Http::fake([self::URL => Http::response(['results' => [$this->serviceResult($this->gula->id)]])]);
+
+        RefreshForecasts::dispatchSync();
+
+        $stale->refresh();
+        $this->assertSame('failed', $stale->status);
+        $this->assertNotNull($stale->finished_at);
+        $this->assertStringContainsString('stopped before it finished', $stale->error);
+        $this->assertSame('running', $fresh->refresh()->status);
     }
 }

@@ -26,10 +26,14 @@ class RefreshForecasts implements ShouldQueue
     // A failure is recorded on the run; the next nightly run or "Perbarui" tries again.
     public int $tries = 1;
 
-    public int $timeout = 150;
+    /** Seconds. A run still `running` after this was killed (timeout, OOM, restart) and never reached the catch. */
+    public const TIMEOUT = 150;
+
+    public int $timeout = self::TIMEOUT;
 
     public function handle(): void
     {
+        ForecastRun::stale()->update(['status' => 'failed', 'finished_at' => now(), 'error' => 'The run stopped before it finished (timeout or restart).']);
         $run = ForecastRun::create(['status' => 'running', 'started_at' => now()]);
 
         try {

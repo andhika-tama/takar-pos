@@ -46,8 +46,9 @@ class Restock extends Component
         return view('livewire.restock', [
             'notices' => $this->notices(),
             'updated' => $run ? waktu($run->finished_at, $zone) : null,
-            'failed' => $latest?->status === 'failed' ? waktu($latest->finished_at ?? $latest->started_at, $zone) : null,
-            'busy' => $this->queuedAt !== null || $latest?->status === 'running',
+            // A stale run was killed before it could record its failure: it counts as failed, not busy.
+            'failed' => $latest?->status === 'failed' || $latest?->isStale() ? waktu($latest->finished_at ?? $latest->started_at, $zone) : null,
+            'busy' => $this->queuedAt !== null || ($latest?->status === 'running' && ! $latest->isStale()),
             'hasRun' => $run !== null,
             'toOrder' => $rows->where('group', 'order')->values(),
             'notPossible' => $rows->where('group', 'impossible')->values(),
