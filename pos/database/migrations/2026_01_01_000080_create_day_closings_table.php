@@ -17,7 +17,7 @@ return new class extends Migration
             $table->bigInteger('counted_cash');
             $table->bigInteger('expected_cash'); // at close; may be negative when refunds of older sales exceed the day's cash
             $table->bigInteger('cash_variance')->storedAs('counted_cash - expected_cash');
-            $table->bigInteger('qris_pos_total'); // at close: QRIS sales of the date, voids left out, returns not netted
+            $table->bigInteger('qris_pos_total'); // at close: QRIS sales of the date, voids and returns not netted (refunds are drawer cash)
             $table->bigInteger('qris_merchant_total')->nullable();
             $table->bigInteger('qris_difference')->nullable()->storedAs('qris_merchant_total - qris_pos_total');
             $table->foreignId('qris_recorded_by')->nullable()->constrained('users')->restrictOnDelete();

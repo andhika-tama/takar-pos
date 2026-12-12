@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * CLOSE-1..CLOSE-5, RPT-3: one day's blind count. Made only by CloseDay. A DB trigger refuses any change to the count,
@@ -40,7 +41,7 @@ class DayClosing extends Model
         return $this->belongsTo(User::class, 'qris_recorded_by');
     }
 
-    /** Opening float + Tunai sales of the date - refunds made that date (any method: refunds are drawer cash). Live. */
+    /** Opening float + Tunai sales of the date - refunds made that date (any method: refunds are drawer cash), as at closed_at. */
     public function expectedCash(): int
     {
         $totals = $this->totals();
@@ -49,9 +50,11 @@ class DayClosing extends Model
     }
 
     /**
-     * Live sums for the business date in the shop time zone. A sale belongs to its sold_at date, a correction to its
-     * created_at date. sales: sales not voided; tunai: Tunai grand totals (voided too, their refund is in refunds);
-     * qris: QRIS grand totals, voids left out, returns not netted; omzet: net of tax, voids and returns.
+     * Sums for the business date in the shop time zone, as they stood at closed_at (sales received and corrections made
+     * by then), so they always match the stored count. Later rows are Task 32's "masuk setelah tutup".
+     * A sale belongs to its sold_at date, a correction to its created_at date. sales: sales not voided;
+     * tunai: Tunai grand totals (voided too, their refund is in refunds); qris: QRIS grand totals, voids and returns
+     * not netted (every refund is drawer cash, already out of the expected cash); omzet: net of tax, voids and returns.
      *
      * @return array{sales: int, tunai: int, qris: int, refunds: int, omzet: int}
      */
@@ -61,18 +64,20 @@ class DayClosing extends Model
         $day = CarbonImmutable::createFromFormat('!Y-m-d', $this->business_date->toDateString(), $timeZone);
         // With the offset, so the DB session zone cannot shift the boundary.
         $range = [$day->toIso8601String(), $day->addDay()->toIso8601String()];
+        $closedAt = $this->closed_at->toIso8601String();
 
         $sales = DB::selectOne("SELECT COUNT(*) FILTER (WHERE NOT v.voided) AS sales,
                 COALESCE(SUM(s.grand_total) FILTER (WHERE p.method = 'tunai'), 0) AS tunai,
-                COALESCE(SUM(s.grand_total) FILTER (WHERE p.method = 'qris' AND NOT v.voided), 0) AS qris,
+                COALESCE(SUM(s.grand_total) FILTER (WHERE p.method = 'qris'), 0) AS qris,
                 COALESCE(SUM(s.net_total), 0) AS net
             FROM sales s JOIN payments p ON p.sale_id = s.id
-            CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM sale_corrections c WHERE c.sale_id = s.id AND c.type = 'void') AS voided) v
-            WHERE s.sold_at >= ? AND s.sold_at < ?", $range);
+            CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM sale_corrections c
+                WHERE c.sale_id = s.id AND c.type = 'void' AND c.created_at <= ?) AS voided) v
+            WHERE s.sold_at >= ? AND s.sold_at < ? AND s.received_at <= ?", [$closedAt, ...$range, $closedAt]);
         $corrections = DB::selectOne('SELECT COALESCE(SUM(c.refund_total), 0) AS refunds,
                 COALESCE((SELECT SUM(i.net_amount) FROM sale_correction_items i JOIN sale_corrections ci ON ci.id = i.sale_correction_id
-                    WHERE ci.created_at >= ? AND ci.created_at < ?), 0) AS net
-            FROM sale_corrections c WHERE c.created_at >= ? AND c.created_at < ?', [...$range, ...$range]);
+                    WHERE ci.created_at >= ? AND ci.created_at < ? AND ci.created_at <= ?), 0) AS net
+            FROM sale_corrections c WHERE c.created_at >= ? AND c.created_at < ? AND c.created_at <= ?', [...$range, $closedAt, ...$range, $closedAt]);
 
         return [
             'sales' => (int) $sales->sales,
@@ -83,14 +88,28 @@ class DayClosing extends Model
         ];
     }
 
-    /** CLOSE-3, RPT-3: the Owner enters or changes the merchant-app QRIS total; recorder, time and audit are kept. */
+    /**
+     * CLOSE-3, RPT-3: the Owner enters or changes the merchant-app QRIS total; recorder, time and audit are kept.
+     *
+     * @throws AuthorizationException|ValidationException
+     */
     public function recordMerchantQris(int $total, User $owner): void
     {
         if ($owner->role !== Role::Owner) {
             throw new AuthorizationException(__('Only the Owner can change the merchant QRIS total after closing.'));
         }
-        $before = $this->only('qris_merchant_total', 'qris_recorded_by', 'qris_recorded_at');
-        $this->forceFill(['qris_merchant_total' => $total, 'qris_recorded_by' => $owner->id, 'qris_recorded_at' => now()])->save();
-        AuditLog::record('day_closing.qris_recorded', $this, $before, $this->only('qris_merchant_total', 'qris_recorded_by', 'qris_recorded_at'));
+        $fields = ['qris_merchant_total', 'qris_recorded_by', 'qris_recorded_at'];
+
+        DB::transaction(function () use ($total, $owner, $fields) {
+            // Locked and re-read: this object may be stale if someone reopened the closing meanwhile.
+            $row = static::whereKey($this->getKey())->lockForUpdate()->firstOrFail();
+            if ($row->reopened_at !== null) {
+                throw ValidationException::withMessages(['qris_merchant_total' => __('This closing is already reopened.')]);
+            }
+            $before = $row->only($fields);
+            $row->forceFill(['qris_merchant_total' => $total, 'qris_recorded_by' => $owner->id, 'qris_recorded_at' => now()])->save();
+            AuditLog::record('day_closing.qris_recorded', $row, $before, $row->only($fields));
+        });
+        $this->refresh();
     }
 }

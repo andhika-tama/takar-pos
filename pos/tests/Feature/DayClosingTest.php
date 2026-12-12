@@ -62,14 +62,14 @@ class DayClosingTest extends TestCase
         app(CorrectSale::class)->return($sale, [['sale_item_id' => $sale->items->first()->id, 'quantity' => $quantity]], 'Rusak', $this->owner);
     }
 
-    public function test_expected_cash_is_float_plus_tunai_minus_refunds_and_qris_excludes_voids_without_netting_returns(): void
+    public function test_expected_cash_is_float_plus_tunai_minus_refunds_and_qris_nets_neither_voids_nor_returns(): void
     {
         $this->sale(3);                                  // Tunai 3.000
         app(CorrectSale::class)->void($this->sale(2), 'Salah input', $this->owner); // Tunai 2.000, refund 2.000: nets to zero
         $this->returnOne($this->sale(5), 1);             // Tunai 5.000, refund 1.000
         $this->sale(4, 'qris');                          // QRIS 4.000
         $this->returnOne($this->sale(6, 'qris'), 2);     // QRIS 6.000, refund 2.000 in cash, not netted from QRIS
-        app(CorrectSale::class)->void($this->sale(7, 'qris'), 'Salah input', $this->owner); // QRIS 7.000 voided: excluded, refund 7.000
+        app(CorrectSale::class)->void($this->sale(7, 'qris'), 'Salah input', $this->owner); // QRIS 7.000 voided: still in QRIS, refund 7.000 in cash
 
         $closing = $this->close(50000, 47000);
 
@@ -77,13 +77,13 @@ class DayClosingTest extends TestCase
         $this->assertSame(48000, $closing->expected_cash);
         $this->assertSame(48000, $closing->expectedCash());
         $this->assertSame(-1000, $closing->cash_variance);
-        $this->assertSame(10000, $closing->qris_pos_total);
+        $this->assertSame(17000, $closing->qris_pos_total);
         $this->assertNull($closing->qris_difference);
         $this->assertSame($this->kasir->id, $closing->counted_by);
-        $this->assertSame(['sales' => 4, 'tunai' => 10000, 'qris' => 10000, 'refunds' => 12000, 'omzet' => 27000 - 12000], $closing->totals());
+        $this->assertSame(['sales' => 4, 'tunai' => 10000, 'qris' => 17000, 'refunds' => 12000, 'omzet' => 27000 - 12000], $closing->totals());
     }
 
-    public function test_a_qris_return_does_not_change_the_qris_pos_total_and_a_voided_qris_sale_is_excluded(): void
+    public function test_a_voided_qris_sale_and_a_qris_return_do_not_change_the_qris_pos_total(): void
     {
         $returned = $this->sale(6, 'qris');
         $this->sale(4, 'qris');
@@ -91,14 +91,63 @@ class DayClosingTest extends TestCase
         app(CorrectSale::class)->void($this->sale(9, 'qris'), 'Salah input', $this->owner);
 
         $closing = $this->close(0, 0);
-        $this->assertSame(10000, $closing->qris_pos_total);
+        $this->assertSame(19000, $closing->qris_pos_total); // refunds are drawer cash, already out of the expected cash
 
-        $closing->recordMerchantQris(9500, $this->owner);
+        $closing->recordMerchantQris(18500, $this->owner);
         $this->assertSame(-500, $closing->refresh()->qris_difference); // merchant - POS, may be negative
-        $closing->recordMerchantQris(10200, $this->owner);
+        $closing->recordMerchantQris(19200, $this->owner);
         $this->assertSame(200, $closing->refresh()->qris_difference);
         $this->assertSame($this->owner->id, $closing->qris_recorded_by);
         $this->assertNotNull($closing->qris_recorded_at);
+    }
+
+    public function test_the_result_shows_the_figures_at_close_even_after_later_sales_and_returns(): void
+    {
+        ShopSetting::current()->update(['owner_whatsapp' => '6281234567890']);
+        $first = $this->sale(3);
+        $this->sale(4, 'qris');
+        $closing = $this->close(10000, 13000);
+
+        $this->travel(5)->minutes();
+        $this->sale(2);              // Tunai after the close
+        $this->returnOne($first, 1); // refund after the close
+        $this->sale(1, 'qris');
+
+        $atClose = ['sales' => 2, 'tunai' => 3000, 'qris' => 4000, 'refunds' => 0, 'omzet' => 7000];
+        $this->assertSame($atClose, $closing->refresh()->totals());
+        $this->assertSame($closing->expected_cash, $closing->expectedCash());
+
+        $html = $this->actingAs($this->owner)->get('/closing')->assertOk()
+            ->assertSee(rupiah(13000))->assertSee(__('Balanced'))->assertDontSee(rupiah(5000))->assertDontSee('−'.rupiah(1000))
+            ->getContent();
+        $this->assertSame(1, preg_match('/data-wa-closing="([^"]+)"/', $html, $match));
+        $summary = json_decode(html_entity_decode($match[1]), true);
+        $this->assertSame([3000, 7000, 4000, 0], [$summary['tunai'], $summary['omzet'], $summary['qris_pos_total'], $summary['cash_variance']]);
+        // They add up: float + cash sales - refunds = expected cash.
+        $this->assertSame($closing->expected_cash, $closing->opening_float + $atClose['tunai'] - $atClose['refunds']);
+    }
+
+    public function test_a_stale_screen_or_model_gets_a_refusal_not_a_server_error_after_someone_else_reopens(): void
+    {
+        $stale = $this->close(0, 0);
+        $screen = Livewire::actingAs($this->owner)->test(DayClosingScreen::class);
+        $reopenScreen = Livewire::actingAs($this->owner)->test(DayClosingScreen::class)->call('confirmReopen');
+
+        $this->actingAs($this->owner);
+        app(ReopenDay::class)->handle(DayClosing::find($stale->id), 'Salah hitung', $this->owner);
+
+        $screen->set('qris_merchant_total', '100')->call('saveMerchantQris')->assertHasErrors(['business_date'])->assertSee('Tutup kasir ini sudah dibuka kembali.');
+        $reopenScreen->set('reopen_reason', 'Lagi')->call('reopen')->assertHasErrors(['business_date'])->assertSee('Tutup kasir ini sudah dibuka kembali.');
+
+        foreach ([fn () => $stale->recordMerchantQris(100, $this->owner), fn () => app(ReopenDay::class)->handle($stale, 'Lagi', $this->owner)] as $write) {
+            try {
+                $write();
+                $this->fail('A write on a reopened closing was accepted.');
+            } catch (ValidationException $e) {
+                $this->assertStringContainsString('dibuka kembali', implode(' ', array_merge(...array_values($e->errors()))));
+            }
+        }
+        $this->assertSame(1, DB::table('audit_entries')->where('action', 'like', 'day_closing.%')->count());
     }
 
     public function test_the_business_date_follows_the_shop_zone_at_both_midnights(): void

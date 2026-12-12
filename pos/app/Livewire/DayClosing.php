@@ -8,6 +8,7 @@ use App\Models\DayClosing as Closing;
 use App\Models\ShopSetting;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Livewire\Component;
 
@@ -70,7 +71,7 @@ class DayClosing extends Component
         Gate::authorize('owner');
         $data = $this->validate(['qris_merchant_total' => ['required', 'integer', 'min:0', 'max:1000000000']]);
 
-        $this->closing()?->recordMerchantQris((int) $data['qris_merchant_total'], auth()->user());
+        $this->openClosing()->recordMerchantQris((int) $data['qris_merchant_total'], auth()->user());
     }
 
     public function confirmReopen(): void
@@ -83,9 +84,7 @@ class DayClosing extends Component
     {
         Gate::authorize('owner');
         $this->resetErrorBag();
-        if ($closing = $this->closing()) {
-            app(ReopenDay::class)->handle($closing, $this->reopen_reason, auth()->user());
-        }
+        app(ReopenDay::class)->handle($this->openClosing(), $this->reopen_reason, auth()->user());
         $this->reset('reopening', 'reopen_reason', 'counted_cash', 'note', 'qris_merchant_total');
     }
 
@@ -115,6 +114,15 @@ class DayClosing extends Component
     private function closing(): ?Closing
     {
         return Closing::with(['countedBy:id,name', 'qrisRecordedBy:id,name'])->where('business_date', $this->date())->whereNull('reopened_at')->first();
+    }
+
+    /** The open closing of the date, or a refusal when someone reopened it while this page was open. */
+    private function openClosing(): Closing
+    {
+        $this->reopening = false;
+
+        // business_date: its notice shows on either step, and the result step is gone once the closing is reopened.
+        return $this->closing() ?? throw ValidationException::withMessages(['business_date' => __('This closing is already reopened.')]);
     }
 
     public function render(): View
