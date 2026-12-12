@@ -193,5 +193,11 @@
     "Write it down now. It is not shown again.": "Catat sekarang. Kata sandi ini tidak ditampilkan lagi.",
     "Write why the stock changes.": "Tulis alasan stok berubah.",
     "Your account has been deactivated. Ask the Owner to activate it again.": "Akun Anda dinonaktifkan. Minta Owner untuk mengaktifkannya kembali.",
-    "The payment does not cover the total.": "Pembayaran belum menutup total."
+    "The payment does not cover the total.": "Pembayaran belum menutup total.",
+    "Only the Owner can void or return a sale.": "Hanya Owner yang dapat membatalkan atau meretur transaksi.",
+    "Write why the sale is corrected.": "Tulis alasan koreksi transaksi.",
+    "This sale already has a void or a return.": "Transaksi ini sudah pernah dibatalkan atau diretur.",
+    "This sale is already voided.": "Transaksi ini sudah dibatalkan.",
+    "Return quantity is more than what is left of the sale.": "Jumlah retur melebihi sisa jumlah yang terjual.",
+    "Choose at least one item to return.": "Pilih minimal satu barang untuk diretur."
 }

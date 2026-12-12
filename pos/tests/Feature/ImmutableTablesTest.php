@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\CorrectSale;
 use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\User;
@@ -19,7 +20,7 @@ class ImmutableTablesTest extends TestCase
 
     public static function statements(): iterable
     {
-        foreach (['sales', 'sale_items', 'payments', 'stock_movements'] as $table) {
+        foreach (['sales', 'sale_items', 'payments', 'stock_movements', 'sale_corrections', 'sale_correction_items'] as $table) {
             yield "$table update" => [$table, 'UPDATE', "UPDATE $table SET id = id"];
             yield "$table delete" => [$table, 'DELETE', "DELETE FROM $table"];
             // CASCADE gets past the foreign keys, so only the trigger can refuse it.
@@ -33,7 +34,8 @@ class ImmutableTablesTest extends TestCase
         $owner = User::factory()->owner()->create();
         $product = Product::factory()->create();
         StockMovement::record($product, 3, 'adjustment', $owner, 'Stok awal');
-        $this->sell($owner, [[$product->baseUnit(), 1]]);
+        $sale = $this->sell($owner, [[$product->baseUnit(), 1]]);
+        app(CorrectSale::class)->return($sale, [['sale_item_id' => $sale->items()->first()->id, 'quantity' => 1]], 'Rusak', $owner);
 
         try {
             DB::statement($sql);

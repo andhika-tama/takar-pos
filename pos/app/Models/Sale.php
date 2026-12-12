@@ -40,6 +40,16 @@ class Sale extends Model
         return $this->hasMany(SaleItem::class);
     }
 
+    public function corrections(): HasMany
+    {
+        return $this->hasMany(SaleCorrection::class);
+    }
+
+    public function isVoided(): bool
+    {
+        return $this->corrections()->where('type', 'void')->exists();
+    }
+
     public function payment(): HasOne
     {
         return $this->hasOne(Payment::class);

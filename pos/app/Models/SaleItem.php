@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** One sale line as sold (SELL-6, UNIT-6): quantity in the sold unit, base_quantity and unit_cost in base units. */
 #[Fillable([
@@ -19,6 +20,11 @@ class SaleItem extends Model
     public function sale(): BelongsTo
     {
         return $this->belongsTo(Sale::class);
+    }
+
+    public function corrections(): HasMany
+    {
+        return $this->hasMany(SaleCorrectionItem::class);
     }
 
     public function product(): BelongsTo
