@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\ReceiptController;
 use App\Livewire\Categories;
 use App\Livewire\Products;
 use App\Livewire\Settings;
@@ -26,6 +27,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/', fn () => Gate::allows('owner') ? view('home') : to_route('pos'))->name('home');
 
     Route::view('/pos', 'pos')->name('pos');
+    Route::get('/sales/{sale}/receipt', [ReceiptController::class, 'show'])->name('sales.receipt');
 
     Route::middleware('can:owner')->group(function () {
         Route::livewire('/staff', Staff::class)->name('staff');

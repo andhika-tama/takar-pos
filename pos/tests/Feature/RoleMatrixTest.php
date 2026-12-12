@@ -38,6 +38,7 @@ class RoleMatrixTest extends TestCase
         ['POST', '/logout', '/login', '/login', '/login', '/login'],
         ['GET', '/', '/login', 200, '/pos', '/login'],
         ['GET', '/pos', '/login', 200, 200, '/login'],
+        ['GET', '/sales/{sale}/receipt', '/login', 404, 404, 404], // 404: no such sale (the model binding runs before the active check); ReceiptTest opens a real one
         ['GET', '/staff', '/login', 200, 403, '/login'],
         ['GET', '/products', '/login', 200, 403, '/login'],
         ['GET', '/categories', '/login', 200, 403, '/login'],
@@ -83,7 +84,7 @@ class RoleMatrixTest extends TestCase
             $this->actingAs($user);
         }
 
-        $response = $this->call($method, $uri);
+        $response = $this->call($method, str_replace('{sale}', '0', $uri));
 
         is_int($expected) ? $response->assertStatus($expected) : $response->assertRedirect($expected);
     }
