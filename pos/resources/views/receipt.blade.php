@@ -14,6 +14,7 @@
 </head>
 <body class="bg-canvas font-sans text-body text-fg antialiased">
 <main class="mx-auto flex min-h-dvh max-w-100 flex-col items-center gap-4 px-4 py-6 print:p-0">
+    <h1 class="sr-only print:hidden">{{ __('Receipt') }}</h1>
     <div class="print:hidden flex w-full gap-2">
         <a href="{{ route('home') }}" class="flex h-12 flex-1 items-center justify-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">
             <x-icon.arrow-left class="size-5" />{{ __('Back') }}
@@ -23,8 +24,11 @@
         </button>
     </div>
 
-    @php($text = collect($lines)->map(fn ($line) => \App\Support\Receipt::isTotal($line) ? '<span class="receipt-total">'.e($line).'</span>' : e($line))->implode("\n"))
-    <pre class="receipt bg-surface font-mono text-ink">{!! $text !!}</pre>
+    {{-- Border and padding sit on the wrapper: the <pre> must stay exactly 48 mm for 32 columns. --}}
+    <div class="rounded-md border border-line bg-surface p-4 print:rounded-none print:border-0 print:p-0">
+        @php($text = collect($lines)->map(fn ($line) => \App\Support\Receipt::isTotal($line) ? '<span class="receipt-total">'.e($line).'</span>' : e($line))->implode("\n"))
+        <pre class="receipt bg-surface font-mono text-ink">{!! $text !!}</pre>
+    </div>
 </main>
 </body>
 </html>
