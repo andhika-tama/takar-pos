@@ -3,40 +3,43 @@
 namespace Tests\Feature;
 
 use App\Models\Product;
+use App\Models\StockMovement;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\SellsProducts;
 use Tests\TestCase;
 
-/** Insert-only tables refuse UPDATE and DELETE at the database, whoever sends them. */
+/** Insert-only tables refuse UPDATE, DELETE and TRUNCATE at the database, whoever sends them. */
 class ImmutableTablesTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, SellsProducts;
 
     public static function statements(): iterable
     {
-        yield 'update' => ["UPDATE stock_movements SET reason = 'diubah'"];
-        yield 'delete' => ['DELETE FROM stock_movements'];
+        foreach (['sales', 'sale_items', 'payments', 'stock_movements'] as $table) {
+            yield "$table update" => [$table, 'UPDATE', "UPDATE $table SET id = id"];
+            yield "$table delete" => [$table, 'DELETE', "DELETE FROM $table"];
+            // CASCADE gets past the foreign keys, so only the trigger can refuse it.
+            yield "$table truncate" => [$table, 'TRUNCATE', "TRUNCATE $table CASCADE"];
+        }
     }
 
     #[DataProvider('statements')]
-    public function test_stock_movements_are_insert_only(string $sql): void
+    public function test_insert_only_tables_refuse_changes(string $table, string $operation, string $sql): void
     {
-        DB::table('stock_movements')->insert([
-            'product_id' => Product::factory()->create()->id,
-            'quantity' => 3,
-            'type' => 'adjustment',
-            'reason' => 'Stok awal',
-            'user_id' => User::factory()->owner()->create()->id,
-        ]);
+        $owner = User::factory()->owner()->create();
+        $product = Product::factory()->create();
+        StockMovement::record($product, 3, 'adjustment', $owner, 'Stok awal');
+        $this->sell($owner, [[$product->baseUnit(), 1]]);
 
         try {
             DB::statement($sql);
             $this->fail('The statement changed an insert-only table.');
         } catch (QueryException $e) {
-            $this->assertStringContainsString('stock_movements is insert-only', $e->getMessage());
+            $this->assertStringContainsString("$table is insert-only: $operation refused", $e->getMessage());
         }
     }
 }

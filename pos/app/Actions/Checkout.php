@@ -1,0 +1,157 @@
+<?php
+
+namespace App\Actions;
+
+use App\Enums\Role;
+use App\Exceptions\CheckoutRejected;
+use App\Models\ProductUnit;
+use App\Models\Sale;
+use App\Models\ShopSetting;
+use App\Models\StockMovement;
+use App\Models\User;
+use App\Support\PricedSale;
+use App\Support\Pricing;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+
+/** SELL-3..SELL-7, SELL-9, plan D4: records a sale all-or-nothing, once per checkout_key. */
+final class Checkout
+{
+    /**
+     * Returns the sale; wasRecentlyCreated is false when the key was already recorded (a retry replays it,
+     * whatever its cart says now).
+     *
+     * @throws CheckoutRejected Nothing was recorded.
+     */
+    public function handle(CheckoutRequest $r, User $cashier): Sale
+    {
+        if ($sale = Sale::firstWhere('checkout_key', $r->checkoutKey)) {
+            return $sale;
+        }
+
+        $units = ProductUnit::with('product')->findMany(array_column($r->lines, 'product_unit_id'))->keyBy('id');
+        foreach ($r->lines as $line) {
+            $unit = $units->get($line['product_unit_id']);
+            if (! $unit || $unit->deactivated_at || $unit->product->deactivated_at) {
+                throw new CheckoutRejected(CheckoutRejected::INACTIVE, __('A product in the cart is no longer for sale.'));
+            }
+        }
+
+        $settings = ShopSetting::current();
+        $taxBp = $settings->tax_enabled ? $settings->tax_rate_bp : 0;
+        // Current sell prices, no promos yet: price history at sold_at and promos come with later tasks.
+        try {
+            $cart = Pricing::price(array_map(fn (array $line) => [
+                'unit_price' => $units[$line['product_unit_id']]->sell_price,
+                'quantity' => $line['quantity'],
+                'base_quantity' => $line['quantity'] * $units[$line['product_unit_id']]->factor,
+                'manual_discount' => $line['manual_discount'] ?? null,
+            ], $r->lines), $r->transactionDiscount, $taxBp);
+        } catch (InvalidArgumentException) {
+            throw new CheckoutRejected(CheckoutRejected::INVALID_DISCOUNT, __('A discount is not valid. Check the cart and try again.'));
+        }
+
+        // PROMO-7: the Owner is exempt from the manual discount limit.
+        if ($cashier->role !== Role::Owner && $this->overLimit($r, $units, $cart, $settings->max_manual_discount_bp)) {
+            throw new CheckoutRejected(CheckoutRejected::DISCOUNT_LIMIT, __('A manual discount is above the limit the Owner set.'), $cart);
+        }
+
+        if ($r->clientTotal !== $cart->grandTotal) {
+            throw new CheckoutRejected(CheckoutRejected::PRICE_MISMATCH, __('Prices have changed. Check the cart and try again.'), $cart);
+        }
+
+        try {
+            return DB::transaction(fn () => $this->record($r, $cashier, $units, $cart, $taxBp));
+        } catch (UniqueConstraintViolationException $e) {
+            if (! str_contains($e->getMessage(), 'sales_checkout_key_unique')) {
+                throw $e;
+            }
+
+            // A parallel request with this key committed first; this one rolled back. Replay that sale.
+            return Sale::where('checkout_key', $r->checkoutKey)->sole();
+        }
+    }
+
+    /** A nominal discount counts as basis points of the amount it applies to; integer maths, so the limit itself passes. */
+    private function overLimit(CheckoutRequest $r, Collection $units, PricedSale $cart, int $limitBp): bool
+    {
+        $over = fn (?array $discount, int $base) => match ($discount['type'] ?? null) {
+            'percent' => $discount['value'] > $limitBp,
+            'nominal' => $limitBp * $base < $discount['value'] * 10000,
+            default => false,
+        };
+
+        foreach ($r->lines as $line) {
+            if ($over($line['manual_discount'] ?? null, $units[$line['product_unit_id']]->sell_price * $line['quantity'])) {
+                return true;
+            }
+        }
+
+        return $over($r->transactionDiscount, $cart->grossTotal - $cart->itemDiscountTotal);
+    }
+
+    private function record(CheckoutRequest $r, User $cashier, Collection $units, PricedSale $cart, int $taxBp): Sale
+    {
+        $now = now();
+        $sale = Sale::create([
+            'checkout_key' => $r->checkoutKey,
+            'cashier_id' => $cashier->id,
+            'sold_at' => $now,
+            'received_at' => $now,
+            'gross_total' => $cart->grossTotal,
+            'item_discount_total' => $cart->itemDiscountTotal,
+            'transaction_discount_type' => $r->transactionDiscount['type'] ?? null,
+            'transaction_discount_value' => $r->transactionDiscount['value'] ?? null,
+            'transaction_discount_amount' => $cart->transactionDiscountAmount,
+            'net_total' => $cart->netTotal,
+            'tax_rate_bp' => $taxBp,
+            'tax_amount' => $cart->taxAmount,
+            'grand_total' => $cart->grandTotal,
+        ]);
+
+        $taken = [];
+        foreach ($r->lines as $i => $line) {
+            $unit = $units[$line['product_unit_id']];
+            $base = $line['quantity'] * $unit->factor;
+            $taken[$unit->product_id] = ($taken[$unit->product_id] ?? 0) + $base;
+
+            $sale->items()->create([
+                'product_id' => $unit->product_id,
+                'product_unit_id' => $unit->id,
+                'product_name' => $unit->product->name,
+                'unit_name' => $unit->name,
+                'unit_factor' => $unit->factor,
+                'quantity' => $line['quantity'],
+                'base_quantity' => $base,
+                'unit_price' => $unit->sell_price,
+                'unit_cost' => $unit->product->cost_price,
+                'manual_discount_type' => $line['manual_discount']['type'] ?? null,
+                'manual_discount_value' => $line['manual_discount']['value'] ?? null,
+                ...$cart->lines[$i], // item_discount, price_source, transaction_discount_share, net_total, tax_share
+            ]);
+        }
+
+        $isQris = $r->payment['method'] === 'qris';
+        $tendered = $isQris ? $cart->grandTotal : $r->payment['paid'];
+        $sale->payment()->create([
+            'method' => $r->payment['method'],
+            'amount_tendered' => $tendered,
+            'change_amount' => $tendered - $cart->grandTotal,
+            'qris_confirmed' => $isQris && ($r->payment['confirmed'] ?? false),
+            'qris_reference' => $isQris ? ($r->payment['reference'] ?? null) : null,
+        ]);
+
+        // Ascending product id, so parallel checkouts never lock products in opposite orders (plan D4).
+        ksort($taken);
+        foreach ($taken as $productId => $quantity) {
+            $product = $units->firstWhere('product_id', $productId)->product;
+            if (! StockMovement::take($product, $quantity, 'sale', $cashier, $sale)) {
+                throw new CheckoutRejected(CheckoutRejected::STOCK, __('Not enough stock for :name.', ['name' => $product->name]), $cart);
+            }
+        }
+
+        return $sale;
+    }
+}

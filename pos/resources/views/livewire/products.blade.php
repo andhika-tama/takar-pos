@@ -63,7 +63,7 @@
                                     {{-- CAT-4: the label says what will happen. --}}
                                     <button type="button" wire:click="confirmRemove({{ $product->id }})"
                                         class="h-12 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted lg:h-10">
-                                        {{ $product->has_history ? __('Deactivate') : __('Delete') }}
+                                        {{ $product->has_moves || $product->has_sales ? __('Deactivate') : __('Delete') }}
                                     </button>
                                 @endif
                             </div>

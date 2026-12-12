@@ -5,7 +5,7 @@ namespace App\Support;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Insert-only tables (plan §5): a trigger refuses UPDATE and DELETE. Migrations call attach() after
+ * Insert-only tables (plan §5): triggers refuse UPDATE, DELETE and TRUNCATE. Migrations call attach() after
  * creating such a table; dropping the table drops its trigger. Adding a nullable column stays allowed.
  */
 class InsertOnly
@@ -30,6 +30,8 @@ class InsertOnly
     public static function attach(string $table): void
     {
         DB::unprepared("CREATE TRIGGER {$table}_insert_only BEFORE UPDATE OR DELETE ON {$table}
-            FOR EACH ROW EXECUTE FUNCTION takar_insert_only()");
+            FOR EACH ROW EXECUTE FUNCTION takar_insert_only();
+            CREATE TRIGGER {$table}_no_truncate BEFORE TRUNCATE ON {$table}
+            FOR EACH STATEMENT EXECUTE FUNCTION takar_insert_only()");
     }
 }

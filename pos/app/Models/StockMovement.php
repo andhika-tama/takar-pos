@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * STK-1: one ledger entry. quantity is signed, in base units. Insert-only (a trigger refuses UPDATE and
- * DELETE), so the only way in is record(), which keeps products.stock_on_hand equal to SUM(quantity).
+ * DELETE), so the only ways in are record() and take(), which keep products.stock_on_hand equal to SUM(quantity).
  */
 #[Fillable(['product_id', 'quantity', 'type', 'reason', 'source_type', 'source_id', 'user_id'])]
 class StockMovement extends Model
@@ -26,16 +26,39 @@ class StockMovement extends Model
             $row = DB::selectOne('UPDATE products SET stock_on_hand = stock_on_hand + ? WHERE id = ? RETURNING stock_on_hand', [$quantity, $product->id]);
             $product->forceFill(['stock_on_hand' => $row->stock_on_hand])->syncOriginalAttribute('stock_on_hand');
 
-            return self::create([
-                'product_id' => $product->id,
-                'quantity' => $quantity,
-                'type' => $type,
-                'reason' => $reason,
-                'source_type' => $source ? $source::class : null,
-                'source_id' => $source?->getKey(),
-                'user_id' => $by->id,
-            ]);
+            return self::entry($product, $quantity, $type, $by, $reason, $source);
         });
+    }
+
+    /**
+     * Plan D4: takes $quantity base units only if that many are on hand (a conditional UPDATE, so parallel
+     * takers never oversell). Returns null, with nothing written, when stock is short.
+     */
+    public static function take(Product $product, int $quantity, string $type, User $by, Model $source): ?self
+    {
+        return DB::transaction(function () use ($product, $quantity, $type, $by, $source) {
+            $row = DB::selectOne('UPDATE products SET stock_on_hand = stock_on_hand - ? WHERE id = ? AND stock_on_hand >= ? RETURNING stock_on_hand',
+                [$quantity, $product->id, $quantity]);
+            if (! $row) {
+                return null;
+            }
+            $product->forceFill(['stock_on_hand' => $row->stock_on_hand])->syncOriginalAttribute('stock_on_hand');
+
+            return self::entry($product, -$quantity, $type, $by, null, $source);
+        });
+    }
+
+    private static function entry(Product $product, int $quantity, string $type, User $by, ?string $reason, ?Model $source): self
+    {
+        return self::create([
+            'product_id' => $product->id,
+            'quantity' => $quantity,
+            'type' => $type,
+            'reason' => $reason,
+            'source_type' => $source ? $source::class : null,
+            'source_id' => $source?->getKey(),
+            'user_id' => $by->id,
+        ]);
     }
 
     public function product(): BelongsTo
