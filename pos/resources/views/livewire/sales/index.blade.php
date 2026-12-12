@@ -12,6 +12,10 @@
         </div>
     </div>
 
+    <div>
+        <a href="{{ route('exports.sales', ['from' => $from, 'to' => $to, 'cashier' => $cashier]) }}" class="inline-flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">{{ __('Download Excel') }}</a>
+    </div>
+
     @if ($sales->isEmpty())
         <p class="text-body text-fg-muted">{{ __('No sales match these filters.') }}</p>
     @else

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\CheckoutController;
+use App\Http\Controllers\ExportController;
 use App\Http\Controllers\ReceiptController;
 use App\Livewire\Categories;
 use App\Livewire\Dashboard;
@@ -47,5 +48,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::livewire('/stock/adjustments', Adjustments::class)->name('stock.adjustments');
         Route::livewire('/stock/movements', Movements::class)->name('stock.movements');
         Route::livewire('/reports/omzet', Omzet::class)->name('reports.omzet');
+        Route::get('/exports/sales', [ExportController::class, 'sales'])->name('exports.sales');
+        Route::get('/exports/stock', [ExportController::class, 'stock'])->name('exports.stock');
     });
 });

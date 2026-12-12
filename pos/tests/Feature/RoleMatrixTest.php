@@ -54,6 +54,8 @@ class RoleMatrixTest extends TestCase
         ['GET', '/stock/adjustments', '/login', 200, 403, '/login'],
         ['GET', '/stock/movements', '/login', 200, 403, '/login'],
         ['GET', '/reports/omzet', '/login', 200, 403, '/login'],
+        ['GET', '/exports/sales', '/login', 200, 403, '/login'],
+        ['GET', '/exports/stock', '/login', 200, 403, '/login'],
     ];
 
     /** Owner-only Livewire components and every action they expose. */
