@@ -110,7 +110,7 @@ class CorrectionTest extends TestCase
             $refunds[] = app(CorrectSale::class)->return($sale, [['sale_item_id' => $id, 'quantity' => $quantity]], 'Rusak', $this->owner)->refund_total;
         }
 
-        $this->assertSame([333, 333, 334], $refunds);
+        $this->assertSame([333, 334, 333], $refunds);
         $this->assertSame(10, $product->refresh()->stock_on_hand);
     }
 
@@ -131,6 +131,47 @@ class CorrectionTest extends TestCase
         $this->assertSame(48, $c1->items()->first()->base_quantity);
         $this->assertSame(100 - 72 + 72, $product->refresh()->stock_on_hand);
         $this->assertSame($product->stock_on_hand, (int) StockMovement::where('product_id', $product->id)->sum('quantity'));
+    }
+
+    public function test_half_up_is_not_floor_net_1001_over_two_units_refunds_501_then_500(): void
+    {
+        $sale = $this->soldWith(2, 1001, 1001);
+        $id = $sale->items()->first()->id;
+
+        $amounts = [];
+        foreach ([1, 1] as $quantity) {
+            $amounts[] = app(CorrectSale::class)->return($sale, [['sale_item_id' => $id, 'quantity' => $quantity]], 'Rusak', $this->owner)->items()->first()->net_amount;
+        }
+
+        $this->assertSame([501, 500], $amounts);
+    }
+
+    public function test_returning_one_unit_at_a_time_never_overshoots_and_the_last_unit_can_be_returned(): void
+    {
+        ShopSetting::current()->update(['tax_enabled' => true, 'tax_rate_bp' => 1100]);
+        $sale = $this->soldWith(10, 136, 1224); // net 136, tax 11% = 15 (14.96)
+        $line = $sale->items()->first();
+        $this->assertSame([136, 15], [$line->net_total, $line->tax_share]);
+
+        $nets = $taxes = [];
+        for ($i = 0; $i < 10; $i++) {
+            $item = app(CorrectSale::class)->return($sale, [['sale_item_id' => $line->id, 'quantity' => 1]], 'Rusak', $this->owner)->items()->first();
+            $nets[] = $item->net_amount;
+            $taxes[] = $item->tax_amount;
+        }
+
+        $this->assertSame([14, 13, 14, 13, 14, 14, 13, 14, 13, 14], $nets);
+        $this->assertSame([2, 1, 2, 1, 2, 1, 2, 1, 2, 1], $taxes);
+        $this->assertSame([136, 15], [array_sum($nets), array_sum($taxes)]);
+    }
+
+    private function soldWith(int $quantity, int $price, int $discount): Sale
+    {
+        $product = Product::factory()->create();
+        $product->baseUnit()->update(['sell_price' => $price]);
+        StockMovement::record($product, 20, 'adjustment', $this->owner, 'Stok awal');
+
+        return $this->sell($this->kasir, [[$product->baseUnit()->refresh(), $quantity, ['type' => 'nominal', 'value' => $discount]]]);
     }
 
     private function soldPieces(int $quantity, int $price): array

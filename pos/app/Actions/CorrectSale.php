@@ -86,10 +86,10 @@ final class CorrectSale
                 $line = $row['line'];
                 $quantity = $row['quantity'];
                 $before = (int) ($returned[$line->id]->quantity ?? 0);
-                // Half-up share by quantity; the final return takes the exact remainder, so returns sum to the line.
-                $final = $before + $quantity === $line->quantity;
-                $net = $final ? $line->net_total - (int) ($returned[$line->id]->net ?? 0) : Money::divide($line->net_total * $quantity, $line->quantity);
-                $tax = $final ? $line->tax_share - (int) ($returned[$line->id]->tax ?? 0) : Money::divide($line->tax_share * $quantity, $line->quantity);
+                // Cumulative half-up: refund what the returned total share rounds to, less what was already refunded.
+                // Never overshoots, and the return that completes the line lands exactly on its total.
+                $net = Money::divide($line->net_total * ($before + $quantity), $line->quantity) - (int) ($returned[$line->id]->net ?? 0);
+                $tax = Money::divide($line->tax_share * ($before + $quantity), $line->quantity) - (int) ($returned[$line->id]->tax ?? 0);
                 $amounts[] = [$line, $quantity, $net, $tax];
                 $refund += $net + $tax;
             }
