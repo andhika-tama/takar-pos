@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Livewire\Categories;
 use App\Livewire\Products;
 use App\Livewire\Reports\Omzet;
+use App\Livewire\Restock;
 use App\Livewire\Sales\Index as SalesIndex;
 use App\Livewire\Settings;
 use App\Livewire\Staff;
@@ -56,6 +57,7 @@ class RoleMatrixTest extends TestCase
         ['GET', '/reports/omzet', '/login', 200, 403, '/login'],
         ['GET', '/exports/sales', '/login', 200, 403, '/login'],
         ['GET', '/exports/stock', '/login', 200, 403, '/login'],
+        ['GET', '/restock', '/login', 200, 403, '/login'],
     ];
 
     /** Owner-only Livewire components and every action they expose. */
@@ -70,6 +72,7 @@ class RoleMatrixTest extends TestCase
         '/stock/adjustments' => [Adjustments::class, ['create', 'save', 'cancel']],
         '/stock/movements' => [Movements::class, ['previousPage', 'nextPage', 'gotoPage']],
         '/reports/omzet' => [Omzet::class, []], // the year picker is a property update; OmzetReportTest covers it
+        '/restock' => [Restock::class, ['refreshForecasts']],
     ];
 
     public static function routeCases(): iterable

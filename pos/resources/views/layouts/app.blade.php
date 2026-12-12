@@ -38,14 +38,17 @@
             </div>
         </main>
 
-        {{-- Phones: Beranda, Stok and Lainnya; Lainnya opens every other page, grouped, in a bottom sheet (no JS: popover). --}}
+        {{-- Phones: Beranda, Stok, Restock and Lainnya; Lainnya opens every other page, grouped, in a bottom sheet (no JS: popover). --}}
         <nav aria-label="{{ __('Main menu') }}" class="shrink-0 border-t border-line bg-surface pb-safe shadow-sheet lg:hidden">
-            <div class="grid h-16 grid-cols-3">
+            <div class="grid h-16 grid-cols-4">
                 <x-nav-link :href="route('home')" :active="request()->routeIs('home')" class="flex flex-col items-center justify-center gap-1">
                     <x-icon.house class="size-6" />{{ __('Home') }}
                 </x-nav-link>
                 <x-nav-link :href="route('products')" :active="request()->routeIs('products')" class="flex flex-col items-center justify-center gap-1">
                     <x-icon.package class="size-6" />{{ __('Stock') }}
+                </x-nav-link>
+                <x-nav-link :href="route('restock')" :active="request()->routeIs('restock')" class="flex flex-col items-center justify-center gap-1">
+                    <x-icon.truck class="size-6" />{{ __('Restock') }}
                 </x-nav-link>
                 @php($moreActive = request()->routeIs('categories', 'settings', 'staff', 'suppliers', 'stock.*', 'closing', 'reports.*'))
                 <button type="button" popovertarget="more-menu"

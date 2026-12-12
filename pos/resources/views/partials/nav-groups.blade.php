@@ -24,6 +24,11 @@
     <x-icon.history class="size-6" />{{ __('Stock history') }}
 </x-nav-link>
 
+<p class="px-6 pt-6 pb-2 text-body-sm text-fg-muted">{{ __('Restock') }}</p>
+<x-nav-link :href="route('restock')" :active="request()->routeIs('restock')" class="flex h-12 items-center gap-3 px-6">
+    <x-icon.truck class="size-6" />{{ __('Restock advice') }}
+</x-nav-link>
+
 <p class="px-6 pt-6 pb-2 text-body-sm text-fg-muted">{{ __('Reports') }}</p>
 <x-nav-link :href="route('reports.omzet')" :active="request()->routeIs('reports.*')" class="flex h-12 items-center gap-3 px-6">
     <x-icon.chart-column class="size-6" />{{ __('Omzet') }}
