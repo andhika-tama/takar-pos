@@ -10,6 +10,7 @@ use App\Models\Sale;
 use App\Models\ShopSetting;
 use App\Models\StockMovement;
 use App\Models\User;
+use App\Support\Money;
 use App\Support\SalesReport;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
@@ -209,21 +210,78 @@ class DashboardTest extends TestCase
         $this->assertSame(3, array_sum(array_map('array_sum', $heatmap)));
     }
 
+    /** Sales around Sunday 13 Dec 2026: this week Mon 7..Sun 13, last week Mon 30 Nov..Sun 6 Dec. */
+    private function sellAroundTheWeek(): void
+    {
+        $this->at('2026-12-01 10:00'); // Tuesday last week, this month
+        $this->sellGula(6);
+        $this->at('2026-12-06 10:00'); // Sunday last week: the same weekday as today
+        $this->sellGula(2);
+        $this->at('2026-12-07 10:00'); // Monday this week
+        $this->sellGula(1);
+        $this->at('2026-12-13 10:00'); // Sunday, today
+        $this->sellGula(3);
+        $this->at('2026-12-13 12:00');
+    }
+
     public function test_the_owner_sees_the_dashboard_with_kpis_chart_and_lists(): void
     {
-        $this->at('2026-12-13 10:00'); // Sunday
-        $this->sellGula(3);
-        $this->at('2026-12-07 10:00'); // Monday of the same week
-        $this->sellGula(2);
-        $this->at('2026-12-13 12:00');
+        $this->sellAroundTheWeek();
 
         $this->actingAs($this->owner)->get('/')->assertOk()
             ->assertSeeLivewire(Dashboard::class)
-            ->assertSeeInOrder([__('Today'), 'Rp3.000', __('This week'), 'Rp5.000', __('This month'), 'Rp5.000'])
+            ->assertSeeInOrder([__('Today'), 'Rp3.000', __('This week'), 'Rp4.000', __('This month'), 'Rp12.000'])
             ->assertSee('Gula Pasir')
             ->assertSee(__('Sales by hour'))
             ->assertSee(__('Gross margin per product'))
             ->assertSee('id="notices"', false);
+    }
+
+    /** DESIGN.md KPI tile: today vs the same weekday last week, this week vs last week and this month vs last month, both to the same day. */
+    public function test_kpis_compare_with_the_previous_period(): void
+    {
+        $this->sellAroundTheWeek();
+
+        $kpis = Livewire::actingAs($this->owner)->test(Dashboard::class)->viewData('kpis');
+
+        $this->assertSame([[3000, 2000, 50], [4000, 8000, -50], [12000, 0, null]], array_map(fn (array $k) => [$k['amount'], $k['previous'], $k['change']], $kpis));
+        $this->assertSame([
+            __(':percent% from the same day last week', ['percent' => 50]),
+            __(':percent% from last week', ['percent' => 50]),
+            __('No sales last month to compare with'),
+        ], array_column($kpis, 'comparison'));
+        $this->assertSame(['up', 'down', null], array_column($kpis, 'trend'));
+    }
+
+    public function test_percent_change_is_whole_percent_half_up_and_null_without_a_previous_value(): void
+    {
+        $this->assertSame(25, Money::changePercent(10_000, 8_000));
+        $this->assertSame(-25, Money::changePercent(6_000, 8_000));
+        $this->assertSame(0, Money::changePercent(8_000, 8_000));
+        $this->assertSame(1, Money::changePercent(201, 200)); // 0,5% rounds up
+        $this->assertSame(-1, Money::changePercent(199, 200));
+        $this->assertNull(Money::changePercent(5_000, 0));
+    }
+
+    public function test_the_chart_is_svg_with_bars_and_the_previous_period_as_a_dashed_line(): void
+    {
+        $this->sellAroundTheWeek();
+
+        $component = Livewire::actingAs($this->owner)->test(Dashboard::class);
+
+        // Current window Mon 7..Sun 13 Dec; previous window Mon 30 Nov..Sun 6 Dec.
+        $this->assertSame([1000, 0, 0, 0, 0, 0, 3000], array_column($component->viewData('bars'), 'amount'));
+        $this->assertSame([0, 6000, 0, 0, 0, 0, 2000], array_column($component->viewData('bars'), 'previous'));
+
+        $html = $component->html();
+        $this->assertMatchesRegularExpression('/<svg[^>]*role="img"/', $html);
+        $this->assertStringContainsString('<title', $html);
+        $this->assertSame(7, substr_count($html, 'class="fill-primary"'));
+        $this->assertMatchesRegularExpression('/<polyline[^>]*class="fill-none stroke-fg-muted"[^>]*stroke-width="2"[^>]*stroke-dasharray=/', $html);
+
+        $component->set('grain', 'month');
+        $this->assertSame([0, 0, 0, 0, 0, 12000], array_column($component->viewData('bars'), 'amount'));
+        $this->assertSame([0, 0, 0, 0, 0, 0], array_column($component->viewData('bars'), 'previous'));
     }
 
     public function test_the_grain_switches_the_chart_and_ignores_unknown_values(): void

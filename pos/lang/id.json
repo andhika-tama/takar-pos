@@ -304,5 +304,17 @@
     "Estimate": "Estimasi",
     "Not tax advice.": "Bukan nasihat pajak.",
     "PPh Final 0,5% is estimated on the part of cumulative omzet above Rp500.000.000 in the calendar year, assuming an individual owner.": "PPh Final 0,5% diperkirakan dari bagian omzet kumulatif di atas Rp500.000.000 dalam satu tahun kalender, dengan anggapan pemilik adalah orang pribadi.",
-    "Cumulative omzet is above Rp4.800.000.000. Check with a tax adviser whether you still qualify for PPh Final 0,5%.": "Omzet kumulatif di atas Rp4.800.000.000. Tanyakan ke konsultan pajak apakah Anda masih bisa memakai PPh Final 0,5%."
+    "Cumulative omzet is above Rp4.800.000.000. Check with a tax adviser whether you still qualify for PPh Final 0,5%.": "Omzet kumulatif di atas Rp4.800.000.000. Tanyakan ke konsultan pajak apakah Anda masih bisa memakai PPh Final 0,5%.",
+    ":percent% from the same day last week": ":percent% dari hari yang sama minggu lalu",
+    ":percent% from last week": ":percent% dari minggu lalu",
+    ":percent% from last month": ":percent% dari bulan lalu",
+    "No sales on the same day last week to compare with": "Belum ada penjualan di hari yang sama minggu lalu sebagai pembanding",
+    "No sales last week to compare with": "Belum ada penjualan minggu lalu sebagai pembanding",
+    "No sales last month to compare with": "Belum ada penjualan bulan lalu sebagai pembanding",
+    "Up": "Naik",
+    "Down": "Turun",
+    "previous period :amount": "periode sebelumnya :amount",
+    "Bars are this period; the dashed line is the previous period. Every value is listed under Show the numbers.": "Batang adalah periode ini; garis putus-putus adalah periode sebelumnya. Semua angka ada di Lihat angka.",
+    "This period": "Periode ini",
+    "Previous period": "Periode sebelumnya"
 }

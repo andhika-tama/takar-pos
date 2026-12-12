@@ -31,4 +31,16 @@ class Money
 
         return intdiv($amount, $count) + ($remainder >= $count - $remainder ? 1 : 0);
     }
+
+    /** Signed whole-percent change from previous to current, half-up on its size; null when there is nothing to compare with. */
+    public static function changePercent(int $current, int $previous): ?int
+    {
+        if ($previous <= 0) {
+            return null;
+        }
+
+        $size = self::divide(abs($current - $previous) * 100, $previous);
+
+        return $current < $previous ? -$size : $size;
+    }
 }

@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Models\ShopSetting;
+use App\Support\Money;
 use App\Support\SalesReport;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
@@ -14,8 +15,9 @@ use Livewire\Component;
 use Livewire\Mechanisms\HandleRequests\HandleRequests;
 
 /**
- * RPT-1: the Owner's home. Omzet today, this week and this month; a revenue chart by day, week or month; top 10
- * products, sales by hour and gross margin per product over the chart's window. All net of voids and returns.
+ * RPT-1: the Owner's home. Omzet today, this week and this month, each against the previous period; a revenue chart by
+ * day, week or month with the previous window as a dashed line; top 10 products, sales by hour and gross margin per
+ * product over the chart's window. All net of voids and returns.
  */
 class Dashboard extends Component
 {
@@ -55,14 +57,25 @@ class Dashboard extends Component
             'month' => $today->startOfMonth()->subMonths(self::WINDOWS['month'] - 1),
         };
         $period = CarbonPeriod::create($from, $today);
+        // The previous window has the same grain and length and ends the day before this one starts.
+        $previous = CarbonPeriod::create($from->sub(self::WINDOWS[$grain], $grain), $from->subDay());
         $heatmap = $report->hourlyHeatmap($period);
+
+        // Each KPI is compared to date: the same weekday last week, last week up to the same weekday, last month up to the same day.
+        $sum = fn (CarbonImmutable $a, CarbonImmutable $b) => array_sum($report->revenue(CarbonPeriod::create($a, $b), 'day'));
+        $weekStart = $today->startOfWeek(CarbonImmutable::MONDAY);
+        $lastMonth = $today->startOfMonth()->subMonthNoOverflow();
+        $lastMonthTo = $lastMonth->addDays(min($today->day, $lastMonth->daysInMonth) - 1);
 
         return view('livewire.dashboard', [
             'notices' => $this->notices(),
             'kpis' => [
-                __('Today') => array_sum($report->revenue(CarbonPeriod::create($today, $today), 'day')),
-                __('This week') => array_sum($report->revenue(CarbonPeriod::create($today->startOfWeek(CarbonImmutable::MONDAY), $today), 'week')),
-                __('This month') => array_sum($report->revenue(CarbonPeriod::create($today->startOfMonth(), $today), 'month')),
+                $this->kpi(__('Today'), $sum($today, $today), $sum($today->subWeek(), $today->subWeek()),
+                    fn (int $p) => __(':percent% from the same day last week', ['percent' => $p]), __('No sales on the same day last week to compare with')),
+                $this->kpi(__('This week'), $sum($weekStart, $today), $sum($weekStart->subWeek(), $today->subWeek()),
+                    fn (int $p) => __(':percent% from last week', ['percent' => $p]), __('No sales last week to compare with')),
+                $this->kpi(__('This month'), $sum($today->startOfMonth(), $today), $sum($lastMonth, $lastMonthTo),
+                    fn (int $p) => __(':percent% from last month', ['percent' => $p]), __('No sales last month to compare with')),
             ],
             'grain' => $grain,
             'window' => match ($grain) {
@@ -70,7 +83,7 @@ class Dashboard extends Component
                 'week' => __('Last 6 weeks'),
                 'month' => __('Last 6 months'),
             },
-            'bars' => $this->bars($report->revenue($period, $grain), $grain),
+            'bars' => $this->bars($report->revenue($period, $grain), $report->revenue($previous, $grain), $grain),
             'top' => $report->topProducts($period),
             'margins' => $report->marginByProduct($period),
             ...$this->heat($heatmap),
@@ -87,12 +100,32 @@ class Dashboard extends Component
         return [];
     }
 
-    /** @return list<array{short: string, text: string, percent: int}> bar height as an integer percent of the highest */
-    private function bars(array $series, string $grain): array
+    /** @return array{label: string, amount: int, previous: int, change: ?int, trend: 'up'|'down'|null, comparison: string} */
+    private function kpi(string $label, int $amount, int $previous, \Closure $changed, string $none): array
     {
-        $max = max(1, ...array_values($series));
+        $change = Money::changePercent($amount, $previous);
 
-        return array_map(function (string $start, int $amount) use ($grain, $max) {
+        return [
+            'label' => $label,
+            'amount' => $amount,
+            'previous' => $previous,
+            'change' => $change,
+            'trend' => $change > 0 ? 'up' : ($change < 0 ? 'down' : null),
+            'comparison' => $change === null ? $none : $changed(abs($change)),
+        ];
+    }
+
+    /**
+     * One entry per period, paired with the same position in the previous window. bar and line are SVG heights in
+     * thousandths of the chart, scaled to the highest value of both series.
+     *
+     * @return list<array{amount: int, previous: int, short: string, text: string, bar: int, line: int}>
+     */
+    private function bars(array $series, array $previous, string $grain): array
+    {
+        $max = max(1, ...array_values($series), ...array_values($previous));
+
+        return array_map(function (string $start, int $amount, int $before) use ($grain, $max) {
             $at = CarbonImmutable::parse($start);
             $label = match ($grain) {
                 'day' => $at->translatedFormat('D, j M'),
@@ -101,11 +134,14 @@ class Dashboard extends Component
             };
 
             return [
+                'amount' => $amount,
+                'previous' => $before,
                 'short' => $at->translatedFormat($grain === 'month' ? 'M' : 'j M'),
-                'text' => $label.' · '.rupiah($amount),
-                'percent' => intdiv($amount * 100, $max),
+                'text' => $label.' · '.rupiah($amount).' · '.__('previous period :amount', ['amount' => rupiah($before)]),
+                'bar' => intdiv($amount * 1000, $max),
+                'line' => intdiv($before * 1000, $max),
             ];
-        }, array_keys($series), array_values($series));
+        }, array_keys($series), array_values($series), array_values($previous));
     }
 
     /** Heatmap rows from the first to the last hour with sales, each cell with its step, and the legend of steps in use. */
