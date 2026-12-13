@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Actions\AdjustStock;
+use App\Actions\ReceiveStock;
 use App\Livewire\Products;
 use App\Livewire\Stock\Adjustments;
 use App\Livewire\Stock\Movements;
@@ -9,6 +11,7 @@ use App\Livewire\Stock\Receipts;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductUnit;
+use App\Models\Supplier;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -18,6 +21,8 @@ use Tests\TestCase;
 class BarcodeTest extends TestCase
 {
     use RefreshDatabase;
+
+    private User $owner;
 
     private Product $indomie;
 
@@ -29,7 +34,8 @@ class BarcodeTest extends TestCase
     {
         parent::setUp();
 
-        $this->actingAs(User::factory()->owner()->create());
+        $this->owner = User::factory()->owner()->create();
+        $this->actingAs($this->owner);
         $this->indomie = Product::factory()->for(Category::factory()->create(['name' => 'Sembako']))->create(['name' => 'Indomie Goreng']);
         $this->indomie->baseUnit()->update(['barcode' => '8991001']);
         $this->dus = ProductUnit::factory()->for($this->indomie)->create(['name' => 'dus', 'factor' => 40, 'barcode' => '8991040']);
@@ -148,16 +154,48 @@ class BarcodeTest extends TestCase
             ->assertSet('search', '8991040')->assertSee('Indomie Goreng')->assertDontSee('Teh Botol')->assertHasNoErrors();
     }
 
-    public function test_on_phones_the_product_list_comes_first_and_the_form_opens_from_an_action(): void
+    public function test_list_screens_show_the_list_and_open_the_form_only_from_an_action(): void
     {
-        $html = Livewire::test(Products::class)->assertDontSeeHtml('role="dialog"')->html();
+        app(AdjustStock::class)->handle($this->teh, 5, 'Stok awal', $this->owner);
+        app(ReceiveStock::class)->handle(Supplier::factory()->create(['name' => 'CV Maju Jaya']),
+            [['product_unit_id' => $this->dus->id, 'quantity' => 1, 'unit_cost' => 50000]], $this->owner);
 
-        $list = strpos($html, '<table');
-        $add = strpos($html, 'wire:click="create"');
-        $this->assertNotFalse($list);
-        $this->assertGreaterThan($list, $add, 'The add action comes after the list in the markup.');
-        $this->assertMatchesRegularExpression('/class="[^"]*\bsticky bottom-0\b[^"]*\blg:order-first\b[^"]*"/', $html); // a bottom bar on phones, the top row from 1024 px
+        $screens = [
+            [Products::class, 'Teh Botol', 'units.0.barcode'],
+            [Receipts::class, 'CV Maju Jaya', 'lines.0.product_unit_id'],
+            [Adjustments::class, 'Stok awal', 'name="reason"'],
+        ];
+        foreach ($screens as [$screen, $listed, $formField]) {
+            $html = Livewire::test($screen)
+                ->assertSee($listed)
+                ->assertDontSeeHtml('role="dialog"')
+                ->assertDontSeeHtml($formField)
+                ->call('create')
+                ->assertSeeHtml('role="dialog"')
+                ->assertSeeHtml($formField)
+                ->assertSee($listed) // the list stays behind the panel
+                ->html();
 
-        Livewire::test(Products::class)->call('create')->assertSeeHtml('role="dialog"');
+            // The action that opens the form leads the page, in focus order as on screen, and the list follows it.
+            $this->assertLessThan(strpos($html, e($listed)), strpos($html, 'wire:click="create"'), $screen);
+        }
+    }
+
+    public function test_a_kasir_cannot_search_or_scan_on_owner_screens(): void
+    {
+        $kasir = User::factory()->kasir()->create();
+
+        foreach ([Products::class, Receipts::class, Adjustments::class, Movements::class] as $screen) {
+            Livewire::actingAs($this->owner)->test($screen)->call('scanned', '8991040')->assertOk()->assertHasNoErrors();
+            Livewire::actingAs($this->owner)->test($screen)->set('search', 'indo')->assertOk()->assertHasNoErrors();
+
+            foreach ([fn ($page) => $page->call('scanned', '8991040'), fn ($page) => $page->set('search', 'indo')] as $action) {
+                $page = Livewire::actingAs($this->owner)->test($screen);
+                $this->actingAs($kasir);
+                $action($page)->assertForbidden();
+            }
+
+            Livewire::actingAs($kasir)->test($screen)->assertForbidden();
+        }
     }
 }

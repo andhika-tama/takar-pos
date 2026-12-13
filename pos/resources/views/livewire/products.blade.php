@@ -1,4 +1,11 @@
 <div class="flex flex-col gap-4">
+    <div class="flex flex-wrap gap-3">
+        <button type="button" wire:click="create" class="inline-flex h-12 items-center gap-2 rounded-md bg-primary px-4 text-label text-on-primary active:bg-primary-strong">
+            <x-icon.plus class="size-5" />{{ __('Add product') }}
+        </button>
+        <a href="{{ route('exports.stock') }}" class="inline-flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">{{ __('Download Excel') }}</a>
+    </div>
+
     <x-product-search />
 
     @if ($products->isEmpty())
@@ -71,14 +78,6 @@
 
         {{ $products->links('partials.pagination') }}
     @endif
-
-    {{-- List first on phones: the actions sit in a bar at the bottom of the screen. From 1024 px they lead the page. --}}
-    <div class="sticky bottom-0 z-10 -mx-4 flex flex-wrap gap-3 border-t border-line bg-surface p-4 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:order-first">
-        <button type="button" wire:click="create" class="inline-flex h-12 items-center gap-2 rounded-md bg-primary px-4 text-label text-on-primary active:bg-primary-strong">
-            <x-icon.plus class="size-5" />{{ __('Add product') }}
-        </button>
-        <a href="{{ route('exports.stock') }}" class="inline-flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">{{ __('Download Excel') }}</a>
-    </div>
 
     {{-- Create or edit: a full-screen view on phones, a 480 px panel on the right from 1024 px. --}}
     @if ($showForm)
