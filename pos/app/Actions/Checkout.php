@@ -14,6 +14,7 @@ use App\Support\DiscountLimit;
 use App\Support\PricedSale;
 use App\Support\Pricing;
 use App\Support\PromoResolver;
+use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -48,16 +49,21 @@ final class Checkout
         $now = now();
         $promos = array_map(fn (array $line) => PromoResolver::forProduct($units[$line['product_unit_id']]->product, $now), $r->lines);
         // Current sell prices: price history at sold_at comes with a later task.
+        $priceLines = fn (bool $discounts) => Pricing::price(array_map(fn (array $line, $promo) => [
+            'unit_price' => $units[$line['product_unit_id']]->sell_price,
+            'quantity' => $line['quantity'],
+            'base_quantity' => $line['quantity'] * $units[$line['product_unit_id']]->factor,
+            'manual_discount' => $discounts ? ($line['manual_discount'] ?? null) : null,
+            'promo' => $promo ? ['type' => $promo->discount_type, 'value' => $promo->discount_value] : null,
+        ], $r->lines, $promos), $discounts ? $r->transactionDiscount : null, $taxBp);
         try {
-            $cart = Pricing::price(array_map(fn (array $line, $promo) => [
-                'unit_price' => $units[$line['product_unit_id']]->sell_price,
-                'quantity' => $line['quantity'],
-                'base_quantity' => $line['quantity'] * $units[$line['product_unit_id']]->factor,
-                'manual_discount' => $line['manual_discount'] ?? null,
-                'promo' => $promo ? ['type' => $promo->discount_type, 'value' => $promo->discount_value] : null,
-            ], $r->lines, $promos), $r->transactionDiscount, $taxBp);
+            $cart = $priceLines(true);
         } catch (InvalidArgumentException) {
-            throw new CheckoutRejected(CheckoutRejected::INVALID_DISCOUNT, __('A discount is not valid. Check the cart and try again.'));
+            // A promo that started or ended since the till built the cart is the real cause: tell it so, with the server's cart.
+            if (! $this->promoChanged($r, $promos)) {
+                throw new CheckoutRejected(CheckoutRejected::INVALID_DISCOUNT, __('A discount is not valid. Check the cart and try again.'));
+            }
+            $cart = $priceLines(false);
         }
 
         // What the server priced each line with, sent back with a refusal so the till can re-sync.
@@ -67,10 +73,10 @@ final class Checkout
             'promo_id' => $promo?->id,
         ], $r->lines, $promos));
 
+        if ($this->promoChanged($r, $promos)) {
+            throw $reject(CheckoutRejected::PROMO_CHANGED, __('A promo has started or ended. Check the cart and try again.'));
+        }
         foreach ($r->lines as $i => $line) {
-            if ($promos[$i]?->id !== ($line['promo_id'] ?? null)) {
-                throw $reject(CheckoutRejected::PROMO_CHANGED, __('A promo has started or ended. Check the cart and try again.'));
-            }
             // PROMO-5: a promo line takes no manual discount, so the limit below never meets one (PROMO-7).
             if ($promos[$i] && isset($line['manual_discount'])) {
                 throw $reject(CheckoutRejected::INVALID_DISCOUNT, __('A promo item cannot get another discount.'));
@@ -96,7 +102,7 @@ final class Checkout
         }
 
         try {
-            return DB::transaction(fn () => $this->record($r, $cashier, $units, $promos, $cart, $taxBp, $reject));
+            return DB::transaction(fn () => $this->record($r, $cashier, $units, $promos, $cart, $taxBp, $now, $reject));
         } catch (UniqueConstraintViolationException $e) {
             if (! str_contains($e->getMessage(), 'sales_checkout_key_unique')) {
                 throw $e;
@@ -105,6 +111,18 @@ final class Checkout
             // A parallel request with this key committed first; this one rolled back. Replay that sale.
             return Sale::where('checkout_key', $r->checkoutKey)->sole();
         }
+    }
+
+    /** @param  list<Promo|null>  $promos  per line */
+    private function promoChanged(CheckoutRequest $r, array $promos): bool
+    {
+        foreach ($r->lines as $i => $line) {
+            if ($promos[$i]?->id !== ($line['promo_id'] ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** A nominal discount counts as basis points of the amount it applies to; integer maths, so the limit itself passes. */
@@ -129,9 +147,8 @@ final class Checkout
      * @param  list<Promo|null>  $promos  per line
      * @param  \Closure(string, string): CheckoutRejected  $reject
      */
-    private function record(CheckoutRequest $r, User $cashier, Collection $units, array $promos, PricedSale $cart, int $taxBp, \Closure $reject): Sale
+    private function record(CheckoutRequest $r, User $cashier, Collection $units, array $promos, PricedSale $cart, int $taxBp, CarbonInterface $now, \Closure $reject): Sale
     {
-        $now = now();
         $sale = Sale::create([
             'checkout_key' => $r->checkoutKey,
             'cashier_id' => $cashier->id,

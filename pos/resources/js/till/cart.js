@@ -96,11 +96,13 @@ export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, ow
         for (const l of nextLines) taken.set(l.product.id, (taken.get(l.product.id) ?? 0) + l.quantity * l.unit.factor);
         if (nextLines.some((l) => taken.get(l.product.id) > l.product.stock_on_hand)) return 'stock';
 
+        // A change may leave stranded discounts as they are (or clear them) but never add one, so a Kasir can always get out.
+        const strays = (q) => q.lineInvalid.filter(Boolean).length + (q.txInvalid ? 1 : 0);
         const p = priced(nextLines, nextTx);
-        if (p.invalid) return 'invalid_discount';
+        if (strays(p) > strays(priced(lines, tx))) return 'invalid_discount';
         if (!owner) {
-            const lineOver = nextLines.some((l, i) => !p.inForce[i] && overLimit(l.manual_discount, l.unit.sell_price * l.quantity, discountLimitBp));
-            if (lineOver || overLimit(nextTx, p.result.gross_total - p.result.item_discount_total, discountLimitBp)) return 'discount_limit';
+            const lineOver = nextLines.some((l, i) => !p.inForce[i] && !p.lineInvalid[i] && overLimit(l.manual_discount, l.unit.sell_price * l.quantity, discountLimitBp));
+            if (lineOver || (!p.txInvalid && overLimit(nextTx, p.result.gross_total - p.result.item_discount_total, discountLimitBp))) return 'discount_limit';
         }
 
         lines = nextLines;

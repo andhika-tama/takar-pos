@@ -8,6 +8,7 @@ use App\Models\DiscountLimitChange;
 use App\Models\Product;
 use App\Models\Promo;
 use App\Models\Sale;
+use App\Models\ShopSetting;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Support\DiscountLimit;
@@ -134,6 +135,19 @@ class DiscountLimitTest extends TestCase
 
         Livewire::test(Settings::class)->set('max_manual_discount', '101')->call('save')->assertHasErrors('max_manual_discount');
         $this->assertSame($before + 1, DiscountLimitChange::count());
+    }
+
+    public function test_a_failed_history_row_rolls_back_the_settings_change(): void
+    {
+        $this->actingAs($this->owner);
+        DiscountLimitChange::creating(fn () => throw new \RuntimeException('boom'));
+
+        try {
+            Livewire::test(Settings::class)->set('business_name', 'Toko Baru')->set('max_manual_discount', '12,5')->call('save');
+        } catch (\RuntimeException) {
+        }
+
+        $this->assertNotSame('Toko Baru', ShopSetting::current()->business_name);
     }
 
     public function test_a_kasir_cannot_change_the_limit(): void

@@ -226,7 +226,8 @@ test('a discount stranded by a re-sync is flagged, not thrown, and the cart cann
     assert.equal(c.lines()[0].discount_invalid, true);
     assert.deepEqual([c.totals().invalid, c.totals().grand_total], [true, 2000]);
     assert.throws(() => c.toCheckoutRequest('k', { method: 'tunai', paid: 2000 }), { message: 'invalid_discount' });
-    assert.equal(c.setTxDiscount({ type: 'percent', value: 500 }), 'invalid_discount'); // no change that keeps it stranded goes through
+    assert.equal(c.add(teh()), null); // other changes still go through
+    assert.equal(c.setItemDiscount(21, { type: 'nominal', value: 5001 }), 'invalid_discount'); // but none adds a stranded discount
     assert.equal(c.setItemDiscount(11, null), null);
     assert.equal(c.totals().invalid, false);
 });
@@ -238,6 +239,31 @@ test('a transaction discount stranded when a promo starts is flagged on the tran
     assert.equal(c.setTxDiscount({ type: 'nominal', value: 4800 }), null);
     now = new Date('2026-12-13T09:00:00+07:00'); // 10% promo: Rp4.500 left, under the Rp4.800 discount
     assert.deepEqual([c.totals().invalid, c.totals().tx_invalid, c.totals().grand_total], [true, true, 4500]);
+});
+
+test('stranded discounts never lock the cart: clearing, removing and stepping are allowed, adding one is not', () => {
+    const c = cart({ discountLimitBp: 5000 }); // a Kasir with a 50% limit
+    const a = indomie();
+    const b = teh();
+    b.promo_ids = [];
+    c.add(a);
+    c.add(b);
+    assert.equal(c.setItemDiscount(11, { type: 'nominal', value: 1500 }), null);
+    assert.equal(c.setItemDiscount(21, { type: 'nominal', value: 2000 }), null);
+    const fresh = [indomie(), teh()];
+    fresh[0].units[0].sell_price = 1000; // both prices drop below their nominal discounts
+    fresh[1].units[0].sell_price = 1000;
+    fresh[1].promo_ids = [];
+    c.rebase(fresh, { promos: [] });
+    assert.deepEqual(c.lines().map((l) => l.discount_invalid), [true, true]);
+
+    assert.equal(c.setQty(11, 1), null); // a change with stranded discounts passes the limit check (they are not counted)
+    assert.equal(c.setItemDiscount(11, null), null); // clearing A while B is stranded
+    assert.equal(c.setItemDiscount(21, { type: 'nominal', value: 2001 }), null); // B stays stranded: not a new one
+    assert.equal(c.add(fresh[0]), null);
+    assert.equal(c.setItemDiscount(11, { type: 'nominal', value: 2001 }), 'invalid_discount'); // a new stranded one
+    assert.equal(c.setQty(21, 0), null); // removing the stranded line
+    assert.equal(c.totals().invalid, false);
 });
 
 // The Alpine component without the DOM: messages come back as their keys, the toast is just recorded.
@@ -325,6 +351,7 @@ test('after a lost answer the cart stays locked and Coba lagi resends the same k
 test('a 422 is a definite refusal: the cart unlocks and the key is released', async () => {
     const sent = serve({ status: 422, body: { reason: 'stock', message: 'Stok habis', cart: null } }, created);
     const t = till();
+    t.reload = async () => {};
     t.addUnit(11);
     t.pay();
     t.paid = 5000;
@@ -336,6 +363,20 @@ test('a 422 is a definite refusal: the cart unlocks and the key is released', as
     t.paid = 10000;
     await t.finish();
     assert.notEqual(sent[1].checkout_key, sent[0].checkout_key);
+});
+
+test('a refusal other than payment reloads the catalog', async () => {
+    for (const [reason, reloads] of [['discount_limit', 1], ['stock', 1], ['inactive', 1], ['payment', 0]]) {
+        serve({ status: 422, body: { reason, message: 'x', cart: null } });
+        const t = till();
+        let reloaded = 0;
+        t.reload = async () => reloaded++;
+        t.addUnit(11);
+        t.pay();
+        t.paid = 5000;
+        await t.finish();
+        assert.equal(reloaded, reloads, reason);
+    }
 });
 
 test('giving up a lost sale unlocks the cart and keeps its key', async () => {

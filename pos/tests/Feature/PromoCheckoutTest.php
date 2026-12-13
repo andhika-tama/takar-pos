@@ -73,6 +73,29 @@ class PromoCheckoutTest extends TestCase
         $this->assertSame(0, Sale::count());
     }
 
+    public function test_a_promo_change_wins_over_a_discount_the_promo_made_invalid(): void
+    {
+        $this->promo('2026-12-13 10:05', '2026-12-14 21:00');
+        // Rp5.500 off a Rp6.000 cart fits at 10:00; with the promo the cart is Rp5.400, so pricing rejects it.
+        $request = [...$this->request(promoId: null, total: 500), 'transaction_discount' => ['type' => 'nominal', 'value' => 5500]];
+
+        $this->travel(10)->minutes();
+        $rejection = $this->rejected($request);
+
+        $this->assertSame(CheckoutRejected::PROMO_CHANGED, $rejection->reason);
+        $this->assertNotNull($rejection->cart);
+        $this->assertSame(0, Sale::count());
+    }
+
+    public function test_sold_at_is_the_instant_the_promo_was_resolved(): void
+    {
+        $this->promo('2026-12-13 08:00', '2026-12-14 21:00');
+
+        $sale = $this->sell($this->kasir, [[$this->teh->baseUnit(), 1]]);
+
+        $this->assertTrue($sale->sold_at->equalTo(CarbonImmutable::parse('2026-12-13 10:00', 'Asia/Jakarta')));
+    }
+
     public function test_a_manual_discount_on_a_promo_line_is_refused(): void
     {
         $promo = $this->promo('2026-12-13 08:00', '2026-12-14 21:00');

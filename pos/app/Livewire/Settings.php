@@ -8,6 +8,7 @@ use App\Rules\WhatsAppNumber;
 use App\Support\DiscountLimit;
 use Closure;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -79,22 +80,24 @@ class Settings extends Component
             'owner_whatsapp' => ['nullable', 'string', new WhatsAppNumber],
         ]);
 
-        ShopSetting::current()->update([
-            ...Arr::except($data, ['tax_rate', 'min_margin', 'max_manual_discount']),
-            'service_level' => (int) $data['service_level'],
-            'review_period_days' => (int) $data['review_period_days'],
-            'default_opening_float' => (int) $data['default_opening_float'],
-            'address' => $data['address'] ?: null,
-            'owner_whatsapp' => $data['owner_whatsapp'] ? WhatsAppNumber::normalize($data['owner_whatsapp']) : null,
-            'tax_rate_bp' => self::basisPoints($data['tax_rate']),
-            'min_margin_bp' => self::basisPoints($data['min_margin']),
-        ]);
+        DB::transaction(function () use ($data) {
+            ShopSetting::current()->update([
+                ...Arr::except($data, ['tax_rate', 'min_margin', 'max_manual_discount']),
+                'service_level' => (int) $data['service_level'],
+                'review_period_days' => (int) $data['review_period_days'],
+                'default_opening_float' => (int) $data['default_opening_float'],
+                'address' => $data['address'] ?: null,
+                'owner_whatsapp' => $data['owner_whatsapp'] ? WhatsAppNumber::normalize($data['owner_whatsapp']) : null,
+                'tax_rate_bp' => self::basisPoints($data['tax_rate']),
+                'min_margin_bp' => self::basisPoints($data['min_margin']),
+            ]);
 
-        // PROMO-7: a changed limit adds a history row; the same value writes nothing.
-        $limitBp = self::basisPoints($data['max_manual_discount']);
-        if ($limitBp !== DiscountLimit::at(now())) {
-            DiscountLimitChange::create(['limit_bp' => $limitBp, 'effective_at' => now(), 'created_by' => auth()->id()]);
-        }
+            // PROMO-7: a changed limit adds a history row; the same value writes nothing.
+            $limitBp = self::basisPoints($data['max_manual_discount']);
+            if ($limitBp !== DiscountLimit::at(now())) {
+                DiscountLimitChange::create(['limit_bp' => $limitBp, 'effective_at' => now(), 'created_by' => auth()->id()]);
+            }
+        });
 
         session()->flash('saved', __('Settings saved.'));
     }

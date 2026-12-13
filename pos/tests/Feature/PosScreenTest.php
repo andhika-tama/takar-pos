@@ -139,6 +139,19 @@ class PosScreenTest extends TestCase
             ->assertSee('action="'.route('logout').'"', false);
     }
 
+    public function test_the_give_up_confirm_and_menu_are_trapped_dialogs_and_the_blocked_reason_is_shown(): void
+    {
+        $content = $this->actingAs($this->kasir)->get('/pos')->getContent();
+
+        // DESIGN.md Sheets: a final-action confirm is closed by its buttons only; both dialogs trap focus.
+        $this->assertMatchesRegularExpression('#<div id="give-up-sheet" popover="manual" role="alertdialog" aria-modal="true"[^>]*x-trap#', $content);
+        $this->assertMatchesRegularExpression('#<div id="till-menu" popover role="dialog" aria-modal="true"[^>]*x-trap#', $content);
+        $this->assertStringContainsString('sm:inset-0 sm:m-auto sm:h-fit sm:w-120', substr($content, strpos($content, 'id="till-menu"'), 700));
+        // P6: the reason Selesaikan is disabled is visible.
+        $this->assertMatchesRegularExpression('#id="finish-reason"[^>]*x-text="blocked"#', $content);
+        $this->assertStringContainsString('"scan_out_of_stock":"'.__('No stock left').'"', str_replace(['\u0022'], '"', $content));
+    }
+
     public function test_the_owner_phone_navigation_has_a_jual_item(): void
     {
         $this->actingAs($this->owner)->get('/')->assertOk()->assertSee('href="'.route('pos').'"', false)->assertSee('Jual');

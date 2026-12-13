@@ -50,7 +50,7 @@ trait PicksProducts
     /** $query's products matching the search, capped, plus the chosen ones, so a chosen option never disappears. */
     protected function productOptions(Builder $query, array $chosenIds): Builder
     {
-        $matches = (clone $query)->search($this->search)->orderBy('name')->limit(self::PRODUCT_OPTIONS)->select('id');
+        $matches = (clone $query)->search((string) $this->search)->orderBy('name')->limit(self::PRODUCT_OPTIONS)->select('id');
 
         return $query->where(fn (Builder $q) => $q->whereIn('id', $matches)->orWhereIn('id', array_map('intval', array_filter($chosenIds, 'is_numeric'))))
             ->orderBy('name');

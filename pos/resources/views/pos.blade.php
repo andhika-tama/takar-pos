@@ -273,8 +273,9 @@
                 </div>
 
                 <div class="shrink-0 border-t border-line bg-surface pb-safe shadow-sheet">
-                    <div class="flex h-20 items-center px-4">
-                        <button type="button" @click="finish()" :aria-disabled="(blocked !== null || busy).toString()"
+                    <div class="flex min-h-20 flex-col justify-center gap-1 px-4 py-2">
+                        <p x-show="blocked && !busy" x-cloak id="finish-reason" x-text="blocked" class="text-center text-body-sm text-fg-muted"></p>
+                        <button type="button" @click="finish()" :aria-disabled="(blocked !== null || busy).toString()" aria-describedby="finish-reason"
                             :class="blocked || busy ? 'bg-surface-muted text-fg-muted' : 'bg-primary text-on-primary active:bg-primary-strong'"
                             class="flex h-14 w-full items-center justify-center gap-2 rounded-md text-label-lg">
                             <span x-show="!busy && !pending">{{ __('Finish') }}</span>
@@ -310,7 +311,7 @@
     </div>
 
     {{-- Giving up a sale whose answer was lost is final for this cart, so it is confirmed in a sheet. --}}
-    <div id="give-up-sheet" popover aria-labelledby="give-up-title"
+    <div id="give-up-sheet" popover="manual" role="alertdialog" aria-modal="true" aria-labelledby="give-up-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'" x-trap.noscroll="open"
         class="inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto rounded-t-lg border-0 bg-surface p-0 pb-safe text-fg shadow-sheet backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-lg">
         <div class="flex flex-col gap-3 p-4">
             <h2 id="give-up-title" class="text-title">{{ __('Give up this sale?') }}</h2>
@@ -323,8 +324,8 @@
     </div>
 
     {{-- Menu: Tutup kasir and sign-out stay reachable from the till; the Owner also gets back to Beranda. --}}
-    <div id="till-menu" popover aria-labelledby="till-menu-title"
-        class="inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto rounded-t-lg border-0 bg-surface p-0 pb-safe text-fg shadow-sheet backdrop:bg-scrim sm:inset-x-auto sm:right-0 sm:w-80">
+    <div id="till-menu" popover role="dialog" aria-modal="true" aria-labelledby="till-menu-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'" x-trap.noscroll="open"
+        class="inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto rounded-t-lg border-0 bg-surface p-0 pb-safe text-fg shadow-sheet backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-lg">
         <div class="flex items-center justify-between gap-2 px-4 pt-4">
             <h2 id="till-menu-title" class="text-title">{{ auth()->user()->name }}</h2>
             <button type="button" popovertarget="till-menu" popovertargetaction="hide" aria-label="{{ __('Close') }}" class="grid size-11 place-items-center rounded-md">
@@ -373,7 +374,7 @@
         'scan_added' => __(':name · 1 :unit added'),
         'scan_unknown' => __('Barcode :code is not registered'),
         'scan_inactive' => __('Product is inactive'),
-        'scan_out_of_stock' => __('Out of stock'),
+        'scan_out_of_stock' => __('No stock left'),
         'scan_dialog' => __('Close the open window first. The scan was ignored.'),
         'scan_locked' => __('The cart cannot change now. The scan was ignored.'),
         'sound_on' => __('On'),

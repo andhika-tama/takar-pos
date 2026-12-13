@@ -187,7 +187,7 @@ class Products extends Component
             'products' => Product::with('category:id,name')
                 ->withExists(['stockMovements as has_moves', 'saleItems as has_sales'])
                 ->with(['units' => fn ($query) => $query->whereNull('deactivated_at')->orderBy('factor')])
-                ->search($this->search)->orderBy('name')->paginate(25),
+                ->search((string) $this->search)->orderBy('name')->paginate(25),
             'categories' => Category::orderBy('name')->get(),
             'suppliers' => Supplier::orderBy('name')->get(),
             'confirming' => $this->confirmingId ? Product::findOrFail($this->confirmingId) : null,

@@ -63,6 +63,12 @@ class BarcodeTest extends TestCase
             ->assertHasErrors(['search' => 'string'])->assertSet('search', '');
     }
 
+    public function test_a_null_search_does_not_break_the_screens(): void
+    {
+        Livewire::test(Products::class)->set('search', null)->assertOk()->assertSee('Teh Botol');
+        Livewire::test(Movements::class)->set('search', null)->assertOk();
+    }
+
     public function test_the_products_list_is_paged(): void
     {
         Product::factory()->count(24)->sequence(fn ($s) => ['name' => sprintf('Barang %02d', $s->index)])->create();

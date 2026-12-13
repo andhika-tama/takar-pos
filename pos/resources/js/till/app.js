@@ -121,8 +121,8 @@ export function till() {
         },
 
         refusal(code, product) {
-            if (code === 'stock') return this.text.stock.replace(':name', product?.name ?? '');
-            if (code === 'discount_limit') return this.text.discount_limit.replace(':percent', percentText(this.catalog.discount_limit_bp));
+            if (code === 'stock') return this.text.stock.replace(':name', () => product?.name ?? '');
+            if (code === 'discount_limit') return this.text.discount_limit.replace(':percent', () => percentText(this.catalog.discount_limit_bp));
             return this.text[code] ?? this.text.invalid_discount;
         },
 
@@ -152,9 +152,9 @@ export function till() {
             const held = {};
             for (const l of cart.lines()) held[l.product.id] = (held[l.product.id] ?? 0) + l.base_quantity;
             const found = resolveScan(barcode, this.catalog, held);
-            if (found.error) return fail(this.text[`scan_${found.error}`].replace(':code', barcode), 'danger');
+            if (found.error) return fail(this.text[`scan_${found.error}`].replace(':code', () => barcode), 'danger');
             if (this.addUnit(found.unit.id)) return this.sound?.error(); // addUnit has said why
-            this.say(this.text.scan_added.replace(':name', found.product.name).replace(':unit', found.unit.name), 'success');
+            this.say(this.text.scan_added.replace(':name', () => found.product.name).replace(':unit', () => found.unit.name), 'success');
             this.sound?.success();
         },
 
@@ -227,7 +227,7 @@ export function till() {
 
         /** Kurang Rp…, while Tunai received is below the total (PAY-2); null once it covers it. */
         get short() {
-            return this.paid !== null && this.change >= 0 ? null : this.text.short.replace(':amount', rupiah(Math.max(-this.change, 0)));
+            return this.paid !== null && this.change >= 0 ? null : this.text.short.replace(':amount', () => rupiah(Math.max(-this.change, 0)));
         },
 
         /** Why Selesaikan cannot be tapped yet, or null (PAY-2, PAY-3). A pending sale is only ever retried as sent. */
@@ -288,7 +288,7 @@ export function till() {
             this.pending = null; // refused: nothing was recorded
             this.saleKey = null;
             this.say(answer.reason ? answer.message : this.text.not_sent, 'danger');
-            if (['price_mismatch', 'promo_changed'].includes(answer.reason)) await this.reload();
+            if (answer.reason !== 'payment') await this.reload(); // stale prices, promos, limit, units or stock
         },
 
         /** The Kasir gives up on a sale whose answer was lost, after confirming: the cart unlocks, the key is kept. */
