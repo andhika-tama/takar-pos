@@ -45,9 +45,9 @@
                                 @if ($running)
                                     <x-icon.tag class="size-4" />{{ __('Running') }}
                                 @elseif ($promo->hasEnded())
-                                    {{ __('Ended') }}
+                                    <x-icon.circle-check class="size-4" />{{ __('Ended') }}
                                 @else
-                                    {{ __('Scheduled') }}
+                                    <x-icon.clock class="size-4" />{{ __('Scheduled') }}
                                 @endif
                             </span>
                         </td>

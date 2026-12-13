@@ -29,9 +29,9 @@
     <x-icon.truck class="size-6" />{{ __('Restock advice') }}
 </x-nav-link>
 
-<p class="px-6 pt-6 pb-2 text-body-sm text-fg-muted">{{ __('Promos') }}</p>
-<x-nav-link :href="route('promos')" :active="request()->routeIs('promos')" class="flex h-12 items-center gap-3 px-6">
-    <x-icon.tag class="size-6" />{{ __('Scheduled promos') }}
+{{-- Promo is a group of its own with one page (DESIGN.md), so it is a single top-level entry. --}}
+<x-nav-link :href="route('promos')" :active="request()->routeIs('promos')" class="mt-6 flex h-12 items-center gap-3 px-6">
+    <x-icon.tag class="size-6" />{{ __('Promos') }}
 </x-nav-link>
 
 <p class="px-6 pt-6 pb-2 text-body-sm text-fg-muted">{{ __('Reports') }}</p>
