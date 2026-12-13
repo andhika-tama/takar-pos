@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDetector, resolveScan } from '../../resources/js/scan/detector.js';
 import { createSound } from '../../resources/js/scan/sound.js';
+import { productPicker } from '../../resources/js/productPicker.js';
 import { till as createTill } from '../../resources/js/till/app.js';
 
 // A document that only knows keydown, and a field that takes a character at its caret unless keydown was cancelled.
@@ -141,6 +142,60 @@ test('stop() removes the listener', () => {
     assert.equal(k.listeners.size, 0); // the capture-phase listener is the one removed
     k.send('8991234567', 10);
     assert.deepEqual(scans, []);
+});
+
+test('a field without selection support (type=number) still gets its value back and the scan is not lost', () => {
+    const k = keyboard({ value: '5' });
+    k.field.setSelectionRange = () => { throw new DOMException('not supported', 'InvalidStateError'); };
+    const scans = [];
+    createDetector({ onScan: (code) => scans.push(code), doc: k.doc });
+    k.send('8991234567', 10);
+    assert.deepEqual(scans, ['8991234567']);
+    assert.equal(k.field.value, '5');
+    assert.ok(k.inputs.includes('input'));
+});
+
+// The Owner screens' picker (CAT-6) on the same fake keyboard; `scan` is the field's data-scan marker.
+function picker(scan) {
+    const k = keyboard({ value: 'ab' });
+    k.field.dataset = scan ? { scan } : {};
+    k.doc.activeElement = k.field;
+    const calls = [];
+    const p = productPicker(k.doc);
+    p.$wire = { scanned: (code) => calls.push(code) };
+    p.init();
+    return { k, p, calls };
+}
+
+test('picker: a scan in the product form barcode field fills that field and is not searched', () => {
+    const { k, calls } = picker('fill');
+    k.send('8991234567', 10);
+    assert.equal(k.field.value, '8991234567');
+    assert.equal(k.inputs.at(-1), 'input'); // wire:model hears the new value
+    assert.deepEqual(calls, []);
+    assert.deepEqual(k.submitted, []);
+});
+
+test('picker: a scan in the search field puts the code there and the server resolves it', () => {
+    const { k, calls } = picker('search');
+    k.send('8991234567', 10);
+    assert.equal(k.field.value, '8991234567');
+    assert.deepEqual(calls, ['8991234567']);
+});
+
+test('picker: a scan with no marked field focused goes to the server and leaves the field as it was', () => {
+    const { k, calls } = picker(null);
+    k.send('8991234567', 10);
+    assert.equal(k.field.value, 'ab');
+    assert.deepEqual(calls, ['8991234567']);
+});
+
+test('picker: destroy stops the detector', () => {
+    const { k, p, calls } = picker(null);
+    p.destroy();
+    assert.equal(k.listeners.size, 0);
+    k.send('8991234567', 10);
+    assert.deepEqual(calls, []);
 });
 
 const catalog = {

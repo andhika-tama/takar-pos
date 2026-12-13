@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Stock;
 
+use App\Livewire\Concerns\PicksProducts;
 use App\Models\Product;
 use App\Models\ShopSetting;
 use Illuminate\Support\Facades\Gate;
@@ -10,10 +11,10 @@ use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
-/** STK-4, STK-5: one product's stock history, newest first, with the on-hand after each movement. */
+/** STK-4, STK-5: one product's stock history, newest first, with the on-hand after each movement. CAT-6: search and scans. */
 class Movements extends Component
 {
-    use WithPagination;
+    use PicksProducts, WithPagination;
 
     #[Url(as: 'product')]
     public $product_id = '';
@@ -26,6 +27,15 @@ class Movements extends Component
     public function updatedProductId(): void
     {
         $this->resetPage();
+    }
+
+    /** History covers inactive products and units too. */
+    public function scanned(string $code): void
+    {
+        if ($unit = $this->scannedUnit($code)) {
+            $this->product_id = $unit->product_id;
+            $this->resetPage();
+        }
     }
 
     public function render(): View
@@ -43,7 +53,8 @@ class Movements extends Component
         }
 
         return view('livewire.stock.movements', [
-            'products' => Product::orderBy('name')->get(['id', 'name']),
+            'products' => $products = $this->productOptions(Product::query(), [$this->product_id])->get(['id', 'name']),
+            'capped' => $products->count() >= self::PRODUCT_OPTIONS,
             'product' => $product,
             'movements' => $movements,
             'timeZone' => ShopSetting::current()->time_zone,

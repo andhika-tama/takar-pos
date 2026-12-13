@@ -41,6 +41,8 @@
             </div>
 
             <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+                <x-product-search :capped="$capped" />
+
                 <div class="flex flex-col gap-1">
                     <x-select name="product_id" :label="__('Product')" wire:model.live="product_id">
                         <option value="">{{ __('Choose a product') }}</option>

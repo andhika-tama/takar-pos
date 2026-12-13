@@ -43,6 +43,7 @@ return [
         'purchase_factor' => 'satuan beli',
         'quantity' => 'jumlah',
         'reason' => 'alasan',
+        'search' => 'pencarian',
         'review_period_days' => 'jarak antar pesanan',
         'service_level' => 'tingkat layanan stok',
         'supplier_id' => 'supplier',

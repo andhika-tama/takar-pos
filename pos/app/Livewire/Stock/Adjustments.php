@@ -3,6 +3,7 @@
 namespace App\Livewire\Stock;
 
 use App\Actions\AdjustStock;
+use App\Livewire\Concerns\PicksProducts;
 use App\Models\Product;
 use App\Models\ShopSetting;
 use App\Models\StockMovement;
@@ -12,9 +13,11 @@ use Illuminate\View\View;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
-/** STK-3: the Owner adds or removes stock with a reason, in base units, and sees the latest adjustments. */
+/** STK-3: the Owner adds or removes stock with a reason, in base units, and sees the latest adjustments. CAT-6: search and scans. */
 class Adjustments extends Component
 {
+    use PicksProducts;
+
     public $product_id = '';
 
     /** add or remove, because a phone number keyboard often has no minus sign. */
@@ -36,6 +39,14 @@ class Adjustments extends Component
     {
         $this->cancel();
         $this->showForm = true;
+    }
+
+    /** Adjustments are in base units, so any unit's barcode chooses its product. */
+    public function scanned(string $code): void
+    {
+        if ($unit = $this->scannedUnit($code)) {
+            $this->product_id = $unit->product_id;
+        }
     }
 
     public function save(AdjustStock $adjustStock): void
@@ -66,7 +77,10 @@ class Adjustments extends Component
         return view('livewire.stock.adjustments', [
             'adjustments' => StockMovement::where('type', 'adjustment')->latest('id')->limit(20)
                 ->with(['product:id,name', 'product.units' => $baseUnit, 'user:id,name'])->get(),
-            'products' => $this->showForm ? Product::orderBy('name')->with(['units' => $baseUnit])->get() : collect(),
+            'products' => $products = $this->showForm
+                ? $this->productOptions(Product::query(), [$this->product_id])->with(['units' => $baseUnit])->get()
+                : collect(),
+            'capped' => $products->count() >= self::PRODUCT_OPTIONS,
             'timeZone' => ShopSetting::current()->time_zone,
         ])->title(__('Adjustments'));
     }

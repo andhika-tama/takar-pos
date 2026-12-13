@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Livewire\Concerns\PicksProducts;
 use App\Models\Category;
 use App\Models\PriceChange;
 use App\Models\Product;
@@ -14,13 +15,17 @@ use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 /**
  * CAT-1, CAT-2, CAT-4, UNIT-1, UNIT-3, UNIT-4: products with their units. Row 0 of $units is always the
- * base unit (factor 1). Stock has no input here: it moves only through the ledger.
+ * base unit (factor 1). Stock has no input here: it moves only through the ledger. CAT-6: the list is searched and
+ * paged on the server; a scan finds its product.
  */
 class Products extends Component
 {
+    use PicksProducts, WithPagination;
+
     private const MAX_PRICE = 1_000_000_000;
 
     public string $name = '';
@@ -51,6 +56,17 @@ class Products extends Component
     public function boot(): void
     {
         Gate::authorize('owner');
+    }
+
+    public function updatingSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function scanned(string $code): void
+    {
+        $this->resetPage();
+        $this->scannedUnit($code);
     }
 
     public function create(): void
@@ -128,9 +144,10 @@ class Products extends Component
         $this->cancel();
     }
 
+    /** Closes the form; the list keeps its search and page. */
     public function cancel(): void
     {
-        $this->reset();
+        $this->resetExcept('search', 'paginators');
         $this->resetValidation();
     }
 
@@ -170,7 +187,7 @@ class Products extends Component
             'products' => Product::with('category:id,name')
                 ->withExists(['stockMovements as has_moves', 'saleItems as has_sales'])
                 ->with(['units' => fn ($query) => $query->whereNull('deactivated_at')->orderBy('factor')])
-                ->orderBy('name')->get(),
+                ->search($this->search)->orderBy('name')->paginate(25),
             'categories' => Category::orderBy('name')->get(),
             'suppliers' => Supplier::orderBy('name')->get(),
             'confirming' => $this->confirmingId ? Product::findOrFail($this->confirmingId) : null,

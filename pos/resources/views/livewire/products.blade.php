@@ -1,13 +1,8 @@
 <div class="flex flex-col gap-4">
-    <div class="flex flex-wrap gap-3">
-        <button type="button" wire:click="create" class="inline-flex h-12 items-center gap-2 rounded-md bg-primary px-4 text-label text-on-primary active:bg-primary-strong">
-            <x-icon.plus class="size-5" />{{ __('Add product') }}
-        </button>
-        <a href="{{ route('exports.stock') }}" class="inline-flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">{{ __('Download Excel') }}</a>
-    </div>
+    <x-product-search />
 
     @if ($products->isEmpty())
-        <p class="text-body text-fg-muted">{{ __('No products yet.') }}</p>
+        <p class="text-body text-fg-muted">{{ $search === '' ? __('No products yet.') : __('No product matches. Check the spelling, or scan its barcode.') }}</p>
     @else
         {{-- Stacked rows on phones, a real table from 1024 px. --}}
         <table class="w-full bg-surface">
@@ -73,7 +68,17 @@
                 @endforeach
             </tbody>
         </table>
+
+        {{ $products->links('partials.pagination') }}
     @endif
+
+    {{-- List first on phones: the actions sit in a bar at the bottom of the screen. From 1024 px they lead the page. --}}
+    <div class="sticky bottom-0 z-10 -mx-4 flex flex-wrap gap-3 border-t border-line bg-surface p-4 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:order-first">
+        <button type="button" wire:click="create" class="inline-flex h-12 items-center gap-2 rounded-md bg-primary px-4 text-label text-on-primary active:bg-primary-strong">
+            <x-icon.plus class="size-5" />{{ __('Add product') }}
+        </button>
+        <a href="{{ route('exports.stock') }}" class="inline-flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">{{ __('Download Excel') }}</a>
+    </div>
 
     {{-- Create or edit: a full-screen view on phones, a 480 px panel on the right from 1024 px. --}}
     @if ($showForm)
@@ -133,7 +138,7 @@
                                 @endif
                             </div>
                             <x-field :name="'units.'.$i.'.sell_price'" money :label="__('Sell price')" wire:model="units.{{ $i }}.sell_price" inputmode="numeric" autocomplete="off" />
-                            <x-field :name="'units.'.$i.'.barcode'" :label="__('Barcode (optional)')" wire:model="units.{{ $i }}.barcode" autocomplete="off" />
+                            <x-field :name="'units.'.$i.'.barcode'" :label="__('Barcode (optional)')" wire:model="units.{{ $i }}.barcode" data-scan="fill" autocomplete="off" />
                             @if ($i > 0)
                                 <div>
                                     <button type="button" wire:click="removeUnit({{ $i }})"

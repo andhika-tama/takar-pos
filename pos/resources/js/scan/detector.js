@@ -34,7 +34,11 @@ export function createDetector({ onScan, minLength = 4, maxGapMs = 50, doc = doc
             if (before && event.target === before.field) {
                 const field = before.field;
                 field.value = before.value;
-                field.setSelectionRange?.(before.start, before.end);
+                try {
+                    field.setSelectionRange?.(before.start, before.end);
+                } catch {
+                    // type=number and type=email have no selection: InvalidStateError. The value is back; that is enough.
+                }
                 field.dispatchEvent?.(new Event('input', { bubbles: true })); // x-model hears the field go back
             }
             onScan(code);

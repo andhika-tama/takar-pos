@@ -3,7 +3,9 @@
 namespace App\Livewire\Stock;
 
 use App\Actions\ReceiveStock;
+use App\Livewire\Concerns\PicksProducts;
 use App\Models\Product;
+use App\Models\ProductUnit;
 use App\Models\PurchaseReceipt;
 use App\Models\ShopSetting;
 use App\Models\Supplier;
@@ -13,9 +15,11 @@ use Illuminate\View\View;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
-/** STK-2, UNIT-5: the Owner records goods received, in any unit, and sees the latest receipts. */
+/** STK-2, UNIT-5: the Owner records goods received, in any unit, and sees the latest receipts. CAT-6: search and scans. */
 class Receipts extends Component
 {
+    use PicksProducts;
+
     public $supplier_id = '';
 
     /** @var list<array{product_unit_id: int|string, quantity: int|string, unit_cost: int|string}> */
@@ -46,6 +50,35 @@ class Receipts extends Component
         if (count($this->lines) > 1 && isset($this->lines[$index])) {
             array_splice($this->lines, $index, 1);
         }
+    }
+
+    /** A scanned unit fills the first empty line, or adds one to the line that already has it, or opens a new line. */
+    public function scanned(string $code): void
+    {
+        $unit = $this->scannedUnit($code);
+        if (! $unit) {
+            return;
+        }
+        if ($unit->deactivated_at || $unit->product->deactivated_at) {
+            $this->addError('search', __('Product is inactive'));
+
+            return;
+        }
+
+        $units = array_map(fn ($id) => is_scalar($id) ? (string) $id : '', array_column($this->lines, 'product_unit_id'));
+        $i = array_search((string) $unit->id, $units, true);
+        if ($i !== false) {
+            $this->lines[$i]['quantity'] = (int) $this->lines[$i]['quantity'] + 1;
+
+            return;
+        }
+
+        $i = array_search('', $units, true);
+        if ($i === false) {
+            $this->lines[] = $this->newLine();
+            $i = array_key_last($this->lines);
+        }
+        $this->lines[$i]['product_unit_id'] = $unit->id;
     }
 
     public function save(ReceiveStock $receiveStock): void
@@ -79,12 +112,21 @@ class Receipts extends Component
         return view('livewire.stock.receipts', [
             'receipts' => PurchaseReceipt::with('supplier:id,name', 'items')->latest('id')->limit(20)->get(),
             'suppliers' => Supplier::orderBy('name')->get(),
-            'products' => $this->showForm
-                ? Product::whereNull('deactivated_at')->orderBy('name')
+            'products' => $products = $this->showForm
+                ? $this->productOptions(Product::whereNull('deactivated_at'), $this->chosenProductIds())
                     ->with(['units' => fn ($query) => $query->whereNull('deactivated_at')->orderBy('factor')])->get()
                 : collect(),
+            'capped' => $products->count() >= self::PRODUCT_OPTIONS,
             'timeZone' => ShopSetting::current()->time_zone,
         ])->title(__('Goods received'));
+    }
+
+    /** @return list<int> the products of the units already chosen on the lines */
+    private function chosenProductIds(): array
+    {
+        $ids = array_filter(array_column($this->lines, 'product_unit_id'), 'is_numeric');
+
+        return ProductUnit::whereIn('id', array_map('intval', $ids))->pluck('product_id')->all();
     }
 
     private function newLine(): array

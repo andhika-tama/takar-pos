@@ -462,5 +462,8 @@
     "The cart cannot change now. The scan was ignored.": "Keranjang tidak bisa diubah sekarang. Hasil pindai diabaikan.",
     "Scan sound": "Suara pindai",
     "On": "Nyala",
-    "Off": "Mati"
+    "Off": "Mati",
+    "No product matches. Check the spelling, or scan its barcode.": "Tidak ada produk yang cocok. Periksa ejaannya, atau pindai barcode-nya.",
+    "Name, category or barcode.": "Nama, kategori, atau barcode.",
+    "Only the first matches are listed; type more to narrow.": "Hanya hasil pertama yang ditampilkan; ketik lebih lengkap untuk mempersempit."
 }

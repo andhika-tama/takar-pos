@@ -51,6 +51,9 @@
                     </p>
                 @endif
 
+                {{-- CAT-6: narrows every line's product choice; a scan fills the next line. --}}
+                <x-product-search :capped="$capped" />
+
                 {{-- UNIT-5: any unit; stock rises by quantity × the unit's size, and the cost per base unit is set. --}}
                 <fieldset class="flex flex-col gap-3">
                     <legend class="pb-1 text-title">{{ __('Goods') }}</legend>

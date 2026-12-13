@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Database\Factories\ProductFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -58,6 +59,23 @@ class Product extends Model
     public function purchaseUnit(): ProductUnit
     {
         return $this->purchase_unit_id ? $this->units()->findOrFail($this->purchase_unit_id) : $this->baseUnit();
+    }
+
+    /**
+     * CAT-6: the name or the category name contains the term, in any case, or one of its units' barcodes (active or
+     * not) starts with it. An empty term matches every product. % and _ are matched as typed.
+     */
+    public function scopeSearch(Builder $query, string $term): void
+    {
+        $term = trim($term);
+        if ($term === '') {
+            return;
+        }
+
+        $like = addcslashes($term, '%_\\');
+        $query->where(fn (Builder $q) => $q->whereLike('name', "%{$like}%")
+            ->orWhereHas('category', fn (Builder $category) => $category->whereLike('name', "%{$like}%"))
+            ->orWhereHas('units', fn (Builder $unit) => $unit->whereLike('barcode', "{$like}%", caseSensitive: true)));
     }
 
     /** CAT-4: a product with history is deactivated, never deleted. Lists use the same withExists checks. */

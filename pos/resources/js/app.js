@@ -1,9 +1,13 @@
 import { printReceipt } from "./print/escpos.js";
 import { closingSummaryText, waLink } from "./share/whatsapp.js";
 import { till } from "./till/app.js";
+import { productPicker } from "./productPicker.js";
 
 // The till page (GET /pos). Alpine comes with Livewire and starts on DOMContentLoaded, after this module has run.
 document.addEventListener('alpine:init', () => window.Alpine.data('till', till));
+
+// Owner product and stock screens: search field and scans (CAT-6). See resources/js/productPicker.js.
+document.addEventListener('alpine:init', () => window.Alpine.data('productPicker', () => productPicker()));
 
 // Show or hide a password field: <button data-password-toggle aria-controls="id" aria-pressed="false">.
 document.addEventListener('click', (event) => {
