@@ -8,6 +8,7 @@ use App\Livewire\Categories;
 use App\Livewire\Dashboard;
 use App\Livewire\DayClosing;
 use App\Livewire\Products;
+use App\Livewire\Promos;
 use App\Livewire\Reports\Omzet;
 use App\Livewire\Restock;
 use App\Livewire\Sales\Index as SalesIndex;
@@ -44,6 +45,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::livewire('/products', Products::class)->name('products');
         Route::livewire('/categories', Categories::class)->name('categories');
         Route::livewire('/suppliers', Suppliers::class)->name('suppliers');
+        Route::livewire('/promos', Promos::class)->name('promos');
         Route::livewire('/settings', Settings::class)->name('settings');
         Route::livewire('/stock/receipts', Receipts::class)->name('stock.receipts');
         Route::livewire('/stock/adjustments', Adjustments::class)->name('stock.adjustments');

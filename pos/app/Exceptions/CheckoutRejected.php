@@ -12,7 +12,7 @@ class CheckoutRejected extends RuntimeException
 
     public const PRICE_MISMATCH = 'price_mismatch';
 
-    public const PROMO_CHANGED = 'promo_changed'; // used once promos exist (Task 19)
+    public const PROMO_CHANGED = 'promo_changed'; // the promo in force is not the one the till saw
 
     public const DISCOUNT_LIMIT = 'discount_limit';
 

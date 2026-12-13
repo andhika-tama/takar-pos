@@ -93,7 +93,7 @@ class Settings extends Component
     }
 
     /** "11,5" or "11.5" to 1150, with integer maths only; null when not a percentage from 0 to 100. */
-    private static function basisPoints(string $value): ?int
+    public static function basisPoints(string $value): ?int
     {
         if (! preg_match('/^(\d{1,3})(?:[.,](\d{1,2}))?$/', trim($value), $m)) {
             return null;
@@ -104,7 +104,7 @@ class Settings extends Component
     }
 
     /** 1150 to "11,5". */
-    private static function percent(int $bp): string
+    public static function percent(int $bp): string
     {
         $fraction = rtrim(str_pad((string) ($bp % 100), 2, '0', STR_PAD_LEFT), '0');
 

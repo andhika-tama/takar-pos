@@ -5,12 +5,14 @@ namespace App\Actions;
 use App\Enums\Role;
 use App\Exceptions\CheckoutRejected;
 use App\Models\ProductUnit;
+use App\Models\Promo;
 use App\Models\Sale;
 use App\Models\ShopSetting;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Support\PricedSale;
 use App\Support\Pricing;
+use App\Support\PromoResolver;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -41,16 +43,30 @@ final class Checkout
 
         $settings = ShopSetting::current();
         $taxBp = $settings->tax_enabled ? $settings->tax_rate_bp : 0;
-        // Current sell prices, no promos yet: price history at sold_at and promos come with later tasks.
+        // PROMO-4: the server decides each line's promo; the till only says which one it saw.
+        $now = now();
+        $promos = array_map(fn (array $line) => PromoResolver::forProduct($units[$line['product_unit_id']]->product, $now), $r->lines);
+        // Current sell prices: price history at sold_at comes with a later task.
         try {
-            $cart = Pricing::price(array_map(fn (array $line) => [
+            $cart = Pricing::price(array_map(fn (array $line, $promo) => [
                 'unit_price' => $units[$line['product_unit_id']]->sell_price,
                 'quantity' => $line['quantity'],
                 'base_quantity' => $line['quantity'] * $units[$line['product_unit_id']]->factor,
                 'manual_discount' => $line['manual_discount'] ?? null,
-            ], $r->lines), $r->transactionDiscount, $taxBp);
+                'promo' => $promo ? ['type' => $promo->discount_type, 'value' => $promo->discount_value] : null,
+            ], $r->lines, $promos), $r->transactionDiscount, $taxBp);
         } catch (InvalidArgumentException) {
             throw new CheckoutRejected(CheckoutRejected::INVALID_DISCOUNT, __('A discount is not valid. Check the cart and try again.'));
+        }
+
+        foreach ($r->lines as $i => $line) {
+            if ($promos[$i]?->id !== ($line['promo_id'] ?? null)) {
+                throw new CheckoutRejected(CheckoutRejected::PROMO_CHANGED, __('A promo has started or ended. Check the cart and try again.'), $cart);
+            }
+            // PROMO-5: a promo line takes no manual discount, so the limit below never meets one (PROMO-7).
+            if ($promos[$i] && isset($line['manual_discount'])) {
+                throw new CheckoutRejected(CheckoutRejected::INVALID_DISCOUNT, __('A promo item cannot get another discount.'), $cart);
+            }
         }
 
         // PROMO-7: the Owner is exempt from the manual discount limit.
@@ -69,7 +85,7 @@ final class Checkout
         }
 
         try {
-            return DB::transaction(fn () => $this->record($r, $cashier, $units, $cart, $taxBp));
+            return DB::transaction(fn () => $this->record($r, $cashier, $units, $promos, $cart, $taxBp));
         } catch (UniqueConstraintViolationException $e) {
             if (! str_contains($e->getMessage(), 'sales_checkout_key_unique')) {
                 throw $e;
@@ -98,7 +114,8 @@ final class Checkout
         return $over($r->transactionDiscount, $cart->grossTotal - $cart->itemDiscountTotal);
     }
 
-    private function record(CheckoutRequest $r, User $cashier, Collection $units, PricedSale $cart, int $taxBp): Sale
+    /** @param  list<Promo|null>  $promos  per line */
+    private function record(CheckoutRequest $r, User $cashier, Collection $units, array $promos, PricedSale $cart, int $taxBp): Sale
     {
         $now = now();
         $sale = Sale::create([
@@ -135,6 +152,8 @@ final class Checkout
                 'unit_cost' => $unit->product->cost_price,
                 'manual_discount_type' => $line['manual_discount']['type'] ?? null,
                 'manual_discount_value' => $line['manual_discount']['value'] ?? null,
+                'promo_id' => $promos[$i]?->id,
+                'promo_name' => $promos[$i]?->name,
                 ...$cart->lines[$i], // item_discount, price_source, transaction_discount_share, net_total, tax_share
             ]);
         }

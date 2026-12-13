@@ -24,6 +24,7 @@ class CheckoutController extends Controller
             'lines' => ['required', 'array', 'min:1'],
             'lines.*.product_unit_id' => ['required', 'integer:strict'],
             'lines.*.quantity' => ['required', 'integer:strict', 'min:1', 'max:100000'],
+            'lines.*.promo_id' => ['nullable', 'integer:strict'],
             'payment' => ['required', 'array'],
             'payment.method' => ['required', 'in:tunai,qris'],
             'payment.paid' => ['required_if:payment.method,tunai', 'integer:strict', 'min:0', 'max:1000000000000'],

@@ -9,7 +9,7 @@ namespace App\Actions;
 final readonly class CheckoutRequest
 {
     /**
-     * @param  list<array{product_unit_id: int, quantity: int, manual_discount?: array{type: string, value: int}|null}>  $lines
+     * @param  list<array{product_unit_id: int, quantity: int, manual_discount?: array{type: string, value: int}|null, promo_id?: int|null}>  $lines  promo_id: the promo the till saw (null: none)
      * @param  array{type: string, value: int}|null  $transactionDiscount
      * @param  array{method: string, paid?: int, confirmed?: bool, reference?: string|null}  $payment
      */

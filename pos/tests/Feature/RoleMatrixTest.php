@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Livewire\Categories;
 use App\Livewire\Products;
+use App\Livewire\Promos;
 use App\Livewire\Reports\Omzet;
 use App\Livewire\Restock;
 use App\Livewire\Sales\Index as SalesIndex;
@@ -50,6 +51,7 @@ class RoleMatrixTest extends TestCase
         ['GET', '/products', '/login', 200, 403, '/login'],
         ['GET', '/categories', '/login', 200, 403, '/login'],
         ['GET', '/suppliers', '/login', 200, 403, '/login'],
+        ['GET', '/promos', '/login', 200, 403, '/login'],
         ['GET', '/settings', '/login', 200, 403, '/login'],
         ['GET', '/stock/receipts', '/login', 200, 403, '/login'],
         ['GET', '/stock/adjustments', '/login', 200, 403, '/login'],
@@ -67,6 +69,7 @@ class RoleMatrixTest extends TestCase
         '/products' => [Products::class, ['create', 'edit', 'addUnit', 'removeUnit', 'save', 'cancel', 'confirmRemove', 'remove', 'activate']],
         '/categories' => [Categories::class, ['create', 'edit', 'save', 'cancel', 'confirmDelete', 'delete']],
         '/suppliers' => [Suppliers::class, ['create', 'edit', 'save', 'cancel', 'confirmDelete', 'delete']],
+        '/promos' => [Promos::class, ['create', 'edit', 'save', 'cancel', 'confirmEnd', 'end', 'confirmDelete', 'delete']],
         '/settings' => [Settings::class, ['save']],
         '/stock/receipts' => [Receipts::class, ['create', 'addLine', 'removeLine', 'save', 'cancel']],
         '/stock/adjustments' => [Adjustments::class, ['create', 'save', 'cancel']],
