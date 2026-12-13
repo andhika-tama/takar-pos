@@ -454,5 +454,13 @@
     "Give up this sale?": "Lepaskan transaksi ini?",
     "The server may already have recorded it. If you change the cart and pay again, it can be recorded twice.": "Server mungkin sudah mencatatnya. Kalau keranjang diubah lalu dibayar lagi, transaksi bisa tercatat dua kali.",
     "Yes, give up": "Ya, lepaskan",
-    "Try again": "Coba lagi"
+    "Try again": "Coba lagi",
+    ":name · 1 :unit added": ":name · 1 :unit ditambahkan",
+    "Barcode :code is not registered": "Barcode :code belum terdaftar",
+    "Product is inactive": "Produk nonaktif",
+    "Close the open window first. The scan was ignored.": "Tutup jendela yang terbuka dulu. Hasil pindai diabaikan.",
+    "The cart cannot change now. The scan was ignored.": "Keranjang tidak bisa diubah sekarang. Hasil pindai diabaikan.",
+    "Scan sound": "Suara pindai",
+    "On": "Nyala",
+    "Off": "Mati"
 }

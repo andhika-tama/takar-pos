@@ -5,6 +5,8 @@ import { filterProducts } from './search.js';
 import { angka, rupiah } from './money.js';
 import { receiptLines } from './receipt.js';
 import { printReceipt } from '../print/escpos.js';
+import { createDetector, resolveScan } from '../scan/detector.js';
+import { createSound } from '../scan/sound.js';
 
 const json = (doc, id) => JSON.parse(doc.getElementById(id).textContent);
 
@@ -45,6 +47,8 @@ export function till() {
         giveUpAsked: false,
         saleKey: null,
         done: null,
+        sound: null,
+        muted: false, // scan sounds off on this device
 
         init() {
             this.text = json(document, 'till-text');
@@ -53,6 +57,10 @@ export function till() {
             window.addEventListener('online', () => (this.online = true));
             window.addEventListener('offline', () => (this.online = false));
             setInterval(() => this.rev++, 30000); // a promo may start or end while the page is open
+            this.sound = createSound();
+            this.muted = this.sound.muted;
+            // The open menu, sheet or dialog is the one :popover-open element (SCAN-3).
+            createDetector({ onScan: (code) => this.scan(code, !!document.querySelector(':popover-open')) });
         },
 
         load(catalog) {
@@ -131,6 +139,28 @@ export function till() {
             this.changed();
             if (this.view === 'done') this.newSale(); // tablets: a tap on a tile starts the next sale
             return null;
+        },
+
+        /** SCAN-1..3: a scanned barcode adds its unit, or leaves the cart as it was and says why. */
+        scan(barcode, dialogOpen = false) {
+            const fail = (text, kind) => {
+                this.say(text, kind);
+                this.sound?.error();
+            };
+            if (dialogOpen) return fail(this.text.scan_dialog, 'warning');
+            if (this.locked || this.view === 'done' || this.view === 'pay') return fail(this.text.scan_locked, 'warning');
+            const held = {};
+            for (const l of cart.lines()) held[l.product.id] = (held[l.product.id] ?? 0) + l.base_quantity;
+            const found = resolveScan(barcode, this.catalog, held);
+            if (found.error) return fail(this.text[`scan_${found.error}`].replace(':code', barcode), 'danger');
+            if (this.addUnit(found.unit.id)) return this.sound?.error(); // addUnit has said why
+            this.say(this.text.scan_added.replace(':name', found.product.name).replace(':unit', found.unit.name), 'success');
+            this.sound?.success();
+        },
+
+        toggleSound() {
+            this.sound.setMuted(!this.muted);
+            this.muted = this.sound.muted;
         },
 
         step(line, by) {

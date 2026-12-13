@@ -67,6 +67,8 @@ class PosScreenTest extends TestCase
         ProductUnit::factory()->for($indomie)->create(['name' => 'pak', 'factor' => 5, 'deactivated_at' => now()]);
         $gone = $this->stocked('Barang Lama', 3, 1000);
         $gone->forceFill(['deactivated_at' => now()])->save();
+        $gone->baseUnit()->update(['barcode' => '8990001']);
+        ProductUnit::factory()->for($indomie)->create(['name' => 'box', 'factor' => 12, 'barcode' => '8990002', 'deactivated_at' => now()]);
         $promo = Promo::factory()->create(['name' => 'Promo Gajian', 'discount_type' => 'nominal', 'discount_value' => 500, 'starts_at' => now()->addDays(2), 'ends_at' => now()->addDays(3)]);
         $promo->categories()->attach($sembako->id);
         Promo::factory()->create(['starts_at' => now()->addDays(8), 'ends_at' => now()->addDays(9)])->products()->attach($indomie->id); // beyond 7 days
@@ -91,6 +93,7 @@ class PosScreenTest extends TestCase
                 ['id' => $dus->id, 'name' => 'dus', 'factor' => 24, 'sell_price' => 80000, 'barcode' => null],
             ],
         ], $catalog['products'][0]);
+        $this->assertEqualsCanonicalizing(['8990001', '8990002'], $catalog['inactive_barcodes']); // a deactivated product's unit and a deactivated unit
         $this->assertContains(['id' => $sembako->id, 'name' => 'Sembako'], $catalog['categories']);
         $this->assertSame([[
             'id' => $promo->id,

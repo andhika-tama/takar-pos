@@ -336,6 +336,12 @@
                 <a href="{{ route('home') }}" class="flex h-12 items-center gap-3 px-6 text-body-sm text-fg-muted"><x-icon.house class="size-6" />{{ __('Home') }}</a>
             @endcan
             <a href="{{ route('closing') }}" class="flex h-12 items-center gap-3 px-6 text-body-sm text-fg-muted"><x-icon.wallet class="size-6" />{{ __('Day closing') }}</a>
+            {{-- SCAN-3: scan sounds, per device. The state is written out as well as shown by the icon. --}}
+            <button type="button" @click="toggleSound()" :aria-pressed="(!muted).toString()" class="flex h-12 w-full items-center gap-3 px-6 text-body-sm text-fg-muted">
+                <x-icon.volume-2 x-show="!muted" class="size-6" /><x-icon.volume-x x-show="muted" x-cloak class="size-6" />
+                <span class="flex-1 text-left">{{ __('Scan sound') }}</span>
+                <span x-text="muted ? text.sound_off : text.sound_on"></span>
+            </button>
         </nav>
         <form method="POST" action="{{ route('logout') }}" class="mt-2 border-t border-line">
             @csrf
@@ -364,6 +370,14 @@
         'locked' => __('The sale is being sent. The cart cannot change now.'),
         'no_answer' => __('No answer from the server. The sale may already be recorded: tap Try again.'),
         'fix_discount' => __('A discount no longer fits its price. Fix the marked discount first.'),
+        'scan_added' => __(':name · 1 :unit added'),
+        'scan_unknown' => __('Barcode :code is not registered'),
+        'scan_inactive' => __('Product is inactive'),
+        'scan_out_of_stock' => __('Out of stock'),
+        'scan_dialog' => __('Close the open window first. The scan was ignored.'),
+        'scan_locked' => __('The cart cannot change now. The scan was ignored.'),
+        'sound_on' => __('On'),
+        'sound_off' => __('Off'),
     ];
 @endphp
 <script type="application/json" id="till-text">@json($tillText)</script>

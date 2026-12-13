@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductUnit;
 use App\Models\ShopSetting;
 use App\Models\User;
 
@@ -49,11 +50,17 @@ final class TillCatalog
                 'units' => $p->units->map->only(['id', 'name', 'factor', 'sell_price', 'barcode'])->all(),
             ]);
 
+        // Barcodes of units that cannot be sold any more, so a scan can say "not for sale" instead of "unknown".
+        $inactiveBarcodes = ProductUnit::whereNotNull('barcode')
+            ->where(fn ($q) => $q->whereNotNull('deactivated_at')->orWhereHas('product', fn ($p) => $p->whereNotNull('deactivated_at')))
+            ->pluck('barcode')->values()->all();
+
         $shop = ShopSetting::current();
 
         return [
             'categories' => Category::orderBy('name')->get(['id', 'name'])->toArray(),
             'products' => $products->all(),
+            'inactive_barcodes' => $inactiveBarcodes,
             'promos' => array_values($promos),
             'tax' => ['enabled' => $shop->tax_enabled, 'rate_bp' => $shop->tax_rate_bp],
             'discount_limit_bp' => DiscountLimit::at($now),
