@@ -6,6 +6,7 @@ use App\Actions\Checkout;
 use App\Actions\CheckoutRequest;
 use App\Exceptions\CheckoutRejected;
 use App\Livewire\Products;
+use App\Models\DiscountLimitChange;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\ProductUnit;
@@ -154,7 +155,7 @@ class CheckoutTest extends TestCase
 
     public function test_a_kasir_manual_discount_above_the_limit_is_refused_and_the_owner_is_exempt(): void
     {
-        ShopSetting::current()->forceFill(['max_manual_discount_bp' => 1000])->save();
+        DiscountLimitChange::create(['limit_bp' => 1000, 'effective_at' => now()]);
         $unit = $this->stocked(100, 10000)->baseUnit();
 
         $over = [

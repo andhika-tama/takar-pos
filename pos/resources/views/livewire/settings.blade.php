@@ -26,6 +26,12 @@
         <x-field name="tax_rate" :label="__('Tax rate (%)')" wire:model="tax_rate" inputmode="decimal" autocomplete="off" />
         <x-field name="default_opening_float" money :label="__('Default opening float')" wire:model="default_opening_float" inputmode="numeric" autocomplete="off" />
         <x-field name="min_margin" :label="__('Minimum margin (%)')" wire:model="min_margin" inputmode="decimal" autocomplete="off" />
+        <div class="flex flex-col gap-1">
+            <x-field name="max_manual_discount" :label="__('Maximum manual discount for Kasir (%)')" wire:model="max_manual_discount" inputmode="decimal" autocomplete="off" />
+            @if ($limitSince)
+                <p class="text-body-sm text-fg-muted">{{ __('In force since :time. It does not apply to promos or to the Owner.', ['time' => $limitSince]) }}</p>
+            @endif
+        </div>
     </section>
 
     <section class="flex flex-col gap-4">

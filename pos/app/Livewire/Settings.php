@@ -2,8 +2,10 @@
 
 namespace App\Livewire;
 
+use App\Models\DiscountLimitChange;
 use App\Models\ShopSetting;
 use App\Rules\WhatsAppNumber;
+use App\Support\DiscountLimit;
 use Closure;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
@@ -36,6 +38,8 @@ class Settings extends Component
 
     public string $owner_whatsapp = '';
 
+    public string $max_manual_discount = '';
+
     public function boot(): void
     {
         Gate::authorize('owner');
@@ -50,6 +54,7 @@ class Settings extends Component
         $this->owner_whatsapp = $settings->owner_whatsapp ?? '';
         $this->tax_rate = self::percent($settings->tax_rate_bp);
         $this->min_margin = self::percent($settings->min_margin_bp);
+        $this->max_manual_discount = self::percent(DiscountLimit::at(now()));
     }
 
     public function save(): void
@@ -69,12 +74,13 @@ class Settings extends Component
             'service_level' => ['required', Rule::in([90, 95])],
             'review_period_days' => ['required', 'integer', 'min:1', 'max:90'],
             'min_margin' => ['required', $percent],
+            'max_manual_discount' => ['required', $percent],
             'default_opening_float' => ['required', 'integer', 'min:0', 'max:1000000000'],
             'owner_whatsapp' => ['nullable', 'string', new WhatsAppNumber],
         ]);
 
         ShopSetting::current()->update([
-            ...Arr::except($data, ['tax_rate', 'min_margin']),
+            ...Arr::except($data, ['tax_rate', 'min_margin', 'max_manual_discount']),
             'service_level' => (int) $data['service_level'],
             'review_period_days' => (int) $data['review_period_days'],
             'default_opening_float' => (int) $data['default_opening_float'],
@@ -84,12 +90,22 @@ class Settings extends Component
             'min_margin_bp' => self::basisPoints($data['min_margin']),
         ]);
 
+        // PROMO-7: a changed limit adds a history row; the same value writes nothing.
+        $limitBp = self::basisPoints($data['max_manual_discount']);
+        if ($limitBp !== DiscountLimit::at(now())) {
+            DiscountLimitChange::create(['limit_bp' => $limitBp, 'effective_at' => now(), 'created_by' => auth()->id()]);
+        }
+
         session()->flash('saved', __('Settings saved.'));
     }
 
     public function render(): View
     {
-        return view('livewire.settings')->title(__('Shop settings'));
+        $since = DiscountLimitChange::at(now())?->effective_at;
+
+        return view('livewire.settings', [
+            'limitSince' => $since ? waktu($since, ShopSetting::current()->time_zone) : null,
+        ])->title(__('Shop settings'));
     }
 
     /** "11,5" or "11.5" to 1150, with integer maths only; null when not a percentage from 0 to 100. */

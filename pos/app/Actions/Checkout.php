@@ -10,6 +10,7 @@ use App\Models\Sale;
 use App\Models\ShopSetting;
 use App\Models\StockMovement;
 use App\Models\User;
+use App\Support\DiscountLimit;
 use App\Support\PricedSale;
 use App\Support\Pricing;
 use App\Support\PromoResolver;
@@ -70,7 +71,7 @@ final class Checkout
         }
 
         // PROMO-7: the Owner is exempt from the manual discount limit.
-        if ($cashier->role !== Role::Owner && $this->overLimit($r, $units, $cart, $settings->max_manual_discount_bp)) {
+        if ($cashier->role !== Role::Owner && $this->overLimit($r, $units, $cart, DiscountLimit::at($now))) {
             throw new CheckoutRejected(CheckoutRejected::DISCOUNT_LIMIT, __('A manual discount is above the limit the Owner set.'), $cart);
         }
 

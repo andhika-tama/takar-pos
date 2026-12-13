@@ -262,9 +262,9 @@ class CatalogTest extends TestCase
         $this->assertSame(1, ShopSetting::count()); // seeded by the migration, not by a page view
         $this->assertSame(0, DB::table('audit_entries')->where('action', 'shop_setting.created')->count());
         $settings = ShopSetting::current();
-        $this->assertSame([1, 'Asia/Jakarta', false, 90, 7, 10000, 1000, 0, null], [
+        $this->assertSame([1, 'Asia/Jakarta', false, 90, 7, 1000, 0, null], [
             $settings->id, $settings->time_zone, $settings->tax_enabled, $settings->service_level, $settings->review_period_days,
-            $settings->max_manual_discount_bp, $settings->min_margin_bp, $settings->default_opening_float, $settings->owner_whatsapp,
+            $settings->min_margin_bp, $settings->default_opening_float, $settings->owner_whatsapp,
         ]);
         $this->assertTrue(ShopSetting::current()->is($settings));
 
@@ -285,10 +285,10 @@ class CatalogTest extends TestCase
 
         $settings->refresh();
         $this->assertSame(
-            ['Warung Bu Sari', 'Jl. Melati 3', 'Asia/Makassar', true, 1150, 95, 14, 1200, 200000, '6281234567890', 10000],
+            ['Warung Bu Sari', 'Jl. Melati 3', 'Asia/Makassar', true, 1150, 95, 14, 1200, 200000, '6281234567890'],
             [$settings->business_name, $settings->address, $settings->time_zone, $settings->tax_enabled, $settings->tax_rate_bp,
                 $settings->service_level, $settings->review_period_days, $settings->min_margin_bp, $settings->default_opening_float,
-                $settings->owner_whatsapp, $settings->max_manual_discount_bp],
+                $settings->owner_whatsapp],
         );
         $this->assertSame(1, ShopSetting::count());
 
