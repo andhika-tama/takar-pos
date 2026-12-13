@@ -33,6 +33,20 @@ final class CorrectSale
         return $this->apply($sale, 'return', $items, $reason, $owner);
     }
 
+    /**
+     * Cumulative half-up: what returning $quantity more units refunds, given what was returned and refunded before.
+     * Never overshoots, and the return that completes the line lands exactly on its total.
+     *
+     * @return array{int, int} net and tax
+     */
+    public static function refundShare(SaleItem $line, int $quantity, int $beforeQuantity, int $beforeNet, int $beforeTax): array
+    {
+        return [
+            Money::divide($line->net_total * ($beforeQuantity + $quantity), $line->quantity) - $beforeNet,
+            Money::divide($line->tax_share * ($beforeQuantity + $quantity), $line->quantity) - $beforeTax,
+        ];
+    }
+
     private function apply(Sale $sale, string $type, ?array $requested, string $reason, User $owner): SaleCorrection
     {
         if ($owner->role !== Role::Owner) {
@@ -81,15 +95,14 @@ final class CorrectSale
 
             $refund = 0;
             $amounts = [];
+            // Stock is written in ascending product order like checkout (plan D4), so parallel runs cannot deadlock.
+            $rows = collect($rows)->sortBy(fn ($row) => $row['line']->product_id)->all();
             foreach ($rows as $row) {
                 /** @var SaleItem $line */
                 $line = $row['line'];
                 $quantity = $row['quantity'];
                 $before = (int) ($returned[$line->id]->quantity ?? 0);
-                // Cumulative half-up: refund what the returned total share rounds to, less what was already refunded.
-                // Never overshoots, and the return that completes the line lands exactly on its total.
-                $net = Money::divide($line->net_total * ($before + $quantity), $line->quantity) - (int) ($returned[$line->id]->net ?? 0);
-                $tax = Money::divide($line->tax_share * ($before + $quantity), $line->quantity) - (int) ($returned[$line->id]->tax ?? 0);
+                [$net, $tax] = self::refundShare($line, $quantity, $before, (int) ($returned[$line->id]->net ?? 0), (int) ($returned[$line->id]->tax ?? 0));
                 $amounts[] = [$line, $quantity, $net, $tax];
                 $refund += $net + $tax;
             }

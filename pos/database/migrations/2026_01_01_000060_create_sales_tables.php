@@ -66,7 +66,7 @@ return new class extends Migration
             $table->bigInteger('change_amount');
             $table->boolean('qris_confirmed')->default(false);
             $table->string('qris_reference', 32)->nullable();
-            $table->index('sale_id');
+            $table->unique('sale_id');
         });
 
         DB::statement("ALTER TABLE sales

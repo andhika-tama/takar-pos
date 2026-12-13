@@ -6,6 +6,7 @@ use App\Actions\CorrectSale;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductUnit;
+use App\Models\ShopSetting;
 use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\User;
@@ -110,6 +111,31 @@ class ExportTest extends TestCase
 
         $this->assertCount(2, $this->rows('/exports/sales?from=2026-11-10&to=2026-11-10'));
         $this->assertCount(1, $this->rows('/exports/sales?from=2026-11-10&to=2026-11-10&cashier='.$other->id));
+    }
+
+    public function test_sales_at_23_30_and_00_30_land_on_their_own_shop_days(): void
+    {
+        $p = $this->product('Teh', 1000);
+        $this->travelTo(CarbonImmutable::parse('2026-11-10 23:30', 'Asia/Jakarta'));
+        $this->sell($this->kasir, [[$p->baseUnit()->refresh(), 1]]);
+        $this->travelTo(CarbonImmutable::parse('2026-11-11 00:30', 'Asia/Jakarta'));
+        $this->sell($this->kasir, [[$p->baseUnit()->refresh(), 2]]);
+
+        $this->assertSame([1], array_column($this->rows('/exports/sales?from=2026-11-10&to=2026-11-10'), 'Jumlah'));
+        $this->assertSame([2], array_column($this->rows('/exports/sales?from=2026-11-11&to=2026-11-11'), 'Jumlah'));
+    }
+
+    public function test_the_shop_zone_wins_over_the_app_zone_for_the_range(): void
+    {
+        ShopSetting::current()->update(['time_zone' => 'Asia/Makassar']); // UTC+8; APP_TIMEZONE stays Asia/Jakarta
+        $p = $this->product('Teh', 1000);
+        $this->travelTo(CarbonImmutable::parse('2026-11-10 23:30', 'Asia/Makassar')); // 22.30 WIB
+        $this->sell($this->kasir, [[$p->baseUnit()->refresh(), 1]]);
+        $this->travelTo(CarbonImmutable::parse('2026-11-11 00:30', 'Asia/Makassar')); // 23.30 WIB on the 10th
+        $this->sell($this->kasir, [[$p->baseUnit()->refresh(), 2]]);
+
+        $this->assertSame([1], array_column($this->rows('/exports/sales?from=2026-11-10&to=2026-11-10'), 'Jumlah'));
+        $this->assertSame([2], array_column($this->rows('/exports/sales?from=2026-11-11&to=2026-11-11'), 'Jumlah'));
     }
 
     public function test_bad_dates_fall_back_to_today_not_a_500(): void

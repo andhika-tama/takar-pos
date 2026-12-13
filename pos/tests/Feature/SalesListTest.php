@@ -138,17 +138,26 @@ class SalesListTest extends TestCase
         $show->assertSee('Salah input');
     }
 
-    public function test_return_takes_quantities_per_line_and_restores_stock(): void
+    public function test_return_asks_for_a_confirmation_that_lists_lines_and_refund_before_anything_is_written(): void
     {
         $sale = $this->sale();
         $line = $sale->items->first();
 
         $show = Livewire::actingAs($this->owner)->test(Show::class, ['sale' => $sale])
             ->call('returnItems')->assertHasErrors(['reason'])
-            ->set('reason', 'Rusak')->call('returnItems')->assertHasErrors(['items']) // all quantities are zero
-            ->set("quantities.{$line->id}", '4')->call('returnItems')->assertHasErrors(['items']) // more than sold
-            ->set("quantities.{$line->id}", '2')->call('returnItems')->assertHasNoErrors();
+            ->set('reason', 'Rusak')->call('returnItems')->assertHasErrors(['items'])->assertSet('confirmingReturn', false) // all quantities are zero
+            ->set("quantities.{$line->id}", '4')->call('returnItems')->assertHasErrors(['items'])->assertSet('confirmingReturn', false) // more than sold
+            ->set("quantities.{$line->id}", 'abc')->call('returnItems')->assertHasErrors(['items'])->assertSee('bilangan bulat')->assertSet('confirmingReturn', false)
+            ->set("quantities.{$line->id}", '2')->call('returnItems')->assertHasNoErrors()->assertSet('confirmingReturn', true)
+            ->assertSee('Gula Pasir')->assertSee(rupiah(2000));
 
+        $this->assertSame(0, $sale->corrections()->count()); // nothing written yet
+        $this->assertSame(17, $this->product->refresh()->stock_on_hand);
+
+        $show->call('cancel')->assertSet('confirmingReturn', false)->assertSet('reason', 'Rusak');
+        $this->assertSame(0, $sale->corrections()->count());
+
+        $show->call('returnItems')->call('performReturn')->assertHasNoErrors()->assertSet('confirmingReturn', false);
         $correction = $sale->corrections()->sole();
         $this->assertSame('return', $correction->type);
         $this->assertSame(2000, $correction->refund_total);
@@ -158,6 +167,34 @@ class SalesListTest extends TestCase
         // Only one left to return now.
         $show->set("quantities.{$line->id}", '2')->set('reason', 'Lagi')->call('returnItems')->assertHasErrors(['items']);
         $this->assertSame(1, $sale->corrections()->count());
+    }
+
+    public function test_the_return_preview_uses_the_same_half_up_refund_as_the_correction(): void
+    {
+        $product = Product::factory()->create();
+        $product->baseUnit()->update(['sell_price' => 1001]);
+        StockMovement::record($product, 5, 'adjustment', $this->owner, 'Stok awal');
+        $sale = $this->sell($this->kasir, [[$product->baseUnit()->refresh(), 3, ['type' => 'nominal', 'value' => 1000]]]); // net 2003 over 3
+        $line = $sale->items->first();
+
+        $show = Livewire::actingAs($this->owner)->test(Show::class, ['sale' => $sale])
+            ->set('reason', 'Rusak')->set("quantities.{$line->id}", '1')->call('returnItems')
+            ->assertSee(rupiah(668)); // 2003 / 3 = 667.67, half-up 668
+        $show->call('performReturn');
+        $this->assertSame(668, $sale->corrections()->sole()->refund_total);
+    }
+
+    public function test_the_void_and_return_entry_buttons_are_secondary_and_the_danger_button_is_in_the_sheet(): void
+    {
+        $sale = $this->sale();
+
+        $html = Livewire::actingAs($this->owner)->test(Show::class, ['sale' => $sale])->html();
+        $this->assertStringNotContainsString('bg-danger', $html);
+        $this->assertStringNotContainsString('bg-primary', $html);
+
+        $html = Livewire::actingAs($this->owner)->test(Show::class, ['sale' => $sale])
+            ->set('reason', 'Rusak')->set('quantities.'.$sale->items->first()->id, '1')->call('returnItems')->html();
+        $this->assertStringContainsString('bg-danger', $html);
     }
 
     public function test_a_voided_sale_cannot_be_corrected_again_and_the_message_shows(): void

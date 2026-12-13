@@ -44,6 +44,8 @@ class DayClosing extends Component
     {
         $this->resetErrorBag();
         $this->confirming = $this->reopening = false;
+        // A count typed for one date must not be locked against another.
+        $this->counted_cash = $this->qris_merchant_total = $this->note = '';
     }
 
     public function confirm(): void

@@ -165,6 +165,28 @@ class CorrectionTest extends TestCase
         $this->assertSame([136, 15], [array_sum($nets), array_sum($taxes)]);
     }
 
+    public function test_stock_is_put_back_in_ascending_product_id_order(): void
+    {
+        $low = Product::factory()->create();
+        $high = Product::factory()->create();
+        foreach ([$low, $high] as $p) {
+            $p->baseUnit()->update(['sell_price' => 1000]);
+            StockMovement::record($p, 5, 'adjustment', $this->owner, 'Stok awal');
+        }
+        // Lines in descending product order; the stock writes must still go ascending (plan D4).
+        $sale = $this->sell($this->kasir, [[$high->baseUnit()->refresh(), 1], [$low->baseUnit()->refresh(), 1]]);
+
+        $touched = [];
+        DB::listen(function ($q) use (&$touched) {
+            if (str_starts_with($q->sql, 'UPDATE products SET stock_on_hand')) {
+                $touched[] = $q->bindings[1];
+            }
+        });
+        app(CorrectSale::class)->void($sale, 'Salah', $this->owner);
+
+        $this->assertSame([$low->id, $high->id], $touched);
+    }
+
     private function soldWith(int $quantity, int $price, int $discount): Sale
     {
         $product = Product::factory()->create();

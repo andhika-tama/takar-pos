@@ -112,6 +112,29 @@ class PaymentTest extends TestCase
         $this->checkout($this->body(['payment' => ['method' => 'qris', 'confirmed' => true, 'reference' => str_repeat('a', 32)]]))->assertCreated();
     }
 
+    public function test_a_second_payment_row_for_one_sale_is_refused_by_the_database(): void
+    {
+        $sale = $this->sellOnce();
+
+        $this->expectException(QueryException::class);
+        DB::table('payments')->insert(['sale_id' => $sale->id, 'method' => 'tunai', 'amount_tendered' => 1, 'change_amount' => 0]);
+    }
+
+    public function test_huge_numbers_get_a_validation_error_not_an_overflow(): void
+    {
+        $line = ['product_unit_id' => $this->product->baseUnit()->id];
+        foreach ([
+            ['lines' => [$line + ['quantity' => 9223372036854775807]]],
+            ['lines' => [$line + ['quantity' => 100001]]],
+            ['payment' => ['method' => 'tunai', 'paid' => 9223372036854775807]],
+            ['client_total' => 9223372036854775807],
+            ['transaction_discount' => ['type' => 'nominal', 'value' => 9223372036854775807]],
+            ['lines' => [$line + ['quantity' => 1, 'manual_discount' => ['type' => 'nominal', 'value' => 9223372036854775807]]]],
+        ] as $override) {
+            $this->checkout($this->body($override))->assertStatus(422)->assertJsonMissingPath('reason');
+        }
+    }
+
     public function test_bad_input_shapes_get_a_validation_error(): void
     {
         foreach ([

@@ -373,6 +373,14 @@ class DayClosingTest extends TestCase
         $this->assertSame(3000, DayClosing::where('business_date', '2026-12-12')->sole()->expected_cash);
     }
 
+    public function test_switching_the_date_clears_the_typed_count_note_and_merchant_total(): void
+    {
+        Livewire::actingAs($this->owner)->test(DayClosingScreen::class)
+            ->set('counted_cash', '3000')->set('note', 'Selisih')->set('qris_merchant_total', '500')
+            ->set('business_date', '2026-12-12')
+            ->assertSet('counted_cash', '')->assertSet('note', '')->assertSet('qris_merchant_total', '');
+    }
+
     public function test_the_whatsapp_button_needs_the_owner_number(): void
     {
         $this->close(0, 0);

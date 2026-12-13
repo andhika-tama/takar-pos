@@ -109,14 +109,29 @@
             @enderror
 
             <div class="flex flex-col gap-2 sm:flex-row">
-                <button type="submit" class="h-12 rounded-md bg-primary px-4 text-label text-on-primary active:bg-primary-strong">{{ __('Return items') }}</button>
+                <button type="submit" class="h-12 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">{{ __('Return items') }}</button>
                 @if ($corrections->isEmpty())
-                    <button type="button" wire:click="confirmVoid" class="h-12 rounded-md border border-danger bg-surface px-4 text-label text-danger active:bg-danger-subtle">
+                    <button type="button" wire:click="confirmVoid" class="h-12 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">
                         {{ __('Void sale') }}
                     </button>
                 @endif
             </div>
         </form>
+    @endif
+
+    @if ($confirmingReturn && $preview)
+        <x-confirm-sheet :title="__('Return items from :number?', ['number' => $sale->number])" :confirm="__('Return items')" action="performReturn">
+            <ul class="divide-y divide-line tabular-nums">
+                @foreach ($preview['lines'] as $line)
+                    <li class="flex justify-between gap-3 py-2">
+                        <span>{{ $line['item']->product_name }} × {{ angka($line['quantity']) }} {{ $line['item']->unit_name }}</span>
+                        <span class="shrink-0">{{ rupiah($line['refund']) }}</span>
+                    </li>
+                @endforeach
+            </ul>
+            <p class="mt-2 flex justify-between text-title tabular-nums"><span>{{ __('Refund') }}</span><span>{{ rupiah($preview['total']) }}</span></p>
+            <p class="mt-2 text-body-sm text-fg-muted">{{ __('Items go back to stock and the refund is paid in cash. This cannot be undone.') }}</p>
+        </x-confirm-sheet>
     @endif
 
     @if ($confirmingVoid)
