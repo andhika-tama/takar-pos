@@ -59,8 +59,8 @@ export function till() {
             setInterval(() => this.rev++, 30000); // a promo may start or end while the page is open
             this.sound = createSound();
             this.muted = this.sound.muted;
-            // The open menu, sheet or dialog is the one :popover-open element (SCAN-3).
-            createDetector({ onScan: (code) => this.scan(code, !!document.querySelector(':popover-open')) });
+            // An open menu or sheet (popover) or a native dialog (SCAN-3). The done view is not locked: a scan starts the next sale.
+            createDetector({ onScan: (code) => this.scan(code, !!document.querySelector('dialog[open], :popover-open')) });
         },
 
         load(catalog) {
@@ -148,7 +148,7 @@ export function till() {
                 this.sound?.error();
             };
             if (dialogOpen) return fail(this.text.scan_dialog, 'warning');
-            if (this.locked || this.view === 'done' || this.view === 'pay') return fail(this.text.scan_locked, 'warning');
+            if (this.locked || this.view === 'pay') return fail(this.text.scan_locked, 'warning');
             const held = {};
             for (const l of cart.lines()) held[l.product.id] = (held[l.product.id] ?? 0) + l.base_quantity;
             const found = resolveScan(barcode, this.catalog, held);

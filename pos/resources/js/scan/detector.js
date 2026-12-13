@@ -4,18 +4,20 @@
 // timeout flush if a shop's scanner needs it.
 
 /**
- * Listens to keydown on `doc`. Once a burst has minLength - 1 characters at scanner speed, the next characters are
- * swallowed (preventDefault); the first ones had already reached the focused field, so the Enter takes them back out.
+ * Listens to keydown on `doc` in the capture phase, so a field's own Enter handler never sees a scan's Enter. No
+ * character is ever held back: until Enter, a burst cannot be told from fast typing. At the first key of a burst the
+ * focused field's value and selection are saved; when Enter confirms a scan, the field gets exactly that back and its
+ * model is told with an input event. A burst that is not a scan touches nothing.
  * Returns {stop, destroy} for the other scan sources (opname, camera) that feed the same onScan.
  */
 export function createDetector({ onScan, minLength = 4, maxGapMs = 50, doc = document }) {
     let buffer = '';
     let last = 0;
-    let leaked = 0; // characters of the current burst that reached a field before the burst was recognised
+    let saved = null; // {field, value, start, end} before the burst's first character
 
     const reset = () => {
         buffer = '';
-        leaked = 0;
+        saved = null;
     };
 
     function handle(event) {
@@ -24,14 +26,16 @@ export function createDetector({ onScan, minLength = 4, maxGapMs = 50, doc = doc
         if (event.key === 'Enter') {
             const scan = buffer.length >= minLength && event.timeStamp - last <= maxGapMs;
             const code = buffer;
-            const field = event.target;
-            const stray = leaked;
+            const before = saved;
             reset();
             if (!scan) return;
             event.preventDefault(); // no form submit
-            if (stray && typeof field?.value === 'string' && field.value.endsWith(code.slice(0, stray))) {
-                field.value = field.value.slice(0, -stray);
-                field.dispatchEvent?.(new Event('input', { bubbles: true })); // x-model hears the field change back
+            event.stopPropagation();
+            if (before && event.target === before.field) {
+                const field = before.field;
+                field.value = before.value;
+                field.setSelectionRange?.(before.start, before.end);
+                field.dispatchEvent?.(new Event('input', { bubbles: true })); // x-model hears the field go back
             }
             onScan(code);
             return;
@@ -40,14 +44,16 @@ export function createDetector({ onScan, minLength = 4, maxGapMs = 50, doc = doc
         if (event.key.length !== 1) return event.key === 'Shift' ? undefined : reset();
 
         if (buffer && event.timeStamp - last > maxGapMs) reset();
+        if (!buffer) {
+            const field = event.target;
+            saved = typeof field?.value === 'string' ? { field, value: field.value, start: field.selectionStart, end: field.selectionEnd } : null;
+        }
         buffer += event.key;
         last = event.timeStamp;
-        if (buffer.length >= minLength) event.preventDefault();
-        else leaked = buffer.length;
     }
 
-    doc.addEventListener('keydown', handle);
-    const stop = () => doc.removeEventListener('keydown', handle);
+    doc.addEventListener('keydown', handle, true);
+    const stop = () => doc.removeEventListener('keydown', handle, true);
     return { stop, destroy: stop };
 }
 

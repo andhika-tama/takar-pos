@@ -4,26 +4,37 @@ import { createDetector, resolveScan } from '../../resources/js/scan/detector.js
 import { createSound } from '../../resources/js/scan/sound.js';
 import { till as createTill } from '../../resources/js/till/app.js';
 
-// A document that only knows keydown, and a field that takes a character unless keydown was cancelled.
-function keyboard() {
-    const listeners = new Set();
-    const doc = { addEventListener: (_, fn) => listeners.add(fn), removeEventListener: (_, fn) => listeners.delete(fn) };
-    const field = { tagName: 'INPUT', value: '' };
+// A document that only knows keydown, and a field that takes a character at its caret unless keydown was cancelled.
+// `maxlength` and `format` model fields that refuse or rewrite what is typed.
+function keyboard({ value = '', caret = value.length, maxlength = Infinity, format = (v) => v } = {}) {
+    const listeners = new Map();
+    const doc = { addEventListener: (_, fn, capture) => listeners.set(fn, capture), removeEventListener: (_, fn, capture) => listeners.get(fn) === capture && listeners.delete(fn) };
+    const inputs = [];
+    const field = {
+        tagName: 'INPUT', value, selectionStart: caret, selectionEnd: caret,
+        setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; },
+        dispatchEvent: (e) => inputs.push(e.type),
+    };
     const submitted = [];
+    const reached = []; // Enter keydowns that got as far as the field's own (bubble phase) handler
     let now = 1000;
     const press = (key, gap) => {
         now += gap;
-        const event = { key, timeStamp: now, target: field, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
-        listeners.forEach((fn) => fn(event));
+        const event = { key, timeStamp: now, target: field, defaultPrevented: false, stopped: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { this.stopped = true; } };
+        listeners.forEach((_, fn) => fn(event));
+        if (key === 'Enter' && !event.stopped) reached.push(field.value);
         if (event.defaultPrevented) return;
         if (key === 'Enter') submitted.push(field.value);
-        else field.value += key;
+        else if (field.value.length < maxlength) {
+            field.value = format(field.value.slice(0, field.selectionStart) + key + field.value.slice(field.selectionEnd));
+            field.selectionStart = field.selectionEnd = field.selectionStart + 1;
+        }
     };
-    const send = (text, gap, wait = 500) => {
+    const send = (text, gap, wait = 500, enter = true) => {
         [...text].forEach((c, i) => press(c, i === 0 ? wait : gap));
-        press('Enter', gap);
+        if (enter) press('Enter', gap);
     };
-    return { doc, field, send, press, submitted, listeners };
+    return { doc, field, send, press, submitted, reached, inputs, listeners };
 }
 
 test('200 simulated bursts give 200 scans and leave nothing in a focused input', () => {
@@ -32,6 +43,7 @@ test('200 simulated bursts give 200 scans and leave nothing in a focused input',
     createDetector({ onScan: (code) => scans.push(code), doc: k.doc });
     for (let i = 0; i < 200; i++) {
         k.field.value = i % 2 ? 'ind' : ''; // typed text before the scan survives
+        k.field.selectionStart = k.field.selectionEnd = k.field.value.length;
         const code = String(8990000000000 + i);
         k.send(code, 10 + (i % 30)); // gaps of 10..39 ms
         assert.equal(k.field.value, i % 2 ? 'ind' : '');
@@ -60,12 +72,73 @@ test('a fast burst shorter than minLength is not a scan', () => {
     assert.equal(k.field.value, '123');
 });
 
+test('fast typing that stops without Enter keeps every character, even four or more', () => {
+    const k = keyboard();
+    const scans = [];
+    createDetector({ onScan: (code) => scans.push(code), doc: k.doc });
+    k.send('abcdef', 30, 500, false); // a fast typist, or a held key (auto-repeat), then a pause
+    assert.equal(k.field.value, 'abcdef');
+    k.send('x', 30);
+    assert.deepEqual(scans, []);
+});
+
+test('a scan is taken back out of a maxlength field', () => {
+    const k = keyboard({ maxlength: 3 });
+    const scans = [];
+    createDetector({ onScan: (code) => scans.push(code), doc: k.doc });
+    k.send('8991234567', 10);
+    assert.deepEqual(scans, ['8991234567']);
+    assert.equal(k.field.value, '');
+});
+
+test('a scan is taken back out of a field that reformats what is typed', () => {
+    const k = keyboard({ value: '12', format: (v) => v.replace(/\D/g, '').replace(/(\d{3})(?=\d)/g, '$1.') });
+    const scans = [];
+    createDetector({ onScan: (code) => scans.push(code), doc: k.doc });
+    k.send('8991234567', 10);
+    assert.equal(scans.length, 1);
+    assert.equal(k.field.value, '12');
+    assert.deepEqual([k.field.selectionStart, k.field.selectionEnd], [2, 2]);
+    assert.ok(k.inputs.includes('input')); // the model hears the field go back
+});
+
+test('a scan with the caret in the middle of existing text restores text and caret', () => {
+    const k = keyboard({ value: 'indomie', caret: 3 });
+    createDetector({ onScan: () => {}, doc: k.doc });
+    k.send('8991234567', 10);
+    assert.equal(k.field.value, 'indomie');
+    assert.deepEqual([k.field.selectionStart, k.field.selectionEnd], [3, 3]);
+});
+
+test('a burst with one slow gap is not a scan and loses nothing', () => {
+    const k = keyboard();
+    const scans = [];
+    createDetector({ onScan: (code) => scans.push(code), doc: k.doc });
+    k.press('8', 500); k.press('9', 10); k.press('9', 10); k.press('1', 10);
+    k.press('2', 80); k.press('3', 10); k.press('4', 10); // the hiccup splits it; the rest is under minLength
+    k.press('Enter', 10);
+    assert.deepEqual(scans, []);
+    assert.equal(k.field.value, '8991234');
+    assert.deepEqual(k.submitted, ['8991234']);
+});
+
+test('the detector listens in the capture phase and a scan Enter never reaches the field', () => {
+    const k = keyboard();
+    createDetector({ onScan: () => {}, doc: k.doc });
+    assert.deepEqual([...k.listeners.values()], [true]);
+    k.send('8991234567', 10);
+    assert.deepEqual(k.reached, []);
+    k.send('ab', 200); // a person's Enter still gets through
+    assert.deepEqual(k.reached, ['ab']);
+    assert.deepEqual(k.submitted, ['ab']);
+});
+
 test('stop() removes the listener', () => {
     const k = keyboard();
     const scans = [];
     const d = createDetector({ onScan: (code) => scans.push(code), doc: k.doc });
     d.stop();
-    assert.equal(k.listeners.size, 0);
+    assert.equal(k.listeners.size, 0); // the capture-phase listener is the one removed
     k.send('8991234567', 10);
     assert.deepEqual(scans, []);
 });
@@ -133,7 +206,7 @@ test('scans are ignored with a message while a dialog is open or the cart is loc
     const t = till();
     t.scan('8991', true);
     assert.equal(t.toast.text, 'scan_dialog');
-    for (const lock of [{ busy: true }, { pending: {} }, { view: 'done' }, { view: 'pay' }]) {
+    for (const lock of [{ busy: true }, { pending: {} }, { view: 'pay' }]) {
         const u = Object.assign(till(), lock);
         u.scan('8991');
         assert.equal(u.toast.text, 'scan_locked');
@@ -141,6 +214,22 @@ test('scans are ignored with a message while a dialog is open or the cart is loc
         assert.deepEqual(u.beeps, ['error']);
     }
     assert.deepEqual(t.lines, []);
+});
+
+test('a scan from the finished-sale view starts the next sale', () => {
+    const t = till();
+    Object.assign(t, { view: 'done', done: { number: 'TRX-1' } });
+    t.scan('8991');
+    assert.equal(t.view, 'sell');
+    assert.equal(t.done, null);
+    assert.deepEqual(t.lines.map((l) => l.unit.name), ['pcs']);
+});
+
+test('a scan while the give-up sheet is open is ignored (the till passes what is open)', () => {
+    const t = till();
+    t.scan('8991', true); // dialogOpen: init() sets it from 'dialog[open], :popover-open'
+    assert.deepEqual(t.lines, []);
+    assert.equal(t.toast.text, 'scan_dialog');
 });
 
 test('muted sound plays nothing; unmuted beeps; no AudioContext is silent', () => {
