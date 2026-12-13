@@ -11,6 +11,9 @@ const json = (doc, id) => JSON.parse(doc.getElementById(id).textContent);
 // randomUUID needs a secure context; a shop till on plain http gets the same v4 UUID from getRandomValues.
 const uuid = () => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
 
+/** SELL-10: the change figure steps down from money-xl to money-lg above Rp999.999, so it fits beside its label at 360 px. */
+export const changeClass = (amount) => (rupiah(amount).length > 9 ? 'text-money-lg' : 'text-money-xl');
+
 export function till() {
     let cart = null;
     let skew = 0; // server clock minus device clock: the promo in force is decided on the server's time
@@ -37,13 +40,15 @@ export function till() {
         confirmed: false,
         showReference: false,
         reference: '',
-        busy: false,
+        busy: false, // a checkout request is in flight
+        pending: null, // the sale sent without a definite answer: {request, lines, totals}; retried as is
+        giveUpAsked: false,
         saleKey: null,
         done: null,
 
         init() {
             this.text = json(document, 'till-text');
-            this.urls = { checkout: this.$el.dataset.checkoutUrl, till: this.$el.dataset.tillUrl };
+            this.urls = { checkout: this.$el.dataset.checkoutUrl, till: this.$el.dataset.tillUrl, csrf: document.querySelector('meta[name="csrf-token"]').content };
             this.load(json(document, 'till-catalog'));
             window.addEventListener('online', () => (this.online = true));
             window.addEventListener('offline', () => (this.online = false));
@@ -67,6 +72,18 @@ export function till() {
         rupiah,
         angka,
         unitChoices,
+        changeClass,
+
+        /** While a sale is in flight or its answer was lost, the cart and payment are frozen. */
+        get locked() {
+            return this.busy || this.pending !== null;
+        },
+
+        refuseLocked() {
+            if (!this.locked) return false;
+            this.say(this.text.locked, 'warning');
+            return true;
+        },
 
         get products() {
             return filterProducts(this.catalog.products, { query: this.query, categoryId: this.category });
@@ -105,6 +122,7 @@ export function till() {
         addUnit(unitId) {
             const product = this.catalog.products.find((p) => p.units.some((u) => u.id === unitId));
             if (!product) return 'unknown';
+            if (this.refuseLocked()) return 'locked';
             const code = cart.add(product, product.units.find((u) => u.id === unitId));
             if (code) {
                 this.say(this.refusal(code, product), 'danger');
@@ -116,12 +134,14 @@ export function till() {
         },
 
         step(line, by) {
+            if (this.refuseLocked()) return;
             const code = cart.setQty(line.unit.id, line.quantity + by);
             if (code) return this.say(this.refusal(code, line.product), 'danger');
             this.changed();
             if (line.quantity + by === 0) {
                 const { product, unit, manual_discount: discount } = line;
                 this.say(this.text.removed, 'success', () => {
+                    if (this.refuseLocked()) return;
                     if (!cart.add(product, unit) && discount) cart.setItemDiscount(unit.id, discount);
                     this.changed();
                     this.toast = null;
@@ -131,6 +151,7 @@ export function till() {
         },
 
         openDiscount(target, current) {
+            if (this.refuseLocked()) return;
             this.editing = target;
             this.discType = current?.type ?? 'percent';
             this.discText = current ? (current.type === 'percent' ? percentText(current.value).replace('%', '') : String(current.value)) : '';
@@ -138,6 +159,7 @@ export function till() {
         },
 
         applyDiscount(clear = false) {
+            if (this.refuseLocked()) return;
             const d = clear ? null : parseDiscount(this.discType, this.discText);
             if (!clear && !d) return (this.discError = this.text.invalid_number);
             const code = this.editing === 'tx' ? cart.setTxDiscount(d) : cart.setItemDiscount(this.editing, d);
@@ -147,6 +169,7 @@ export function till() {
         },
 
         pay() {
+            if (this.refuseLocked()) return;
             this.view = 'pay';
             this.method = 'tunai';
             this.paid = null;
@@ -162,6 +185,7 @@ export function till() {
         },
 
         press(key) {
+            if (this.locked) return;
             if (key === 'back') this.keyed = this.keyed.slice(0, -1);
             else if ((this.keyed + key).length <= 12) this.keyed = (this.keyed + key).replace(/^0+/, '');
             this.paid = this.keyed === '' ? null : Number(this.keyed);
@@ -171,46 +195,86 @@ export function till() {
             return (this.paid ?? 0) - this.totals.grand_total;
         },
 
-        /** Why Selesaikan cannot be tapped yet, or null (PAY-2, PAY-3). */
-        get blocked() {
-            if (this.method === 'qris') return this.confirmed ? null : this.text.qris_unconfirmed;
+        /** Kurang Rp…, while Tunai received is below the total (PAY-2); null once it covers it. */
+        get short() {
             return this.paid !== null && this.change >= 0 ? null : this.text.short.replace(':amount', rupiah(Math.max(-this.change, 0)));
+        },
+
+        /** Why Selesaikan cannot be tapped yet, or null (PAY-2, PAY-3). A pending sale is only ever retried as sent. */
+        get blocked() {
+            if (this.pending) return null;
+            if (this.totals.invalid) return this.text.fix_discount;
+            if (this.method === 'qris') return this.confirmed ? null : this.text.qris_unconfirmed;
+            return this.short;
+        },
+
+        back() {
+            if (this.refuseLocked()) return;
+            if (this.keypad) this.keypad = false;
+            else this.view = 'cart';
         },
 
         async finish() {
             if (this.busy) return;
             if (this.blocked) return this.say(this.blocked, 'warning');
             this.busy = true;
-            this.saleKey ??= uuid(); // kept across retries, so a lost answer never records the sale twice
-            const payment = this.method === 'tunai'
-                ? { method: 'tunai', paid: this.paid }
-                : { method: 'qris', confirmed: true, reference: this.reference.trim() || null };
-            const body = cart.toCheckoutRequest(this.saleKey, payment);
             try {
-                const response = await fetch(this.urls.checkout, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
-                    body: JSON.stringify(body),
-                });
-                const answer = await response.json().catch(() => ({}));
-                if (response.ok) return this.complete(body, answer);
-                this.say(answer.reason ? answer.message : this.text.not_sent, 'danger');
-                if (['price_mismatch', 'promo_changed'].includes(answer.reason)) await this.reload();
+                if (!this.pending) {
+                    this.saleKey ??= uuid();
+                    const payment = this.method === 'tunai'
+                        ? { method: 'tunai', paid: this.paid }
+                        : { method: 'qris', confirmed: true, reference: this.reference.trim() || null };
+                    this.pending = cart.checkout(this.saleKey, payment);
+                }
+                await this.send(this.pending);
             } catch {
-                this.say(this.text.no_connection, 'danger');
+                this.say(this.text.fix_discount, 'danger'); // pricing refused the cart: nothing was sent
             } finally {
                 this.busy = false;
             }
         },
 
-        complete(body, answer) {
-            const totals = this.totals;
-            const lines = this.lines;
+        // Until a 2xx or a 422 the server may or may not have recorded the sale, so the same body and key are kept for
+        // "Coba lagi" and the cart stays frozen; a new key could record it twice.
+        async send(sale) {
+            let response;
+            let answer;
+            try {
+                response = await fetch(this.urls.checkout, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': this.urls.csrf },
+                    body: JSON.stringify(sale.request),
+                    signal: AbortSignal.timeout(20000),
+                });
+                answer = await response.json().catch(() => ({}));
+            } catch {
+                return this.say(this.text.no_connection, 'danger');
+            }
+            if (response.ok) {
+                this.pending = null;
+                return this.complete(sale, answer);
+            }
+            if (response.status !== 422) return this.say(this.text.no_answer, 'danger');
+            this.pending = null; // refused: nothing was recorded
+            this.saleKey = null;
+            this.say(answer.reason ? answer.message : this.text.not_sent, 'danger');
+            if (['price_mismatch', 'promo_changed'].includes(answer.reason)) await this.reload();
+        },
+
+        /** The Kasir gives up on a sale whose answer was lost, after confirming: the cart unlocks, the key is kept. */
+        giveUp() {
+            if (this.busy) return;
+            this.pending = null;
+            this.giveUpAsked = false;
+        },
+
+        // Everything shown and taken off stock comes from what was sent, never from the live cart.
+        complete({ request: body, lines, totals }, answer) {
             const tunai = body.payment.method === 'tunai';
             this.done = {
                 ...answer,
                 method: body.payment.method,
-                change: tunai ? body.payment.paid - totals.grand_total : 0,
+                change: tunai ? body.payment.paid - body.client_total : 0,
                 receipt: {
                     number: answer.number,
                     sold_at: new Date(Date.now() + skew).toISOString(),
@@ -221,8 +285,8 @@ export function till() {
                     })),
                     transaction_discount_amount: totals.transaction_discount_amount,
                     tax_amount: totals.tax_amount,
-                    grand_total: totals.grand_total,
-                    payment: { method: body.payment.method, amount_tendered: tunai ? body.payment.paid : totals.grand_total, change_amount: tunai ? body.payment.paid - totals.grand_total : 0 },
+                    grand_total: body.client_total,
+                    payment: { method: body.payment.method, amount_tendered: tunai ? body.payment.paid : body.client_total, change_amount: tunai ? body.payment.paid - body.client_total : 0 },
                 },
             };
             // The catalog stock is what the till caps quantities by; take this sale off it until the next load.
@@ -230,6 +294,7 @@ export function till() {
             cart.clear();
             this.changed();
             this.view = 'done';
+            this.giveUpAsked = false;
         },
 
         /** After price_mismatch or promo_changed: fetch the catalog again and re-price the cart, which stays as it was. */

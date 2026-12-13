@@ -59,18 +59,36 @@ export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, ow
             .find((p) => p && Date.parse(p.starts_at) <= at && at < Date.parse(p.ends_at)) ?? null;
     }
 
-    // A promo line ignores its manual discount (PROMO-5); the promo replaces it in pricing.
+    // A promo line ignores its manual discount (PROMO-5); the promo replaces it in pricing. A discount that no longer
+    // fits what it applies to (a promo started, a re-sync lowered a price) is left out and flagged, never thrown.
     function priced(ls, t) {
         const at = now().getTime();
         const inForce = ls.map((l) => promoFor(l.product, at));
-        const result = price(ls.map((l, i) => ({
+        const input = ls.map((l, i) => ({
             unit_price: l.unit.sell_price,
             quantity: l.quantity,
             base_quantity: l.quantity * l.unit.factor,
             manual_discount: inForce[i] ? null : l.manual_discount,
             promo: inForce[i] && { type: inForce[i].type, value: inForce[i].value },
-        })), t, taxBp);
-        return { result, inForce };
+        }));
+        const lineInvalid = input.map((line) => {
+            try {
+                price([line], null, 0);
+                return false;
+            } catch {
+                return true;
+            }
+        });
+        const kept = input.map((line, i) => (lineInvalid[i] ? { ...line, manual_discount: null } : line));
+        let result;
+        let txInvalid = false;
+        try {
+            result = price(kept, t, taxBp);
+        } catch {
+            txInvalid = true;
+            result = price(kept, null, taxBp);
+        }
+        return { result, inForce, lineInvalid, txInvalid, invalid: txInvalid || lineInvalid.includes(true) };
     }
 
     function attempt(nextLines, nextTx) {
@@ -78,12 +96,8 @@ export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, ow
         for (const l of nextLines) taken.set(l.product.id, (taken.get(l.product.id) ?? 0) + l.quantity * l.unit.factor);
         if (nextLines.some((l) => taken.get(l.product.id) > l.product.stock_on_hand)) return 'stock';
 
-        let p;
-        try {
-            p = priced(nextLines, nextTx);
-        } catch {
-            return 'invalid_discount';
-        }
+        const p = priced(nextLines, nextTx);
+        if (p.invalid) return 'invalid_discount';
         if (!owner) {
             const lineOver = nextLines.some((l, i) => !p.inForce[i] && overLimit(l.manual_discount, l.unit.sell_price * l.quantity, discountLimitBp));
             if (lineOver || overLimit(nextTx, p.result.gross_total - p.result.item_discount_total, discountLimitBp)) return 'discount_limit';
@@ -95,6 +109,20 @@ export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, ow
     }
 
     const lineOf = (unitId) => lines.find((l) => l.unit.id === unitId);
+
+    const view = (p) => lines.map((l, i) => ({
+        product: l.product,
+        unit: l.unit,
+        quantity: l.quantity,
+        base_quantity: l.quantity * l.unit.factor,
+        manual_discount: p.inForce[i] ? null : l.manual_discount,
+        discount_invalid: p.lineInvalid[i],
+        promo: p.inForce[i],
+        line_value: l.unit.sell_price * l.quantity,
+        item_discount: p.result.lines[i].item_discount,
+    }));
+
+    const totalsOf = (p) => ({ ...p.result, count: lines.reduce((n, l) => n + l.quantity, 0), invalid: p.invalid, tx_invalid: p.txInvalid });
 
     return {
         promoFor: (product) => promoFor(product),
@@ -158,38 +186,38 @@ export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, ow
         },
 
         lines() {
-            const p = priced(lines, tx);
-            return lines.map((l, i) => ({
-                product: l.product,
-                unit: l.unit,
-                quantity: l.quantity,
-                base_quantity: l.quantity * l.unit.factor,
-                manual_discount: p.inForce[i] ? null : l.manual_discount,
-                promo: p.inForce[i],
-                line_value: l.unit.sell_price * l.quantity,
-                item_discount: p.result.lines[i].item_discount,
-            }));
+            return view(priced(lines, tx));
         },
 
+        /** invalid: a discount no longer fits (flagged on its line, or tx_invalid); the cart cannot be paid until it is fixed. */
         totals() {
-            return { ...priced(lines, tx).result, count: lines.reduce((n, l) => n + l.quantity, 0) };
+            return totalsOf(priced(lines, tx));
         },
 
-        /** Exactly the POST /pos/checkout body. promo_id is the promo the till saw (null: none). */
-        toCheckoutRequest(key, payment) {
+        /** Exactly the POST /pos/checkout body, with the lines and totals it was priced from (one pricing, one moment). */
+        checkout(key, payment) {
             const p = priced(lines, tx);
+            if (p.invalid) throw new Error('invalid_discount');
             return {
-                checkout_key: key,
-                lines: lines.map((l, i) => ({
-                    product_unit_id: l.unit.id,
-                    quantity: l.quantity,
-                    promo_id: p.inForce[i]?.id ?? null,
-                    manual_discount: p.inForce[i] ? null : l.manual_discount,
-                })),
-                transaction_discount: tx,
-                payment,
-                client_total: p.result.grand_total,
+                request: {
+                    checkout_key: key,
+                    lines: lines.map((l, i) => ({
+                        product_unit_id: l.unit.id,
+                        quantity: l.quantity,
+                        promo_id: p.inForce[i]?.id ?? null, // the promo the till saw (null: none)
+                        manual_discount: p.inForce[i] ? null : l.manual_discount,
+                    })),
+                    transaction_discount: tx,
+                    payment,
+                    client_total: p.result.grand_total,
+                },
+                lines: view(p),
+                totals: totalsOf(p),
             };
+        },
+
+        toCheckoutRequest(key, payment) {
+            return this.checkout(key, payment).request;
         },
     };
 }

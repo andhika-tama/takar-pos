@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCart, cashSuggestions, parseDiscount, percentText, unitChoices } from '../../resources/js/till/cart.js';
 import { filterProducts } from '../../resources/js/till/search.js';
+import { changeClass, till as createTill } from '../../resources/js/till/app.js';
 
 // The catalog shape PosController embeds (App\Support\TillCatalog).
 const indomie = () => ({
@@ -212,4 +213,166 @@ test('rebase points the lines at a reloaded catalog and drops units no longer so
     fresh.units.pop();
     c.rebase([fresh], { promos: [] });
     assert.deepEqual(c.lines().map((l) => [l.unit.id, l.unit.sell_price]), [[11, 4000]]);
+});
+
+test('a discount stranded by a re-sync is flagged, not thrown, and the cart cannot be sent', () => {
+    const c = cart();
+    c.add(indomie());
+    c.setItemDiscount(11, { type: 'nominal', value: 3000 });
+    const fresh = indomie();
+    fresh.units[0].sell_price = 2000; // the price dropped below the nominal discount
+    c.rebase([fresh], { promos: [] });
+
+    assert.equal(c.lines()[0].discount_invalid, true);
+    assert.deepEqual([c.totals().invalid, c.totals().grand_total], [true, 2000]);
+    assert.throws(() => c.toCheckoutRequest('k', { method: 'tunai', paid: 2000 }), { message: 'invalid_discount' });
+    assert.equal(c.setTxDiscount({ type: 'percent', value: 500 }), 'invalid_discount'); // no change that keeps it stranded goes through
+    assert.equal(c.setItemDiscount(11, null), null);
+    assert.equal(c.totals().invalid, false);
+});
+
+test('a transaction discount stranded when a promo starts is flagged on the transaction', () => {
+    let now = new Date('2026-12-13T07:00:00+07:00');
+    const c = cart({ now: () => now });
+    c.add(teh());
+    assert.equal(c.setTxDiscount({ type: 'nominal', value: 4800 }), null);
+    now = new Date('2026-12-13T09:00:00+07:00'); // 10% promo: Rp4.500 left, under the Rp4.800 discount
+    assert.deepEqual([c.totals().invalid, c.totals().tx_invalid, c.totals().grand_total], [true, true, 4500]);
+});
+
+// The Alpine component without the DOM: messages come back as their keys, the toast is just recorded.
+function till(catalogOverrides = {}) {
+    const t = createTill();
+    t.text = new Proxy({}, { get: (_, key) => String(key) });
+    t.urls = { checkout: '/pos/checkout', till: '/pos', csrf: 'token' };
+    t.say = (text, kind) => (t.toast = { text, kind });
+    t.load({
+        categories: [], products: [indomie(), teh()], promos: [], tax: { enabled: false, rate_bp: 0 }, discount_limit_bp: 10000,
+        user: { id: 1, name: 'Rina', role: 'kasir' }, shop: { business_name: 'Toko', address: '', time_zone: 'Asia/Jakarta' },
+        generated_at: new Date().toISOString(), ...catalogOverrides,
+    });
+    return t;
+}
+
+// fetch answers in the order given; each answer is a status and body, an Error (network failure) or a promise.
+function serve(...answers) {
+    const sent = [];
+    globalThis.fetch = async (url, init) => {
+        sent.push(JSON.parse(init.body));
+        const answer = await answers.shift();
+        if (answer instanceof Error) throw answer;
+        return { ok: answer.status < 300, status: answer.status, json: async () => answer.body };
+    };
+    return sent;
+}
+
+const created = { status: 201, body: { sale_id: 9, number: 'TRX-000009', receipt_url: '/sales/9/receipt' } };
+
+test('while a checkout is in flight every cart edit is refused, and the done view comes from what was sent', async () => {
+    let answer;
+    const sent = serve(new Promise((resolve) => (answer = resolve)));
+    const t = till();
+    t.addUnit(11);
+    t.addUnit(11);
+    t.pay();
+    t.paid = 10000;
+    const finishing = t.finish();
+    assert.equal(t.busy, true);
+
+    assert.equal(t.addUnit(21), 'locked'); // a tile tap or a scan
+    t.step(t.lines[0], 1);
+    t.openDiscount(11, null);
+    assert.equal(t.editing, null);
+    t.back();
+    t.press('5');
+    assert.deepEqual([t.view, t.paid, t.lines.map((l) => l.quantity)], ['pay', 10000, [2]]);
+
+    answer(created);
+    await finishing;
+    assert.equal(sent.length, 1);
+    assert.equal(t.view, 'done');
+    assert.equal(t.done.change, 10000 - sent[0].client_total);
+    assert.equal(t.done.receipt.grand_total, sent[0].client_total);
+    assert.deepEqual(t.done.receipt.items.map((i) => [i.product_name, i.quantity]), [['Indomie Goreng', 2]]);
+    assert.equal(t.catalog.products[0].stock_on_hand, 28);
+    assert.deepEqual(t.lines, []);
+    assert.equal(t.addUnit(21), null); // unlocked again
+});
+
+test('after a lost answer the cart stays locked and Coba lagi resends the same key and body', async () => {
+    const sent = serve(new Error('offline'), { status: 503, body: {} }, created);
+    const t = till();
+    t.addUnit(11);
+    t.pay();
+    t.paid = 5000;
+
+    await t.finish();
+    assert.deepEqual([t.busy, t.pending !== null, t.toast.text], [false, true, 'no_connection']);
+    assert.equal(t.addUnit(11), 'locked');
+    t.step(t.lines[0], -1);
+    assert.equal(t.lines.length, 1);
+    assert.equal(t.blocked, null);
+
+    await t.finish(); // 503: still no definite answer
+    assert.deepEqual([t.pending !== null, t.toast.text], [true, 'no_answer']);
+
+    await t.finish();
+    assert.equal(t.view, 'done');
+    assert.equal(new Set(sent.map((b) => b.checkout_key)).size, 1);
+    assert.deepEqual(sent[2], sent[0]);
+});
+
+test('a 422 is a definite refusal: the cart unlocks and the key is released', async () => {
+    const sent = serve({ status: 422, body: { reason: 'stock', message: 'Stok habis', cart: null } }, created);
+    const t = till();
+    t.addUnit(11);
+    t.pay();
+    t.paid = 5000;
+
+    await t.finish();
+    assert.deepEqual([t.pending, t.saleKey, t.toast.text], [null, null, 'Stok habis']);
+    assert.equal(t.addUnit(11), null);
+    t.pay();
+    t.paid = 10000;
+    await t.finish();
+    assert.notEqual(sent[1].checkout_key, sent[0].checkout_key);
+});
+
+test('giving up a lost sale unlocks the cart and keeps its key', async () => {
+    const sent = serve(new Error('offline'), created);
+    const t = till();
+    t.addUnit(11);
+    t.pay();
+    t.paid = 5000;
+    await t.finish();
+
+    t.giveUp();
+    assert.equal(t.pending, null);
+    await t.finish(); // paid again without changing the cart: the same key, so the server replays it
+    assert.equal(sent[1].checkout_key, sent[0].checkout_key);
+});
+
+test('a stranded discount blocks Selesaikan with its reason, and nothing is sent or left busy', async () => {
+    const sent = serve(created);
+    const t = till();
+    t.addUnit(11);
+    t.openDiscount(11, null);
+    t.discType = 'nominal';
+    t.discText = '3000';
+    t.applyDiscount();
+    const fresh = indomie();
+    fresh.units[0].sell_price = 2000;
+    t.load({ ...t.catalog, products: [fresh, teh()] });
+    t.pay();
+    t.paid = 5000;
+
+    assert.equal(t.blocked, 'fix_discount');
+    await t.finish();
+    assert.deepEqual([sent.length, t.busy, t.toast.text], [0, false, 'fix_discount']);
+});
+
+test('the change figure steps down from money-xl so it fits beside its label at 360 px', () => {
+    assert.equal(changeClass(999999), 'text-money-xl');
+    assert.equal(changeClass(1000000), 'text-money-lg');
+    assert.equal(changeClass(99999999), 'text-money-lg');
 });

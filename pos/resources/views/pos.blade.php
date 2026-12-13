@@ -132,6 +132,7 @@
                                     <span>{{ __('Discount') }}</span>
                                     <span class="tabular-nums" x-text="'−' + rupiah(line.item_discount)"></span>
                                 </p>
+                                <p x-show="line.discount_invalid" class="flex items-center gap-1 text-body-sm text-danger"><x-icon.circle-x class="size-4 shrink-0" />{{ __('The discount is more than the amount it applies to.') }}</p>
                                 <div class="mt-1 flex items-center justify-between gap-2">
                                     <div class="flex items-center gap-2">
                                         <button type="button" @click="step(line, -1)" aria-label="{{ __('Decrease quantity') }}" class="grid size-11 place-items-center rounded-md border border-line-strong bg-surface active:bg-surface-muted">
@@ -158,6 +159,7 @@
                                 class="h-11 text-label text-primary underline-offset-4 hover:underline">{{ __('Transaction discount') }}</button>
                             <span x-show="totals.transaction_discount_amount > 0" class="text-body-sm tabular-nums" x-text="'−' + rupiah(totals.transaction_discount_amount)"></span>
                         </div>
+                        <p x-show="totals.tx_invalid" class="flex items-center gap-1 text-body-sm text-danger"><x-icon.circle-x class="size-4 shrink-0" />{{ __('The discount is more than the amount it applies to.') }}</p>
                         <template x-if="editing === 'tx'">
                             @include('partials.till-discount')
                         </template>
@@ -166,6 +168,7 @@
 
                 <div x-show="lines.length" class="shrink-0 border-t border-line bg-surface pb-safe shadow-sheet">
                     <div class="flex flex-col gap-1 p-3">
+                        <p x-show="totals.invalid" class="text-body-sm text-danger">{{ __('A discount no longer fits its price. Fix the marked discount first.') }}</p>
                         <p x-show="totals.tax_amount > 0" class="flex justify-between text-body-sm text-fg-muted">
                             <span>{{ __('Tax') }}</span><span class="tabular-nums" x-text="rupiah(totals.tax_amount)"></span>
                         </p>
@@ -181,13 +184,21 @@
             {{-- Pembayaran (PAY-2, PAY-3). Height at 360 × 560: Tunai 480 px, keypad 544 px, QRIS about 490 px, all without scrolling. --}}
             <div x-show="view === 'pay'" x-cloak class="flex min-h-0 flex-1 flex-col">
                 <div class="flex h-11 shrink-0 items-center gap-1 border-b border-line px-2">
-                    <button type="button" @click="keypad ? (keypad = false) : (view = 'cart')" aria-label="{{ __('Back') }}" class="grid size-11 place-items-center">
+                    <button type="button" @click="back()" :aria-disabled="locked.toString()" aria-label="{{ __('Back') }}" class="grid size-11 place-items-center">
                         <x-icon.arrow-left class="size-6" />
                     </button>
                     <h2 class="px-2 text-label">{{ __('Payment') }}</h2>
                 </div>
 
                 <div class="min-h-0 flex-1 overflow-y-auto">
+                    <div x-show="pending && !busy" x-cloak class="m-4 flex flex-col gap-1 rounded-md bg-danger-subtle p-3 text-body text-danger" role="alert">
+                        <p class="flex gap-2"><x-icon.triangle-alert class="size-5 shrink-0" />{{ __('No answer from the server yet. This sale may already be recorded, so it stays as it was sent.') }}</p>
+                        <button type="button" popovertarget="give-up-sheet" class="h-11 self-start text-label underline-offset-4 hover:underline">{{ __('Give up this sale') }}</button>
+                    </div>
+                    <p x-show="totals.invalid && !pending" x-cloak class="m-4 flex gap-2 rounded-md bg-danger-subtle p-3 text-body text-danger" role="alert">
+                        <x-icon.circle-x class="size-5 shrink-0" />{{ __('A discount no longer fits its price. Fix the marked discount first.') }}
+                    </p>
+                    <fieldset :disabled="locked" class="contents">
                     <p x-show="method === 'tunai'" :class="keypad ? 'h-10' : 'h-14'" class="flex items-center justify-between px-4">
                         <span class="text-label">{{ __('Total') }}</span>
                         <span :class="keypad ? 'text-money-md' : 'text-money-lg'" class="tabular-nums" aria-live="polite" x-text="rupiah(totals.grand_total)"></span>
@@ -235,8 +246,8 @@
 
                     <p x-show="method === 'tunai'" class="flex h-14 items-center justify-between gap-2 px-4" aria-live="polite">
                         <span class="text-label">{{ __('Change given') }}</span>
-                        <span x-show="!blocked" class="text-money-xl tabular-nums" x-text="rupiah(change)"></span>
-                        <span x-show="blocked" class="text-money-md text-warning tabular-nums" x-text="blocked"></span>
+                        <span x-show="!short" :class="changeClass(change)" class="tabular-nums" x-text="rupiah(change)"></span>
+                        <span x-show="short" class="text-money-md text-warning tabular-nums" x-text="short"></span>
                     </p>
 
                     <template x-if="method === 'qris'">
@@ -258,6 +269,7 @@
                             </label>
                         </div>
                     </template>
+                    </fieldset>
                 </div>
 
                 <div class="shrink-0 border-t border-line bg-surface pb-safe shadow-sheet">
@@ -265,7 +277,8 @@
                         <button type="button" @click="finish()" :aria-disabled="(blocked !== null || busy).toString()"
                             :class="blocked || busy ? 'bg-surface-muted text-fg-muted' : 'bg-primary text-on-primary active:bg-primary-strong'"
                             class="flex h-14 w-full items-center justify-center gap-2 rounded-md text-label-lg">
-                            <span x-show="!busy">{{ __('Finish') }}</span>
+                            <span x-show="!busy && !pending">{{ __('Finish') }}</span>
+                            <span x-show="!busy && pending" x-cloak>{{ __('Try again') }}</span>
                             <span x-show="busy" class="flex items-center gap-2"><x-icon.refresh-cw class="size-5 motion-safe:animate-spin" />{{ __('Sending…') }}</span>
                         </button>
                     </div>
@@ -279,7 +292,7 @@
                     <template x-if="done?.method === 'tunai'">
                         <div>
                             <p class="text-label">{{ __('Change given') }}</p>
-                            <p class="text-money-xl tabular-nums" x-text="rupiah(done.change)"></p>
+                            <p :class="changeClass(done.change)" class="tabular-nums" x-text="rupiah(done.change)"></p>
                         </div>
                     </template>
                     <p class="text-label tabular-nums" x-text="done?.number"></p>
@@ -294,6 +307,19 @@
                 </div>
             </div>
         </aside>
+    </div>
+
+    {{-- Giving up a sale whose answer was lost is final for this cart, so it is confirmed in a sheet. --}}
+    <div id="give-up-sheet" popover aria-labelledby="give-up-title"
+        class="inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto rounded-t-lg border-0 bg-surface p-0 pb-safe text-fg shadow-sheet backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-lg">
+        <div class="flex flex-col gap-3 p-4">
+            <h2 id="give-up-title" class="text-title">{{ __('Give up this sale?') }}</h2>
+            <p class="text-body">{{ __('The server may already have recorded it. If you change the cart and pay again, it can be recorded twice.') }}</p>
+            <div class="flex justify-end gap-2">
+                <button type="button" popovertarget="give-up-sheet" popovertargetaction="hide" class="h-12 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">{{ __('Back') }}</button>
+                <button type="button" popovertarget="give-up-sheet" popovertargetaction="hide" @click="giveUp()" class="h-12 rounded-md bg-danger px-4 text-label text-on-primary">{{ __('Yes, give up') }}</button>
+            </div>
+        </div>
     </div>
 
     {{-- Menu: Tutup kasir and sign-out stay reachable from the till; the Owner also gets back to Beranda. --}}
@@ -335,6 +361,9 @@
         'no_connection' => __('No connection to the server. The sale is still in the cart; try again.'),
         'removed' => __('Removed'),
         'exact' => __('Exact cash'),
+        'locked' => __('The sale is being sent. The cart cannot change now.'),
+        'no_answer' => __('No answer from the server. The sale may already be recorded: tap Try again.'),
+        'fix_discount' => __('A discount no longer fits its price. Fix the marked discount first.'),
     ];
 @endphp
 <script type="application/json" id="till-text">@json($tillText)</script>

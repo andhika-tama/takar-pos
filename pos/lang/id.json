@@ -445,5 +445,14 @@
     "Tick that the money is in the bank app first.": "Centang dulu bahwa uang sudah masuk di aplikasi bank.",
     "The sale was not saved. Try again.": "Transaksi belum tersimpan. Coba lagi.",
     "No connection to the server. The sale is still in the cart; try again.": "Tidak tersambung ke server. Transaksi masih di keranjang, coba lagi.",
-    "The QRIS payment is not confirmed yet.": "Pembayaran QRIS belum dikonfirmasi."
+    "The QRIS payment is not confirmed yet.": "Pembayaran QRIS belum dikonfirmasi.",
+    "The sale is being sent. The cart cannot change now.": "Transaksi sedang dikirim. Keranjang tidak bisa diubah sekarang.",
+    "No answer from the server. The sale may already be recorded: tap Try again.": "Server tidak menjawab. Transaksi mungkin sudah tercatat: ketuk Coba lagi.",
+    "A discount no longer fits its price. Fix the marked discount first.": "Ada diskon yang melebihi harganya. Perbaiki diskon yang ditandai dulu.",
+    "No answer from the server yet. This sale may already be recorded, so it stays as it was sent.": "Belum ada jawaban server. Transaksi ini mungkin sudah tercatat, jadi tetap seperti saat dikirim.",
+    "Give up this sale": "Lepaskan transaksi ini",
+    "Give up this sale?": "Lepaskan transaksi ini?",
+    "The server may already have recorded it. If you change the cart and pay again, it can be recorded twice.": "Server mungkin sudah mencatatnya. Kalau keranjang diubah lalu dibayar lagi, transaksi bisa tercatat dua kali.",
+    "Yes, give up": "Ya, lepaskan",
+    "Try again": "Coba lagi"
 }
