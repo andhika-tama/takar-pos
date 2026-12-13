@@ -60,33 +60,43 @@ final class Checkout
             throw new CheckoutRejected(CheckoutRejected::INVALID_DISCOUNT, __('A discount is not valid. Check the cart and try again.'));
         }
 
+        // What the server priced each line with, sent back with a refusal so the till can re-sync.
+        $reject = fn (string $reason, string $message) => new CheckoutRejected($reason, $message, $cart, array_map(fn (array $line, $promo) => [
+            'product_unit_id' => $line['product_unit_id'],
+            'unit_price' => $units[$line['product_unit_id']]->sell_price,
+            'promo_id' => $promo?->id,
+        ], $r->lines, $promos));
+
         foreach ($r->lines as $i => $line) {
             if ($promos[$i]?->id !== ($line['promo_id'] ?? null)) {
-                throw new CheckoutRejected(CheckoutRejected::PROMO_CHANGED, __('A promo has started or ended. Check the cart and try again.'), $cart);
+                throw $reject(CheckoutRejected::PROMO_CHANGED, __('A promo has started or ended. Check the cart and try again.'));
             }
             // PROMO-5: a promo line takes no manual discount, so the limit below never meets one (PROMO-7).
             if ($promos[$i] && isset($line['manual_discount'])) {
-                throw new CheckoutRejected(CheckoutRejected::INVALID_DISCOUNT, __('A promo item cannot get another discount.'), $cart);
+                throw $reject(CheckoutRejected::INVALID_DISCOUNT, __('A promo item cannot get another discount.'));
             }
         }
 
         // PROMO-7: the Owner is exempt from the manual discount limit.
         if ($cashier->role !== Role::Owner && $this->overLimit($r, $units, $cart, DiscountLimit::at($now))) {
-            throw new CheckoutRejected(CheckoutRejected::DISCOUNT_LIMIT, __('A manual discount is above the limit the Owner set.'), $cart);
+            throw $reject(CheckoutRejected::DISCOUNT_LIMIT, __('A manual discount is above the limit the Owner set.'));
         }
 
         if ($r->clientTotal !== $cart->grandTotal) {
-            throw new CheckoutRejected(CheckoutRejected::PRICE_MISMATCH, __('Prices have changed. Check the cart and try again.'), $cart);
+            throw $reject(CheckoutRejected::PRICE_MISMATCH, __('Prices have changed. Check the cart and try again.'));
         }
 
         // PAY-2, PAY-3: the till checks this too; the server is the authority.
         $payment = $r->payment;
-        if ($payment['method'] === 'qris' ? ! ($payment['confirmed'] ?? false) : $payment['paid'] < $cart->grandTotal) {
-            throw new CheckoutRejected(CheckoutRejected::PAYMENT, __('The payment does not cover the total.'), $cart);
+        if ($payment['method'] === 'qris' && ! ($payment['confirmed'] ?? false)) {
+            throw $reject(CheckoutRejected::PAYMENT, __('The QRIS payment is not confirmed yet.'));
+        }
+        if ($payment['method'] === 'tunai' && $payment['paid'] < $cart->grandTotal) {
+            throw $reject(CheckoutRejected::PAYMENT, __('The payment does not cover the total.'));
         }
 
         try {
-            return DB::transaction(fn () => $this->record($r, $cashier, $units, $promos, $cart, $taxBp));
+            return DB::transaction(fn () => $this->record($r, $cashier, $units, $promos, $cart, $taxBp, $reject));
         } catch (UniqueConstraintViolationException $e) {
             if (! str_contains($e->getMessage(), 'sales_checkout_key_unique')) {
                 throw $e;
@@ -115,8 +125,11 @@ final class Checkout
         return $over($r->transactionDiscount, $cart->grossTotal - $cart->itemDiscountTotal);
     }
 
-    /** @param  list<Promo|null>  $promos  per line */
-    private function record(CheckoutRequest $r, User $cashier, Collection $units, array $promos, PricedSale $cart, int $taxBp): Sale
+    /**
+     * @param  list<Promo|null>  $promos  per line
+     * @param  \Closure(string, string): CheckoutRejected  $reject
+     */
+    private function record(CheckoutRequest $r, User $cashier, Collection $units, array $promos, PricedSale $cart, int $taxBp, \Closure $reject): Sale
     {
         $now = now();
         $sale = Sale::create([
@@ -174,7 +187,7 @@ final class Checkout
         foreach ($taken as $productId => $quantity) {
             $product = $units->firstWhere('product_id', $productId)->product;
             if (! StockMovement::take($product, $quantity, 'sale', $cashier, $sale)) {
-                throw new CheckoutRejected(CheckoutRejected::STOCK, __('Not enough stock for :name.', ['name' => $product->name]), $cart);
+                throw $reject(CheckoutRejected::STOCK, __('Not enough stock for :name.', ['name' => $product->name]));
             }
         }
 

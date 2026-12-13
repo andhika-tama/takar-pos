@@ -1,5 +1,9 @@
 import { printReceipt } from "./print/escpos.js";
 import { closingSummaryText, waLink } from "./share/whatsapp.js";
+import { till } from "./till/app.js";
+
+// The till page (GET /pos). Alpine comes with Livewire and starts on DOMContentLoaded, after this module has run.
+document.addEventListener('alpine:init', () => window.Alpine.data('till', till));
 
 // Show or hide a password field: <button data-password-toggle aria-controls="id" aria-pressed="false">.
 document.addEventListener('click', (event) => {
@@ -17,6 +21,11 @@ document.addEventListener('click', (event) => {
     const button = event.target.closest('[data-print-receipt]');
     if (button) printReceipt(JSON.parse(button.dataset.lines));
 });
+
+// Opened by the till when Bluetooth printing is cancelled or missing: go straight to the print dialog.
+if (document.querySelector('[data-print-receipt]') && new URLSearchParams(window.location.search).has('print')) {
+    window.addEventListener('load', () => window.print());
+}
 
 // Day closing result: open WhatsApp to the Owner with the summary (CLOSE-4). The button is only rendered with a number.
 document.addEventListener('click', (event) => {

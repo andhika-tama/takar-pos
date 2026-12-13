@@ -51,9 +51,10 @@ async function writableCharacteristic(device) {
  * Print over Bluetooth LE when the browser has it, otherwise (or when that fails) open the print dialog.
  * Call it straight from a tap: the device chooser needs the user gesture.
  * @param {string[]} lines
+ * @param {() => void} [fallback]  what to do instead; the till opens the receipt page's print dialog
  */
-export async function printReceipt(lines) {
-    if (!('bluetooth' in navigator)) return window.print();
+export async function printReceipt(lines, fallback = () => window.print()) {
+    if (!('bluetooth' in navigator)) return fallback();
 
     try {
         printer ??= await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: PRINTER_SERVICES });
@@ -64,6 +65,6 @@ export async function printReceipt(lines) {
         }
     } catch {
         printer = null;
-        window.print();
+        fallback();
     }
 }

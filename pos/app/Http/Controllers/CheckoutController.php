@@ -27,7 +27,7 @@ class CheckoutController extends Controller
             'lines.*.promo_id' => ['nullable', 'integer:strict'],
             'payment' => ['required', 'array'],
             'payment.method' => ['required', 'in:tunai,qris'],
-            'payment.paid' => ['required_if:payment.method,tunai', 'integer:strict', 'min:0', 'max:1000000000000'],
+            'payment.paid' => ['required_if:payment.method,tunai', 'nullable', 'integer:strict', 'min:0', 'max:1000000000000'],
             'payment.confirmed' => ['nullable', 'boolean:strict'],
             'payment.reference' => ['nullable', 'string', 'max:32'],
             'client_total' => ['required', 'integer:strict', 'min:0', 'max:1000000000000'],
@@ -38,7 +38,7 @@ class CheckoutController extends Controller
         try {
             $sale = $checkout->handle(CheckoutRequest::fromArray($data), $request->user());
         } catch (CheckoutRejected $e) {
-            return response()->json(['reason' => $e->reason, 'message' => $e->getMessage(), 'cart' => $e->cart?->toArray()], 422);
+            return response()->json(['reason' => $e->reason, 'message' => $e->getMessage(), 'cart' => $e->cartArray()], 422);
         }
 
         return response()->json([

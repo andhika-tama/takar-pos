@@ -1,0 +1,215 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createCart, cashSuggestions, parseDiscount, percentText, unitChoices } from '../../resources/js/till/cart.js';
+import { filterProducts } from '../../resources/js/till/search.js';
+
+// The catalog shape PosController embeds (App\Support\TillCatalog).
+const indomie = () => ({
+    id: 1, name: 'Indomie Goreng', category_id: 1, stock_on_hand: 30, low_stock_threshold: 5, promo_ids: [],
+    units: [
+        { id: 11, name: 'pcs', factor: 1, sell_price: 3500, barcode: '8991' },
+        { id: 12, name: 'dus', factor: 24, sell_price: 80000, barcode: null },
+    ],
+});
+const teh = () => ({
+    id: 2, name: 'Teh Pucuk', category_id: 2, stock_on_hand: 10, low_stock_threshold: 2, promo_ids: [7],
+    units: [{ id: 21, name: 'pcs', factor: 1, sell_price: 5000, barcode: null }],
+});
+const gajian = { id: 7, name: 'Promo Gajian', type: 'percent', value: 1000, starts_at: '2026-12-13T08:00:00+07:00', ends_at: '2026-12-14T00:00:00+07:00', product_ids: [2] };
+
+const at = (iso) => () => new Date(iso);
+const cart = (options = {}) => createCart({ promos: [gajian], taxBp: 0, discountLimitBp: 10000, owner: false, now: at('2026-12-13T10:00:00+07:00'), ...options });
+
+test('tapping a product adds its base unit; again adds one more', () => {
+    const c = cart();
+    assert.equal(c.add(indomie()), null);
+    assert.equal(c.add(indomie()), null);
+    assert.deepEqual(c.lines().map((l) => [l.unit.id, l.quantity]), [[11, 2]]);
+});
+
+test('a product with more units offers them as buttons; each unit is its own line', () => {
+    assert.deepEqual(unitChoices(indomie()).map((u) => u.name), ['pcs', 'dus']);
+    assert.deepEqual(unitChoices(teh()), []);
+
+    const c = cart();
+    const p = indomie();
+    c.add(p, p.units[1]);
+    c.add(p);
+    assert.deepEqual(c.lines().map((l) => [l.unit.id, l.quantity, l.base_quantity]), [[12, 1, 24], [11, 1, 1]]);
+});
+
+test('quantities are whole numbers; 0 removes the line', () => {
+    const c = cart();
+    c.add(indomie());
+    assert.equal(c.setQty(11, 1.5), 'quantity');
+    assert.equal(c.setQty(11, -1), 'quantity');
+    assert.equal(c.setQty(11, 3), null);
+    assert.equal(c.lines()[0].quantity, 3);
+    assert.equal(c.setQty(11, 0), null);
+    assert.deepEqual(c.lines(), []);
+});
+
+test('the base quantity of a product across its units never passes its stock', () => {
+    const c = cart();
+    const p = indomie(); // 30 pcs
+    assert.equal(c.add(p, p.units[1]), null); // 24
+    for (let i = 0; i < 6; i++) assert.equal(c.add(p), null); // 30
+    assert.equal(c.add(p), 'stock');
+    assert.equal(c.add(p, p.units[1]), 'stock');
+    assert.equal(c.setQty(11, 7), 'stock');
+    assert.deepEqual(c.lines().map((l) => l.quantity), [1, 6]); // a refused change leaves the cart as it was
+
+    const empty = { ...teh(), stock_on_hand: 0 };
+    assert.equal(c.add(empty), 'stock');
+});
+
+test('a promo in force prices the line and locks its discount; a transaction discount still applies', () => {
+    const c = cart();
+    c.add(teh());
+    c.add(teh());
+    const line = c.lines()[0];
+    assert.equal(line.promo.id, 7);
+    assert.equal(line.item_discount, 1000); // 10% of Rp10.000
+    assert.equal(c.setItemDiscount(21, { type: 'percent', value: 500 }), 'promo');
+    assert.equal(c.lines()[0].manual_discount, null);
+
+    assert.equal(c.setTxDiscount({ type: 'nominal', value: 900 }), null);
+    assert.equal(c.totals().grand_total, 8100);
+});
+
+test('the promo is the one in force at the moment of sale, not at page load', () => {
+    let now = new Date('2026-12-13T07:00:00+07:00');
+    const c = cart({ now: () => now });
+    c.add(teh());
+    assert.equal(c.lines()[0].promo, null);
+    assert.equal(c.setItemDiscount(21, { type: 'nominal', value: 500 }), null);
+    assert.equal(c.totals().grand_total, 4500);
+
+    now = new Date('2026-12-13T08:00:00+07:00'); // starts_at <= now: in force; the manual discount gives way
+    assert.equal(c.totals().grand_total, 4500);
+    assert.equal(c.lines()[0].promo.id, 7);
+    assert.deepEqual(c.toCheckoutRequest('k').lines, [{ product_unit_id: 21, quantity: 1, promo_id: 7, manual_discount: null }]);
+
+    now = new Date('2026-12-14T00:00:00+07:00'); // now < ends_at fails: ended
+    assert.equal(c.lines()[0].promo, null);
+    assert.equal(c.totals().grand_total, 4500);
+});
+
+test('a Kasir cannot give a manual discount above the limit; nominal is measured against what it applies to', () => {
+    const c = cart({ discountLimitBp: 1000 });
+    const p = indomie();
+    c.add(p, p.units[1]); // Rp80.000
+    c.add(p); // Rp3.500
+    assert.equal(c.setItemDiscount(12, { type: 'percent', value: 1001 }), 'discount_limit');
+    assert.equal(c.setItemDiscount(12, { type: 'percent', value: 1000 }), null);
+    assert.equal(c.setItemDiscount(11, { type: 'nominal', value: 351 }), 'discount_limit');
+    assert.equal(c.setItemDiscount(11, { type: 'nominal', value: 350 }), null);
+
+    // After item discounts: 72.000 + 3.150 = 75.150, so 10% is Rp7.515.
+    assert.equal(c.setTxDiscount({ type: 'nominal', value: 7516 }), 'discount_limit');
+    assert.equal(c.setTxDiscount({ type: 'nominal', value: 7515 }), null);
+    assert.equal(c.setTxDiscount({ type: 'percent', value: 1001 }), 'discount_limit');
+});
+
+test('the Owner is exempt from the discount limit', () => {
+    const c = cart({ discountLimitBp: 0, owner: true });
+    c.add(indomie());
+    assert.equal(c.setItemDiscount(11, { type: 'percent', value: 5000 }), null);
+    assert.equal(c.setTxDiscount({ type: 'percent', value: 10000 }), null);
+    assert.equal(c.totals().grand_total, 0);
+});
+
+test('a discount bigger than what it applies to is refused, and clearing works', () => {
+    const c = cart();
+    c.add(indomie());
+    assert.equal(c.setItemDiscount(11, { type: 'nominal', value: 3501 }), 'invalid_discount');
+    assert.equal(c.setItemDiscount(11, { type: 'nominal', value: 3000 }), null);
+    assert.equal(c.setItemDiscount(11, null), null);
+    assert.equal(c.lines()[0].manual_discount, null);
+    assert.equal(c.setTxDiscount({ type: 'nominal', value: 3501 }), 'invalid_discount');
+    assert.equal(c.setTxDiscount(null), null);
+});
+
+test('totals add tax after discounts and count the items', () => {
+    const c = cart({ taxBp: 1100 });
+    c.add(indomie());
+    c.add(indomie());
+    const t = c.totals();
+    assert.equal(t.net_total, 7000);
+    assert.equal(t.tax_amount, 770);
+    assert.equal(t.grand_total, 7770);
+    assert.equal(t.count, 2);
+});
+
+test('toCheckoutRequest is exactly the server request shape', () => {
+    const c = cart();
+    const p = indomie();
+    c.add(p);
+    c.add(p, p.units[1]);
+    c.setItemDiscount(12, { type: 'nominal', value: 5000 });
+    c.add(teh());
+    c.setTxDiscount({ type: 'percent', value: 500 });
+
+    assert.deepEqual(c.toCheckoutRequest('0f8e3c1a-1111-4222-8333-444455556666', { method: 'tunai', paid: 100000 }), {
+        checkout_key: '0f8e3c1a-1111-4222-8333-444455556666',
+        lines: [
+            { product_unit_id: 11, quantity: 1, promo_id: null, manual_discount: null },
+            { product_unit_id: 12, quantity: 1, promo_id: null, manual_discount: { type: 'nominal', value: 5000 } },
+            { product_unit_id: 21, quantity: 1, promo_id: 7, manual_discount: null },
+        ],
+        transaction_discount: { type: 'percent', value: 500 },
+        payment: { method: 'tunai', paid: 100000 },
+        client_total: c.totals().grand_total,
+    });
+    // 3.500 + 75.000 + 4.500 = 83.000, less 5% = 78.850
+    assert.equal(c.totals().grand_total, 78850);
+});
+
+test('clear empties the cart and its transaction discount', () => {
+    const c = cart();
+    c.add(indomie());
+    c.setTxDiscount({ type: 'percent', value: 500 });
+    c.clear();
+    assert.deepEqual(c.lines(), []);
+    assert.equal(c.txDiscount(), null);
+});
+
+test('cash suggestions: exact, then the next Rp5.000, Rp50.000, Rp100.000, Rp10.000; at most 4, ascending', () => {
+    assert.deepEqual(cashSuggestions(31500), [31500, 35000, 50000, 100000]);
+    assert.deepEqual(cashSuggestions(120000), [120000, 125000, 150000, 200000]);
+    assert.deepEqual(cashSuggestions(41000), [41000, 45000, 50000, 100000]);
+    assert.deepEqual(cashSuggestions(95000), [95000, 100000]); // the next Rp50.000, Rp100.000 and Rp10.000 are all 100.000
+});
+
+test('search filters by category and by every word of the name, or by a unit barcode', () => {
+    const products = [indomie(), teh()];
+    assert.deepEqual(filterProducts(products, { query: '', categoryId: null }).map((p) => p.id), [1, 2]);
+    assert.deepEqual(filterProducts(products, { query: '', categoryId: 2 }).map((p) => p.id), [2]);
+    assert.deepEqual(filterProducts(products, { query: 'goreng INDO', categoryId: null }).map((p) => p.id), [1]);
+    assert.deepEqual(filterProducts(products, { query: 'goreng', categoryId: 2 }), []);
+    assert.deepEqual(filterProducts(products, { query: '8991', categoryId: null }).map((p) => p.id), [1]);
+});
+
+test('discount text: percent to basis points, nominal with or without dots; anything else is refused', () => {
+    assert.deepEqual(parseDiscount('percent', '10'), { type: 'percent', value: 1000 });
+    assert.deepEqual(parseDiscount('percent', '12,5'), { type: 'percent', value: 1250 });
+    assert.deepEqual(parseDiscount('nominal', '5.000'), { type: 'nominal', value: 5000 });
+    assert.equal(parseDiscount('percent', '1,234'), null);
+    assert.equal(parseDiscount('nominal', '-5'), null);
+    assert.equal(parseDiscount('nominal', ''), null);
+    assert.equal(percentText(1000), '10%');
+    assert.equal(percentText(1250), '12,5%');
+    assert.equal(percentText(1205), '12,05%');
+});
+
+test('rebase points the lines at a reloaded catalog and drops units no longer sold', () => {
+    const c = cart();
+    const p = indomie();
+    c.add(p);
+    c.add(p, p.units[1]);
+    const fresh = indomie();
+    fresh.units[0].sell_price = 4000;
+    fresh.units.pop();
+    c.rebase([fresh], { promos: [] });
+    assert.deepEqual(c.lines().map((l) => [l.unit.id, l.unit.sell_price]), [[11, 4000]]);
+});

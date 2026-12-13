@@ -15,6 +15,9 @@
             <x-nav-link :href="route('home')" :active="request()->routeIs('home')" class="flex h-12 items-center gap-3 px-6">
                 <x-icon.house class="size-6" />{{ __('Home') }}
             </x-nav-link>
+            <x-nav-link :href="route('pos')" :active="false" class="flex h-12 items-center gap-3 px-6">
+                <x-icon.shopping-cart class="size-6" />{{ __('Sell') }}
+            </x-nav-link>
 
             @include('partials.nav-groups')
         </nav>
@@ -38,11 +41,14 @@
             </div>
         </main>
 
-        {{-- Phones: Beranda, Stok, Restock and Lainnya; Lainnya opens every other page, grouped, in a bottom sheet (no JS: popover). --}}
+        {{-- Phones: Beranda, Jual, Stok, Restock and Lainnya; Lainnya opens every other page, grouped, in a bottom sheet (no JS: popover). --}}
         <nav aria-label="{{ __('Main menu') }}" class="shrink-0 border-t border-line bg-surface pb-safe shadow-sheet lg:hidden">
-            <div class="grid h-16 grid-cols-4">
+            <div class="grid h-16 grid-cols-5">
                 <x-nav-link :href="route('home')" :active="request()->routeIs('home')" class="flex flex-col items-center justify-center gap-1">
                     <x-icon.house class="size-6" />{{ __('Home') }}
+                </x-nav-link>
+                <x-nav-link :href="route('pos')" :active="false" class="flex flex-col items-center justify-center gap-1">
+                    <x-icon.shopping-cart class="size-6" />{{ __('Sell') }}
                 </x-nav-link>
                 <x-nav-link :href="route('products')" :active="request()->routeIs('products')" class="flex flex-col items-center justify-center gap-1">
                     <x-icon.package class="size-6" />{{ __('Stock') }}

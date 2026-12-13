@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\ExportController;
+use App\Http\Controllers\PosController;
 use App\Http\Controllers\ReceiptController;
 use App\Livewire\Categories;
 use App\Livewire\Dashboard;
@@ -33,7 +34,7 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::livewire('/', Dashboard::class)->name('home'); // Owner only; a Kasir is redirected to the till inside
 
-    Route::view('/pos', 'pos')->name('pos');
+    Route::get('/pos', PosController::class)->name('pos');
     Route::post('/pos/checkout', CheckoutController::class)->name('pos.checkout');
     Route::get('/sales/{sale}/receipt', [ReceiptController::class, 'show'])->name('sales.receipt');
     Route::livewire('/closing', DayClosing::class)->name('closing'); // Owner and Kasir; Owner-only actions check inside

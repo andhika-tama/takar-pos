@@ -112,4 +112,9 @@
   :focus-visible {
     @apply outline-3 outline-offset-2 outline-primary;
   }
+
+  /* Alpine removes x-cloak once it has rendered, so hidden views never flash on load. */
+  [x-cloak] {
+    display: none !important;
+  }
 }
