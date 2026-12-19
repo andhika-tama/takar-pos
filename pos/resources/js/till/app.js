@@ -6,6 +6,7 @@ import { angka, rupiah } from './money.js';
 import { receiptLines } from './receipt.js';
 import { printReceipt } from '../print/escpos.js';
 import { createDetector, resolveScan } from '../scan/detector.js';
+import { cameraSupported, startCamera } from '../scan/camera.js';
 import { createSound } from '../scan/sound.js';
 import { openTillDb } from './db.js';
 import { createOutbox } from './outbox.js';
@@ -27,6 +28,7 @@ export function till(deps = {}) {
     let skew = 0; // server clock minus device clock, from a snapshot fetched this page session (Ruling M4-11); else 0
     let unsent = new Map(); // product id -> base quantity in this device's unsent sales; they hold stock back (OFF-5)
     let toastTimer = null;
+    let stopCamera = null;
     let db = null;
     let { outbox = null, loop = null, deviceId = null } = deps;
 
@@ -62,6 +64,8 @@ export function till(deps = {}) {
         done: null,
         sound: null,
         muted: false, // scan sounds off on this device
+        cameraOk: false, // SCAN-4: the browser can scan with the camera
+        cameraOn: false, // the camera overlay is open
 
         init() {
             this.text = json(document, 'till-text');
@@ -83,7 +87,31 @@ export function till(deps = {}) {
             this.sound = createSound();
             this.muted = this.sound.muted;
             // An open menu or sheet (popover) or a native dialog (SCAN-3). The done view is not locked: a scan starts the next sale.
-            createDetector({ onScan: (code) => this.scan(code, !!document.querySelector('dialog[open], :popover-open')) });
+            createDetector({ onScan: (code) => this.scan(code, this.dialogOpen()) });
+            cameraSupported().then((ok) => (this.cameraOk = ok));
+            this.$watch('view', () => this.closeCamera()); // paying or leaving the sell view ends scanning
+        },
+
+        dialogOpen: () => !!document.querySelector('dialog[open], :popover-open'),
+
+        /** SCAN-4: the camera feeds the same scan() as the keyboard scanner; its own overlay is not a dialog for SCAN-3. */
+        openCamera() {
+            if (this.refuseLocked()) return;
+            this.cameraOn = true;
+            this.$nextTick(() => {
+                stopCamera = startCamera(this.$refs.cameraVideo, (code) => this.scan(code, this.dialogOpen()), {
+                    onError: () => {
+                        this.closeCamera();
+                        this.say(this.text.camera_error, 'danger');
+                    },
+                });
+            });
+        },
+
+        closeCamera() {
+            stopCamera?.();
+            stopCamera = null;
+            this.cameraOn = false;
         },
 
         /** fetchedAt: the device time a snapshot was fetched in this page session; only then does the skew change. */

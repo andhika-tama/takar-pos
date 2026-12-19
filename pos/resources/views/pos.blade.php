@@ -54,13 +54,18 @@
 
     <div class="flex min-h-0 flex-1">
         <section :class="view === 'sell' ? 'flex' : 'hidden sm:flex'" class="min-w-0 flex-1 flex-col" aria-label="{{ __('Products') }}">
-            <div class="flex h-16 shrink-0 items-center px-2">
-                <label class="relative block w-full">
+            <div class="flex h-16 shrink-0 items-center gap-2 px-2">
+                <label class="relative block min-w-0 flex-1">
                     <span class="sr-only">{{ __('Search or scan products') }}</span>
                     <x-icon.search class="pointer-events-none absolute top-3.5 left-3 size-5 text-fg-muted" />
                     <input type="search" x-model="query" placeholder="{{ __('Search or scan products') }}" autocomplete="off"
                         class="h-12 w-full rounded-md border border-line-strong bg-surface pr-3 pl-10 text-body">
                 </label>
+                {{-- SCAN-4: hidden where the browser has no BarcodeDetector. --}}
+                <button type="button" x-show="cameraOk" x-cloak @click="openCamera()" aria-label="{{ __('Scan with camera') }}"
+                    class="grid size-12 shrink-0 place-items-center rounded-md border border-line-strong bg-surface active:bg-surface-muted">
+                    <x-icon.camera class="size-6" />
+                </button>
             </div>
 
             <div class="flex h-13 shrink-0 items-center gap-2 overflow-x-auto px-2" role="group" aria-label="{{ __('Categories') }}">
@@ -325,6 +330,19 @@
         </aside>
     </div>
 
+    {{-- SCAN-4: the camera, full screen. Not a <dialog> or popover, so scans through it follow the till's own rules. --}}
+    <div x-show="cameraOn" x-cloak x-trap.noscroll="cameraOn" @keydown.escape.window="closeCamera()" role="dialog" aria-modal="true" aria-label="{{ __('Scan with camera') }}"
+        class="fixed inset-0 z-40 flex flex-col bg-surface">
+        <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-line pl-4">
+            <h2 class="text-label">{{ __('Scan with camera') }}</h2>
+            <button type="button" @click="closeCamera()" aria-label="{{ __('Close camera') }}" class="grid size-11 place-items-center">
+                <x-icon.x class="size-6" />
+            </button>
+        </div>
+        <video x-ref="cameraVideo" muted playsinline class="min-h-0 w-full flex-1 bg-surface-muted object-contain"></video>
+        <p class="shrink-0 p-4 pb-safe text-center text-body text-fg-muted">{{ __('Point the camera at a barcode.') }}</p>
+    </div>
+
     {{-- OFF-9, OFF-11: the sales on this device, opened from the status in the app bar. At most 2 notices (DESIGN.md). --}}
     <div id="till-status" popover role="dialog" aria-modal="true" aria-labelledby="till-status-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'; open && refreshOutbox()" x-trap.noscroll="open"
         class="inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto rounded-t-lg border-0 bg-surface p-0 pb-safe text-fg shadow-sheet backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-lg">
@@ -455,6 +473,7 @@
         'scan_out_of_stock' => __('No stock left'),
         'scan_dialog' => __('Close the open window first. The scan was ignored.'),
         'scan_locked' => __('The cart cannot change now. The scan was ignored.'),
+        'camera_error' => __('The camera could not be opened. Check the camera permission.'),
         'sound_on' => __('On'),
         'sound_off' => __('Off'),
         'online' => __('Online'),
