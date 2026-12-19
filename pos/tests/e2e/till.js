@@ -3,6 +3,7 @@ import { expect } from '@playwright/test';
 import { php } from './env.js';
 
 export const KASIR = { username: 'kasir', password: 'kasir-e2e-pass' };
+export const KASIR_2 = { username: 'kasir2', password: 'kasir2-e2e-pass' };
 export const OWNER = { username: 'owner', password: 'owner-e2e-pass' };
 
 export async function signIn(page, who = KASIR) {
@@ -10,7 +11,7 @@ export async function signIn(page, who = KASIR) {
     await page.getByLabel('Nama pengguna').fill(who.username);
     await page.getByLabel('Kata sandi', { exact: true }).fill(who.password);
     await page.getByRole('button', { name: 'Masuk' }).click();
-    await page.waitForURL(who === KASIR ? '**/pos' : '**/');
+    await page.waitForURL(who === OWNER ? '**/' : '**/pos');
 }
 
 /** The till is up, and the service worker holds it and every file it loads, so it can open offline. */
@@ -24,13 +25,13 @@ export async function tillReady(page) {
     }), { timeout: 20_000 }).toBe(true);
 }
 
-/** A Tunai sale paid exactly, from the product list on a phone. Returns the receipt number on the done view. */
-export async function sell(page, names = ['Teh Botol']) {
+/** A Tunai sale paid exactly, from the product list on a phone. Returns the receipt number on the done view. timeout: for the answer. */
+export async function sell(page, names = ['Teh Botol'], timeout = 5000) {
     for (const name of names) await product(page, name).click();
     await page.getByRole('button', { name: /^Bayar Rp/ }).click();
     await page.getByRole('button', { name: 'Uang pas' }).click();
     await page.getByRole('button', { name: 'Selesaikan' }).click();
-    await expect(page.getByText('Transaksi berhasil')).toBeVisible();
+    await expect(page.getByText('Transaksi berhasil')).toBeVisible({ timeout });
     const number = (await page.locator('[x-text="done?.number"]').textContent()).trim();
     await page.getByRole('button', { name: 'Transaksi baru' }).click();
     return number;

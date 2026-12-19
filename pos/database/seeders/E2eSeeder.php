@@ -20,6 +20,7 @@ class E2eSeeder extends Seeder
     {
         $owner = $this->user('Owner', 'owner', 'owner-e2e-pass', Role::Owner);
         $this->user('Kasir Satu', 'kasir', 'kasir-e2e-pass', Role::Kasir);
+        $this->user('Kasir Dua', 'kasir2', 'kasir2-e2e-pass', Role::Kasir);
 
         $minuman = Category::create(['name' => 'Minuman']);
         $sembako = Category::create(['name' => 'Sembako']);

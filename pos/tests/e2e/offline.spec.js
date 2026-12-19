@@ -1,7 +1,7 @@
 // Task 31: OFF-1, OFF-3, OFF-13, SELL-10, SELL-11, SC-2, SC-3, SC-15, Review Focus 3, and the Task 29 browser carries.
 import { chromium, expect, test } from '@playwright/test';
-import { artisan, BASE_URL, LOCAL } from './env.js';
-import { cartBar, drained, expectRecordedOnce, outbox, product, sell, serverKeys, signIn, tillReady } from './till.js';
+import { artisan, BASE_URL, LOCAL, php } from './env.js';
+import { cartBar, drained, expectRecordedOnce, KASIR_2, outbox, product, sell, serverKeys, signIn, tillReady } from './till.js';
 
 const PHONE = { width: 360, height: 740 };
 const SMALL = { width: 360, height: 560 }; // DESIGN.md: the hard minimum for SELL-10
@@ -83,17 +83,38 @@ test('SC-15, OFF-13: after a restart with no network and no session, the till op
     await browser.close();
 });
 
-test('OFF-1: a network that hangs (lie-fi) does not hold the till: the kept shell opens after 3 s', async ({ page, context }) => {
+test('OFF-1: a network that hangs (lie-fi) does not hold the till: it opens from cache after 3 s and still sells', async ({ page, context }) => {
+    test.setTimeout(90_000);
     await signIn(page);
     await tillReady(page);
+    // Every request to the server hangs except the API: the page, its CSS and scripts (Alpine), the checkout.
     const hung = [];
-    await context.route(/\/pos$/, (route) => void hung.push(route)); // the service worker's fetch of /pos never gets an answer
+    await context.route((url) => !url.pathname.startsWith('/api/'), (route) => void hung.push(new URL(route.request().url()).pathname));
     const started = Date.now();
     await page.goto('/pos');
-    await expect(product(page, 'Teh Botol')).toBeVisible();
+    await expect(product(page, 'Teh Botol')).toBeVisible(); // drawn by Alpine: the styles and scripts came from the cache
     expect(Date.now() - started).toBeLessThan(6000);
-    expect(hung.length).toBeGreaterThan(0); // the till came from the cache, not the network
-    expect(await sell(page, ['Gula 1kg'])).toMatch(/^TRX-/); // the API is not hung, so it still sells online
+    expect(hung).toContain('/pos'); // the shell came from the cache, not the network
+    // The checkout hangs too: after its 20 s timeout the sale completes on the device, and the sync (not hung) sends it.
+    expect(await sell(page, ['Gula 1kg'], 30_000)).toMatch(/^OFF-/);
+    await drained(page);
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('a sign-in on a slow link gets a fresh till, never the copy kept for the Kasir before', async ({ page, context }) => {
+    await signIn(page);
+    await tillReady(page);
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('button', { name: 'Keluar' }).click();
+    await page.waitForURL('**/login');
+    await context.route(/\/pos$/, async (route) => { // GET /pos takes 4 s, more than the 3 s the kept shell waits
+        await new Promise((resolve) => setTimeout(resolve, 4000));
+        await route.continue().catch(() => {});
+    });
+    await signIn(page, KASIR_2);
+    await expect(page.locator('header')).toContainText('Kasir Dua');
+    expect(await sell(page, ['Gula 1kg'])).toMatch(/^TRX-/);
+    expect(await php("DB::table('sales')->join('users', 'users.id', 'cashier_id')->orderByDesc('sales.id')->value('username')")).toBe('kasir2');
     await context.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
@@ -156,9 +177,9 @@ test.describe('Review Focus 3: the till reloaded', () => {
         let lost = false;
         await page.route('**/api/sync/sales', async (route) => {
             if (lost) return route.continue();
+            await route.fetch(); // the server records the sale...
             lost = true;
-            await route.fetch();
-            await route.abort();
+            await route.abort(); // ...and the till never hears it
         });
         await context.setOffline(false);
         await expect.poll(() => lost).toBe(true);
@@ -263,6 +284,8 @@ test.describe('Task 29 on one device', () => {
         await context.setOffline(false);
         await drained(a);
         await expect.poll(() => posted.length).toBe(5);
+        await drained(b);
+        await a.waitForTimeout(3000); // both loops have had time to send anything twice
         expect(posted.toSorted()).toEqual(keys.toSorted());
         const recorded = await serverKeys();
         expectRecordedOnce(keys, recorded);

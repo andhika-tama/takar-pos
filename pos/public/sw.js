@@ -27,6 +27,14 @@ const SHELL_WAIT = 3000;
 self.addEventListener('fetch', (event) => {
     const { request } = event;
     const url = new URL(request.url);
+    // A sign-in or sign-out the server answered changes whose till this is: the kept copy (that Kasir's name and offline
+    // cashier, old CSRF token) is dropped before the browser follows the redirect, so the /pos after it is never the old one.
+    if (request.mode === 'navigate' && request.method === 'POST' && ['/login', '/logout'].includes(url.pathname)) {
+        return event.respondWith(fetch(request).then(async (response) => {
+            await (await caches.open(VERSION)).delete(SHELL);
+            return response;
+        }));
+    }
     if (request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
     if (request.mode === 'navigate') return event.respondWith(page(event, url.pathname));
     if (request.destination) event.respondWith(file(event)); // scripts, styles, fonts, icons; not the app's own fetch() calls
@@ -45,14 +53,14 @@ async function page(event, path) {
     }
 }
 
+// Cache first: what is kept here is static or versioned (hashed /build files, livewire.js?id=…, the font, the icon), so a
+// kept copy is never stale, and a hanging network cannot hold the till's styles and scripts (lie-fi, OFF-1).
 async function file(event) {
-    try {
-        const response = await fetch(event.request);
-        keep(event, event.request, response);
-        return response;
-    } catch {
-        return (await caches.match(event.request)) || Response.error();
-    }
+    const hit = await caches.match(event.request);
+    if (hit) return hit;
+    const response = await fetch(event.request);
+    keep(event, event.request, response);
+    return response;
 }
 
 // Only the app's own answer: a redirect (signed out, sent to /login) or an error page is never kept.

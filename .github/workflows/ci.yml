@@ -65,6 +65,7 @@ jobs:
 
       - name: Trust Caddy's local CA (Chromium refuses a service worker on a page with a certificate error)
         run: |
+          sudo apt-get update
           sudo apt-get install -y libnss3-tools
           docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt caddy-root.crt
           mkdir -p "$HOME/.pki/nssdb"
