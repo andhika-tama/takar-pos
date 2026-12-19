@@ -27,6 +27,12 @@ class RejectedSync extends Model
         return ['payload' => 'array', 'received_at' => 'datetime'];
     }
 
+    /** Rejections still standing: one whose key was then recorded as a sale (a lost race with the online path) is not counted. */
+    public static function openCount(): int
+    {
+        return self::whereNotExists(fn ($query) => $query->selectRaw('1')->from('sales')->whereColumn('sales.checkout_key', 'rejected_syncs.checkout_key'))->count();
+    }
+
     public function device(): BelongsTo
     {
         return $this->belongsTo(Device::class);

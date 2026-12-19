@@ -23,6 +23,9 @@
 <x-nav-link :href="route('stock.adjustments')" :active="request()->routeIs('stock.adjustments')" class="flex h-12 items-center gap-3 px-6">
     <x-icon.arrow-up-down class="size-6" />{{ __('Adjustments') }}
 </x-nav-link>
+<x-nav-link :href="route('stock.gaps')" :active="request()->routeIs('stock.gaps')" class="flex h-12 items-center gap-3 px-6">
+    <x-icon.triangle-alert class="size-6" />{{ __('Stock gaps') }}
+</x-nav-link>
 <x-nav-link :href="route('stock.movements')" :active="request()->routeIs('stock.movements')" class="flex h-12 items-center gap-3 px-6">
     <x-icon.history class="size-6" />{{ __('Stock history') }}
 </x-nav-link>

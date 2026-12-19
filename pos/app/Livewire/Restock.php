@@ -7,6 +7,7 @@ use App\Models\ForecastResult;
 use App\Models\ForecastRun;
 use App\Models\ShopSetting;
 use App\Support\RestockReason;
+use App\Support\ReviewNotices;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use Livewire\Component;
@@ -57,13 +58,13 @@ class Restock extends Component
     }
 
     /**
-     * What needs the Owner's action, shown at the top (DESIGN.md notices slot). Task 33 adds open stock gaps here.
+     * What needs the Owner's action, shown at the top (DESIGN.md notices slot). REV-3: open stock gaps and rejected sales.
      *
      * @return list<array{tone: 'warning'|'danger', text: string, href: string, action: string}>
      */
     private function notices(): array
     {
-        return [];
+        return ReviewNotices::list();
     }
 
     /** @return array<string, mixed> */

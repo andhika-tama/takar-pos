@@ -46,3 +46,12 @@ test('a balanced count says Pas and a missing merchant total says so', () => {
     assert.match(text, /^Selisih QRIS: Belum diisi$/m);
     assert.match(closingSummaryText({ ...closing, cash_variance: 2500 }), /^Selisih kas: Lebih Rp2\.500$/m);
 });
+
+test('open stock gaps and rejected sales are appended only when above zero', () => {
+    const plain = closingSummaryText(closing);
+    assert.doesNotMatch(plain, /Selisih stok|ditolak/);
+    assert.equal(closingSummaryText({ ...closing, stock_gaps: 0, rejected_syncs: 0 }), plain);
+    assert.equal(closingSummaryText({ ...closing, stock_gaps: 2, rejected_syncs: 0 }), `${plain}\nSelisih stok belum ditutup: 2`);
+    assert.equal(closingSummaryText({ ...closing, stock_gaps: 0, rejected_syncs: 3 }), `${plain}\nPenjualan offline ditolak: 3`);
+    assert.equal(closingSummaryText({ ...closing, stock_gaps: 1, rejected_syncs: 4 }), `${plain}\nSelisih stok belum ditutup: 1\nPenjualan offline ditolak: 4`);
+});

@@ -15,6 +15,16 @@ class StockGap extends Model
         return ['closed_at' => 'datetime'];
     }
 
+    public static function openCount(): int
+    {
+        return self::where('status', 'open')->count();
+    }
+
+    public function closedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'closed_by');
+    }
+
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);

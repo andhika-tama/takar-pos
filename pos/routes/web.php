@@ -23,6 +23,7 @@ use App\Livewire\Staff;
 use App\Livewire\Stock\Adjustments;
 use App\Livewire\Stock\Movements;
 use App\Livewire\Stock\Receipts;
+use App\Livewire\StockGaps;
 use App\Livewire\Suppliers;
 use Illuminate\Support\Facades\Route;
 
@@ -61,6 +62,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::livewire('/settings', Settings::class)->name('settings');
         Route::livewire('/stock/receipts', Receipts::class)->name('stock.receipts');
         Route::livewire('/stock/adjustments', Adjustments::class)->name('stock.adjustments');
+        Route::livewire('/stock/gaps', StockGaps::class)->name('stock.gaps');
         Route::livewire('/stock/movements', Movements::class)->name('stock.movements');
         Route::livewire('/reports/omzet', Omzet::class)->name('reports.omzet');
         Route::livewire('/restock', Restock::class)->name('restock');

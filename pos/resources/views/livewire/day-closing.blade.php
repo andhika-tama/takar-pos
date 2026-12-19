@@ -101,6 +101,19 @@
             @endcan
         </section>
 
+        @if ($gaps > 0 || $rejected > 0)
+            {{-- Ruling M4-14: offline sales still needing the Owner. Only the Owner has the pages, so a Kasir sees the counts alone. --}}
+            <section class="flex flex-col gap-2 rounded-lg bg-warning-subtle p-4 text-warning">
+                <h2 class="flex items-center gap-2 text-title"><x-icon.triangle-alert class="size-5" />{{ __('Needs the Owner') }}</h2>
+                @if ($gaps > 0)
+                    <p class="text-body">{{ \App\Support\ReviewNotices::gapsText($gaps) }}@can('owner') · <a href="{{ route('stock.gaps') }}" class="text-label underline underline-offset-4">{{ __('Review') }}</a>@endcan</p>
+                @endif
+                @if ($rejected > 0)
+                    <p class="text-body">{{ \App\Support\ReviewNotices::rejectedText($rejected) }}@can('owner') · <a href="{{ route('sales.rejected') }}" class="text-label underline underline-offset-4">{{ __('Review') }}</a>@endcan</p>
+                @endif
+            </section>
+        @endif
+
         @if ($ownerWhatsapp)
             <button type="button" data-wa-number="{{ $ownerWhatsapp }}"
                 data-wa-closing="{{ json_encode([
@@ -110,6 +123,8 @@
                     'qris_pos_total' => $closing->qris_pos_total,
                     'cash_variance' => $closing->cash_variance,
                     'qris_difference' => $closing->qris_difference,
+                    'stock_gaps' => $gaps,
+                    'rejected_syncs' => $rejected,
                 ]) }}"
                 class="flex h-12 w-full items-center justify-center gap-2 rounded-md bg-primary px-4 text-label text-on-primary active:bg-primary-strong lg:w-auto lg:self-start">
                 <x-icon.send class="size-5" />{{ __('Send summary on WA') }}
