@@ -307,6 +307,21 @@ test.describe('Task 29 on one device', () => {
         await page.getByRole('button', { name: 'Keluar' }).click();
         await page.waitForURL('**/login');
     });
+
+    test('OFF-7: sign-out offline with nothing unsent says it needs a connection instead of the browser error page', async ({ page, context }) => {
+        await signIn(page);
+        await tillReady(page);
+        await context.setOffline(true);
+        await page.getByRole('button', { name: 'Menu' }).click();
+        await page.getByRole('button', { name: 'Keluar' }).click();
+        await expect(page.getByText('Ini butuh koneksi. Coba lagi saat online.')).toBeVisible();
+        await expect(page).toHaveURL(/\/pos$/);
+        await expect(product(page, 'Teh Botol')).toBeAttached(); // still the till, not a network error page
+
+        await context.setOffline(false);
+        await page.getByRole('button', { name: 'Keluar' }).click();
+        await page.waitForURL('**/login');
+    });
 });
 
 test('SC-2: 100 sales on 2 devices with 10 network cuts; every sale is recorded once and the ledger matches stock', async ({ browser }) => {

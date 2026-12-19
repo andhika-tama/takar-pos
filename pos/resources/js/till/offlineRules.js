@@ -1,6 +1,6 @@
 // OFF-5, OFF-6, OFF-7, OFF-13: the rules the till applies from its snapshot. Pure functions; the cart and the till call them.
 
-const NEEDS_SERVER = new Set(['void', 'return', 'stock', 'catalog', 'owner', 'closing']);
+const NEEDS_SERVER = new Set(['void', 'return', 'stock', 'catalog', 'owner', 'closing', 'signout']);
 
 /** OFF-5: base units a sale may still take: the snapshot's stock minus this device's unsent base quantity, never below 0. */
 export function availableBaseQty(product, snapshot, unsentBaseQty = 0) {

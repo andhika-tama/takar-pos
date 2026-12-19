@@ -50,7 +50,7 @@ test('a promo starts and stops by the clock it is given', () => {
     assert.equal(promoAt(mie(), snap, new Date('2026-11-10T00:00:00Z'))?.id, 7); // a Date works too
 });
 
-test('void, return, stock, catalog, Owner and closing need a connection; selling does not', () => {
-    for (const a of ['void', 'return', 'stock', 'catalog', 'owner', 'closing']) assert.equal(requiresConnection(a), true, a);
+test('void, return, stock, catalog, Owner, closing and sign-out need a connection; selling does not', () => {
+    for (const a of ['void', 'return', 'stock', 'catalog', 'owner', 'closing', 'signout']) assert.equal(requiresConnection(a), true, a);
     for (const a of ['sell', 'scan', 'print', 'search']) assert.equal(requiresConnection(a), false, a);
 });

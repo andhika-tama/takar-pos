@@ -416,7 +416,8 @@
                 <span x-text="muted ? text.sound_off : text.sound_on"></span>
             </button>
         </nav>
-        <form method="POST" action="{{ route('logout') }}" data-unsent-guard="{{ __('Cannot sign out: :count sales not sent yet.') }}" class="mt-2 border-t border-line">
+        {{-- The unsent guard (capture phase) speaks first; with nothing unsent, offline sign-out is refused like other server actions. --}}
+        <form method="POST" action="{{ route('logout') }}" data-unsent-guard="{{ __('Cannot sign out: :count sales not sent yet.') }}" @submit="needsConnection($event, 'signout')" class="mt-2 border-t border-line">
             @csrf
             <button type="submit" class="flex h-12 w-full items-center gap-3 px-6 text-body-sm text-fg-muted">
                 <x-icon.log-out class="size-6" />{{ __('Sign out') }}
