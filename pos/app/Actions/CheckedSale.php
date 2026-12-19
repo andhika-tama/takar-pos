@@ -2,14 +2,12 @@
 
 namespace App\Actions;
 
-use App\Enums\Role;
 use App\Exceptions\CheckoutRejected;
 use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\Promo;
 use App\Models\Sale;
 use App\Models\ShopSetting;
-use App\Models\User;
 use App\Support\DiscountLimit;
 use App\Support\PricedSale;
 use App\Support\Pricing;
@@ -43,10 +41,11 @@ final class CheckedSale
      *
      * @param  Collection<int, ProductUnit>  $units  every requested unit by id, with its product, known sellable at $t
      * @param  array<int, int>  $prices  unit id => sell price at $t
+     * @param  bool  $ownerExempt  PROMO-7: the Owner made the sale and is the one sending it
      *
      * @throws CheckoutRejected Checkout's reasons (not stock); nothing was recorded.
      */
-    public static function check(CheckoutRequest $r, Collection $units, array $prices, CarbonInterface $t, User $cashier): self
+    public static function check(CheckoutRequest $r, Collection $units, array $prices, CarbonInterface $t, bool $ownerExempt): self
     {
         $settings = ShopSetting::current();
         $taxBp = $settings->tax_enabled ? $settings->tax_rate_bp : 0;
@@ -87,7 +86,7 @@ final class CheckedSale
         }
 
         // PROMO-7: the Owner is exempt from the manual discount limit.
-        if ($cashier->role !== Role::Owner && $sale->overLimit(DiscountLimit::at($t))) {
+        if (! $ownerExempt && $sale->overLimit(DiscountLimit::at($t))) {
             throw $sale->reject(CheckoutRejected::DISCOUNT_LIMIT, __('A manual discount is above the limit the Owner set.'));
         }
 

@@ -161,9 +161,21 @@ class SyncOfflineSaleTest extends TestCase
 
         $this->assertRejected($this->sync($this->payload([[$unit, 1, null, null, $twentyPercent]], 8000, $anHourAgo)), 'discount_limit');
 
-        // The Owner limit exemption follows the recorded cashier, not the session user.
+        // The Owner is exempt when the Owner both made the sale and is signed in to send it.
         $asOwner = $anHourAgo + ['cashier_id' => $this->owner->id];
-        $this->assertSame(SyncResult::CREATED, $this->sync($this->payload([[$unit, 1, null, null, $twentyPercent]], 8000, $asOwner))->status);
+        $result = app(SyncOfflineSale::class)->handle($this->payload([[$unit, 1, null, null, $twentyPercent]], 8000, $asOwner), $this->device, $this->owner);
+        $this->assertSame(SyncResult::CREATED, $result->status);
+    }
+
+    /** SC-8: a Kasir session cannot claim the Owner's exemption by naming the Owner as cashier. */
+    public function test_a_kasir_session_naming_the_owner_as_cashier_still_meets_the_discount_limit(): void
+    {
+        $unit = $this->stocked(10, 10000);
+        DiscountLimitChange::create(['limit_bp' => 1000, 'effective_at' => now()->subHours(2), 'created_by' => $this->owner->id]);
+        $asOwner = ['cashier_id' => $this->owner->id];
+
+        $this->assertRejected($this->sync($this->payload([[$unit, 1, null, null, ['type' => 'percent', 'value' => 2000]]], 8000, $asOwner)), 'discount_limit');
+        $this->assertSame(0, Sale::count());
     }
 
     public function test_payment_and_shape_problems_are_rejected_as_invalid_payload(): void

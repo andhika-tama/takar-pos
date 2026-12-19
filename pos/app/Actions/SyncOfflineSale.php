@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Enums\Role;
 use App\Exceptions\CheckoutRejected;
 use App\Models\Device;
 use App\Models\ProductUnit;
@@ -35,8 +36,9 @@ final class SyncOfflineSale
 
     /**
      * $payload is the till's body, structurally valid (Task 27 validates it): the online checkout body plus device_id,
-     * sold_at, cashier_id and each line's unit_price. $u is the session user: it only authorises the sync; the sale
-     * is recorded under the payload's cashier (OFF-13). Business refusals come back as status rejected, never thrown.
+     * sold_at, cashier_id and each line's unit_price. $u is the session user: it authorises the sync and, when it is the
+     * cashier, the Owner's discount limit exemption (SC-8); the sale is recorded under the payload's cashier (OFF-13).
+     * Business refusals come back as status rejected, never thrown.
      */
     public function handle(array $payload, Device $d, User $u): SyncResult
     {
@@ -80,7 +82,8 @@ final class SyncOfflineSale
         }
 
         try {
-            $checked = CheckedSale::check($r, $units, $prices, $t, $cashier);
+            // SC-8: the exemption needs the Owner signed in, so a Kasir cannot claim it by naming the Owner as cashier.
+            $checked = CheckedSale::check($r, $units, $prices, $t, $cashier->role === Role::Owner && $cashier->is($u));
         } catch (CheckoutRejected $e) {
             return $reject(self::REASONS[$e->reason]);
         }

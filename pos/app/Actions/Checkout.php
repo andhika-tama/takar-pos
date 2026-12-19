@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Enums\Role;
 use App\Exceptions\CheckoutRejected;
 use App\Models\ProductUnit;
 use App\Models\Sale;
@@ -35,7 +36,7 @@ final class Checkout
 
         // Online sells at the current price list; an offline sale is checked against price history (SyncOfflineSale).
         $now = now();
-        $checked = CheckedSale::check($r, $units, $units->map->sell_price->all(), $now, $cashier);
+        $checked = CheckedSale::check($r, $units, $units->map->sell_price->all(), $now, $cashier->role === Role::Owner);
 
         try {
             return DB::transaction(function () use ($checked, $cashier, $now) {
