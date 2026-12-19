@@ -58,6 +58,7 @@ class SyncOfflineSaleTest extends TestCase
         $this->assertSame([$this->device->id, $this->kasir->id, 6000, false, false],
             [$sale->device_id, $sale->cashier_id, $sale->grand_total, $sale->clock_flagged, $sale->cashier_flagged]);
         $this->assertTrue($sale->sold_at->equalTo($soldAt));
+        $this->assertTrue($sale->device_sold_at->equalTo($soldAt));
         $this->assertTrue($sale->received_at->equalTo(now()));
         $this->assertSame(3000, $sale->items()->sole()->unit_price);
         $this->assertSame(8, $unit->product->refresh()->stock_on_hand);
@@ -300,12 +301,14 @@ class SyncOfflineSaleTest extends TestCase
     public function test_a_clock_25_hours_behind_uses_the_receive_time_and_is_flagged(): void
     {
         $unit = $this->stocked(10, 3000);
+        $deviceTime = now()->subHours(25);
 
-        $sale = $this->sync($this->payload([[$unit, 1]], 3000, ['sold_at' => now()->subHours(25)->toIso8601String()]))->sale->refresh();
+        $sale = $this->sync($this->payload([[$unit, 1]], 3000, ['sold_at' => $deviceTime->toIso8601String()]))->sale->refresh();
 
         $this->assertTrue($sale->clock_flagged);
         $this->assertTrue($sale->sold_at->equalTo(now()));
         $this->assertTrue($sale->received_at->equalTo(now()));
+        $this->assertTrue($sale->device_sold_at->equalTo($deviceTime)); // REV-1: the device's claim is kept
     }
 
     public function test_a_clock_within_24_hours_behind_keeps_the_device_time(): void

@@ -97,13 +97,14 @@ class RejectedSalesTest extends TestCase
         $this->get("/sales/{$online->id}")->assertOk()->assertDontSee(__('Device time'));
     }
 
-    public function test_a_clock_flagged_sale_is_marked(): void
+    public function test_a_clock_flagged_sale_is_marked_with_the_time_the_device_claimed(): void
     {
         $sale = $this->sync(1, ['sold_at' => now()->subDays(3)->toIso8601String()]);
         $this->assertTrue($sale->refresh()->clock_flagged);
+        $claimed = waktu(now()->subDays(3), 'Asia/Jakarta');
 
-        Livewire::actingAs($this->owner)->test(Index::class)->assertSee(__('Device clock wrong'));
-        $this->get("/sales/{$sale->id}")->assertSee(__('Device clock wrong'));
+        Livewire::actingAs($this->owner)->test(Index::class)->assertSeeInOrder([__('Device time'), $claimed, __('Device clock wrong')]);
+        $this->get("/sales/{$sale->id}")->assertSeeInOrder([__('Device time'), $claimed, __('Device clock wrong')]);
     }
 
     public function test_a_sale_by_an_inactive_kasir_is_marked(): void

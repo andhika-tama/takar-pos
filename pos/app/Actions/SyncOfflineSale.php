@@ -89,12 +89,13 @@ final class SyncOfflineSale
         }
 
         try {
-            return DB::transaction(function () use ($checked, $cashier, $d, $t, $receivedAt, $clockFlagged) {
+            return DB::transaction(function () use ($checked, $cashier, $d, $t, $soldAt, $receivedAt, $clockFlagged) {
                 $sale = $checked->record([
                     'cashier_id' => $cashier->id,
                     'cashier_flagged' => ! $cashier->active,
                     'device_id' => $d->id,
                     'sold_at' => $t,
+                    'device_sold_at' => $soldAt, // REV-1: what the device said, kept even when sold_at is replaced
                     'received_at' => $receivedAt,
                     'clock_flagged' => $clockFlagged,
                 ]);
