@@ -83,6 +83,20 @@ test('SC-15, OFF-13: after a restart with no network and no session, the till op
     await browser.close();
 });
 
+test('OFF-1: a network that hangs (lie-fi) does not hold the till: the kept shell opens after 3 s', async ({ page, context }) => {
+    await signIn(page);
+    await tillReady(page);
+    const hung = [];
+    await context.route(/\/pos$/, (route) => void hung.push(route)); // the service worker's fetch of /pos never gets an answer
+    const started = Date.now();
+    await page.goto('/pos');
+    await expect(product(page, 'Teh Botol')).toBeVisible();
+    expect(Date.now() - started).toBeLessThan(6000);
+    expect(hung.length).toBeGreaterThan(0); // the till came from the cache, not the network
+    expect(await sell(page, ['Gula 1kg'])).toMatch(/^TRX-/); // the API is not hung, so it still sells online
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('OFF-1, OFF-7: a till never opened on this device says to connect once first; other pages offline need a connection', async ({ page, context }) => {
     await page.goto('/login'); // the sign-in page installs the service worker, which keeps /offline
     await expect.poll(() => page.evaluate(async () => !!(await caches.match('/offline')))).toBe(true);

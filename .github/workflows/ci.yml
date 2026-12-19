@@ -81,6 +81,7 @@ jobs:
         working-directory: pos
         env:
           E2E_BASE_URL: https://localhost
+          E2E_ALLOW_WIPE: "1" # the CI stack is throwaway; global setup refuses migrate:fresh without it
           E2E_ARTISAN: docker compose -f ../docker-compose.yml exec -T app php artisan
         run: npx playwright test
 

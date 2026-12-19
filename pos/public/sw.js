@@ -18,9 +18,12 @@ self.addEventListener('activate', (event) => event.waitUntil((async () => {
     await self.clients.claim();
 })()));
 
-// The till page is the signed-in Kasir's (name, CSRF token), so it is network first: a cached copy is used only when the
-// network fails. Every other page offline gets /offline (OFF-7 needs a connection; OFF-1 connect once first).
-// shortcut: no timeout, so a network that hangs (not one that fails) holds the page until the browser gives up; add one if shops report it.
+// The till page is the signed-in Kasir's (name, CSRF token), so it is network first: the kept copy is used when the
+// network fails, or when it hangs for SHELL_WAIT with a copy to show (lie-fi, OFF-1). Every other page offline gets
+// /offline (OFF-7 needs a connection; OFF-1 connect once first). Other pages get no timeout: a slow export or report
+// must not turn into "no connection".
+const SHELL_WAIT = 3000;
+
 self.addEventListener('fetch', (event) => {
     const { request } = event;
     const url = new URL(request.url);
@@ -30,12 +33,15 @@ self.addEventListener('fetch', (event) => {
 });
 
 async function page(event, path) {
+    const network = fetch(event.request);
+    const kept = path === SHELL ? await caches.match(SHELL) : null;
+    // Registered before the race below, so the copy is taken before the browser reads the body. A late answer still
+    // refreshes the kept shell.
+    if (path === SHELL) event.waitUntil(network.then((response) => keep(event, SHELL, response), () => {}));
     try {
-        const response = await fetch(event.request);
-        if (path === SHELL) keep(event, SHELL, response);
-        return response;
+        return await (kept ? Promise.race([network, new Promise((resolve) => setTimeout(resolve, SHELL_WAIT, kept))]) : network);
     } catch {
-        return (path === SHELL && await caches.match(SHELL)) || (await caches.match(OFFLINE)) || Response.error();
+        return kept || (await caches.match(OFFLINE)) || Response.error();
     }
 }
 
