@@ -47,7 +47,7 @@ final class TillCatalog
                 'stock_on_hand' => $p->stock_on_hand,
                 'low_stock_threshold' => $p->low_stock_threshold,
                 'promo_ids' => array_column($promoMap[$p->id] ?? [], 'id'), // resolution order: the first in force applies
-                'units' => $p->units->map->only(['id', 'name', 'factor', 'sell_price', 'barcode'])->all(),
+                'units' => $p->units->map->only(['id', 'name', 'factor', 'sell_price', 'tiers', 'barcode'])->all(),
             ]);
 
         // Barcodes of units that cannot be sold any more, so a scan can say "not for sale" instead of "unknown".

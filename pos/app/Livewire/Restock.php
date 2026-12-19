@@ -2,12 +2,15 @@
 
 namespace App\Livewire;
 
+use App\Actions\CreateSupplierOrders;
 use App\Jobs\RefreshForecasts;
 use App\Models\ForecastResult;
 use App\Models\ForecastRun;
 use App\Models\ShopSetting;
 use App\Support\RestockReason;
 use App\Support\ReviewNotices;
+use App\Support\SlowMovers;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use Livewire\Component;
@@ -21,6 +24,9 @@ class Restock extends Component
     /** When the Owner queued a refresh in this page view; cleared once a run started after it has finished. */
     public ?string $queuedAt = null;
 
+    /** Product ids ticked for a supplier order (ORD-1). */
+    public array $selected = [];
+
     public function boot(): void
     {
         Gate::authorize('owner');
@@ -30,6 +36,19 @@ class Restock extends Component
     {
         RefreshForecasts::dispatch();
         $this->queuedAt = now()->toIso8601String();
+    }
+
+    public function createOrders(CreateSupplierOrders $createSupplierOrders): void
+    {
+        $this->validate(['selected' => ['array'], 'selected.*' => ['integer']]);
+
+        if ($createSupplierOrders->handle(array_map('intval', $this->selected), Auth::user())->isEmpty()) {
+            $this->addError('selected', __('Tick at least one product that has a supplier.'));
+
+            return;
+        }
+
+        $this->redirectRoute('restock.orders', navigate: true);
     }
 
     public function render(): View
@@ -51,6 +70,7 @@ class Restock extends Component
             'failed' => $latest?->status === 'failed' || $latest?->isStale() ? waktu($latest->finished_at ?? $latest->started_at, $zone) : null,
             'busy' => $this->queuedAt !== null || ($latest?->status === 'running' && ! $latest->isStale()),
             'hasRun' => $run !== null,
+            'slowMovers' => SlowMovers::list(),
             'toOrder' => $rows->where('group', 'order')->values(),
             'notPossible' => $rows->where('group', 'impossible')->values(),
             'notNeeded' => $rows->where('group', 'none')->values(),
@@ -74,6 +94,8 @@ class Restock extends Component
 
         return [
             'id' => $r->id,
+            'productId' => $r->product_id,
+            'hasSupplier' => $r->product->supplier_id !== null,
             'name' => $r->product->name,
             'group' => match (true) {
                 $r->suggested_quantity === null || $r->status === 'missing_lead_time' => 'impossible',

@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\PurchaseReceipt;
 use App\Models\StockMovement;
@@ -21,18 +22,36 @@ final class ReceiveStock
      */
     public function handle(Supplier $supplier, array $lines, User $by): PurchaseReceipt
     {
-        $units = ProductUnit::with('product')->findMany(array_column($lines, 'product_unit_id'))->keyBy('id');
-
+        if ($lines === []) {
+            throw ValidationException::withMessages(['lines' => __('Add at least one line.')]);
+        }
         foreach ($lines as $i => $line) {
-            $unit = $units->get($line['product_unit_id']);
-            if (! $unit || $unit->deactivated_at || $unit->product->deactivated_at) {
-                throw ValidationException::withMessages([
-                    "lines.$i.product_unit_id" => __('This product or unit is inactive. Activate it in Products or choose another.'),
-                ]);
+            if ($line['quantity'] < 1) {
+                throw ValidationException::withMessages(["lines.$i.quantity" => __('Quantity must be at least 1.')]);
+            }
+            if ($line['unit_cost'] < 0) {
+                throw ValidationException::withMessages(["lines.$i.unit_cost" => __('Cost cannot be negative.')]);
             }
         }
 
-        return DB::transaction(function () use ($supplier, $lines, $by, $units) {
+        return DB::transaction(function () use ($supplier, $lines, $by) {
+            // Lock products then units (ascending id, NO KEY UPDATE: see StockMovement) before the active check, so a
+            // deactivation cannot slip in between.
+            $unitIds = array_column($lines, 'product_unit_id');
+            $products = Product::whereIn('id', ProductUnit::whereIn('id', $unitIds)->select('product_id'))
+                ->orderBy('id')->lock('for no key update')->get()->keyBy('id');
+            $units = ProductUnit::whereIn('id', $unitIds)->orderBy('id')->lock('for no key update')->get()->keyBy('id');
+
+            foreach ($lines as $i => $line) {
+                $unit = $units->get($line['product_unit_id']);
+                $unit?->setRelation('product', $products[$unit->product_id]);
+                if (! $unit || $unit->deactivated_at || $unit->product->deactivated_at) {
+                    throw ValidationException::withMessages([
+                        "lines.$i.product_unit_id" => __('This product or unit is inactive. Activate it in Products or choose another.'),
+                    ]);
+                }
+            }
+
             $receipt = PurchaseReceipt::create(['supplier_id' => $supplier->id, 'user_id' => $by->id]);
 
             // Ascending product id, like checkout, so the two never lock rows in opposite orders. The sort is

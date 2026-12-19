@@ -50,7 +50,12 @@
             @if ($toOrder->isEmpty())
                 <p class="text-body text-fg-muted">{{ __('Nothing needs ordering right now.') }}</p>
             @else
-                @include('partials.restock-rows', ['rows' => $toOrder])
+                @include('partials.restock-rows', ['rows' => $toOrder, 'selectable' => true])
+                @error('selected')
+                    <p class="flex items-start gap-1 text-body-sm text-danger"><x-icon.circle-x class="mt-0.5 size-4 shrink-0" />{{ $message }}</p>
+                @enderror
+                <button type="button" wire:click="createOrders" wire:loading.attr="disabled" @disabled($selected === [])
+                    class="h-12 self-start rounded-md px-4 text-label focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary {{ $selected === [] ? 'bg-surface-muted text-fg-muted' : 'bg-primary text-on-primary active:bg-primary-strong' }}">{{ __('Create order') }}</button>
             @endif
         </section>
 
@@ -68,4 +73,23 @@
             </details>
         @endif
     @endif
+
+    {{-- MRG-2: shown whether or not a forecast exists; it does not depend on one. --}}
+    <section id="slow" aria-labelledby="slow-title" class="flex flex-col gap-3">
+        <div>
+            <h2 id="slow-title" class="text-title">{{ __('Slow movers (:count)', ['count' => $slowMovers->count()]) }}</h2>
+            <p class="text-body-sm text-fg-muted">{{ __('In stock, no sale in the last 30 days. Biggest stock value at cost first.') }}</p>
+        </div>
+        @forelse ($slowMovers as $product)
+            <div wire:key="slow-{{ $product->id }}" class="flex items-baseline justify-between gap-3 border-b border-line py-2">
+                <div>
+                    <p class="text-label">{{ $product->name }}</p>
+                    <p class="text-body-sm text-fg-muted tabular-nums">{{ __(':count in stock (base units)', ['count' => angka($product->stock_on_hand)]) }}</p>
+                </div>
+                <p class="text-money-sm tabular-nums">{{ rupiah($product->stock_on_hand * $product->cost_price) }}</p>
+            </div>
+        @empty
+            <p class="text-body text-fg-muted">{{ __('No slow movers right now.') }}</p>
+        @endforelse
+    </section>
 </div>

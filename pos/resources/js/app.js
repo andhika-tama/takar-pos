@@ -1,5 +1,6 @@
 import { printReceipt } from "./print/escpos.js";
 import { closingSummaryText, waLink } from "./share/whatsapp.js";
+import { orderText } from "./share/orderText.js";
 import { till } from "./till/app.js";
 import { productPicker } from "./productPicker.js";
 import { openTillDb } from "./till/db.js";
@@ -57,3 +58,36 @@ document.addEventListener('click', (event) => {
     const link = button && waLink(button.dataset.waNumber, closingSummaryText(JSON.parse(button.dataset.waClosing)));
     if (link) window.open(link, '_blank', 'noopener');
 });
+
+// Supplier order (ORD-2): the message preview, Kirim WA and Salin all read the order JSON the view renders (data-order).
+// The preview carries a wire:key that changes with the quantities, so Livewire replaces it and this runs again.
+document.addEventListener('alpine:init', () => window.Alpine.data('orderPreview', () => ({
+    // x-text, not a hand-set textContent: Alpine reapplies it after Livewire morphs the element.
+    text() { return orderText(JSON.parse(this.$el.dataset.order)); },
+})));
+
+document.addEventListener('click', (event) => {
+    const send = event.target.closest('[data-wa-order]');
+    const link = send && waLink(send.dataset.waNumber, orderText(JSON.parse(send.dataset.waOrder)));
+    if (link) window.open(link, '_blank', 'noopener');
+
+    const copy = event.target.closest('[data-copy-order]');
+    if (!copy) return;
+    const label = copy.querySelector('[data-copy-label]');
+    const before = label.textContent;
+    copyText(orderText(JSON.parse(copy.dataset.copyOrder))).then(() => true, () => false).then((ok) => {
+        label.textContent = ok ? copy.dataset.copied : copy.dataset.failed;
+        setTimeout(() => { label.textContent = before; }, ok ? 2000 : 4000);
+    });
+});
+
+// navigator.clipboard needs a secure context; a shop on plain http://<lan-ip> falls back to a temporary textarea.
+async function copyText(text) {
+    if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
+    const area = Object.assign(document.createElement('textarea'), { value: text });
+    document.body.append(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    area.remove();
+    if (!ok) throw new Error('copy failed');
+}

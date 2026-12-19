@@ -430,7 +430,7 @@ export function till(deps = {}) {
                 cashier: offlineCashier(this.catalog).name,
                 items: lines.map((l) => ({
                     product_name: l.product.name, unit_name: l.unit.name, unit_factor: l.unit.factor, quantity: l.quantity,
-                    unit_price: l.unit.sell_price, item_discount: l.item_discount, promo_name: l.promo?.name ?? null,
+                    unit_price: l.unit_price, item_discount: l.item_discount, promo_name: l.promo?.name ?? null,
                 })),
                 transaction_discount_amount: totals.transaction_discount_amount,
                 tax_amount: totals.tax_amount,

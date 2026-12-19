@@ -99,6 +99,12 @@ class Suppliers extends Component
             return;
         }
 
+        if ($supplier->supplierOrders()->exists()) {
+            $this->addError('delete', __(':name has supplier orders, so it cannot be deleted.', ['name' => $supplier->name]));
+
+            return;
+        }
+
         $supplier->delete();
     }
 

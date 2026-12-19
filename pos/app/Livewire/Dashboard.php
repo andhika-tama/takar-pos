@@ -2,7 +2,10 @@
 
 namespace App\Livewire;
 
+use App\Models\Product;
 use App\Models\ShopSetting;
+use App\Support\Backup;
+use App\Support\MarginGuard;
 use App\Support\Money;
 use App\Support\ReviewNotices;
 use App\Support\SalesReport;
@@ -70,6 +73,8 @@ class Dashboard extends Component
 
         return view('livewire.dashboard', [
             'notices' => $this->notices(),
+            'lastBackupAt' => Backup::lastSuccessfulAt(),
+            'timeZone' => ShopSetting::current()->time_zone,
             'kpis' => [
                 $this->kpi(__('Today'), $sum($today, $today), $sum($today->subWeek(), $today->subWeek()),
                     fn (int $p) => __(':percent% from the same day last week', ['percent' => $p]), __('No sales on the same day last week to compare with')),
@@ -85,20 +90,35 @@ class Dashboard extends Component
                 'month' => __('Last 6 months'),
             },
             'bars' => $this->bars($report->revenue($period, $grain), $report->revenue($previous, $grain), $grain),
-            'top' => $report->topProducts($period),
+            'top' => $top = $report->topProducts($period),
+            'lowMargin' => $this->lowMargin($top),
             'margins' => $report->marginByProduct($period),
             ...$this->heat($heatmap),
         ])->title(__('Home'));
     }
 
     /**
-     * What needs the Owner's action, shown at the top (DESIGN.md notices slot). REV-3 adds open stock gaps and rejected sales; Task 37 adds more here.
+     * What needs the Owner's action, shown at the top (DESIGN.md notices slot): open stock gaps and rejected sales (REV-3),
+     * and no backup in the last 48 hours (OPS-3).
      *
      * @return list<array{tone: 'warning'|'danger', text: string, href: string, action: string}>
      */
     private function notices(): array
     {
-        return ReviewNotices::list();
+        $backup = Backup::warning();
+
+        return [
+            ...ReviewNotices::list(),
+            ...($backup ? [['tone' => 'warning', 'text' => $backup, 'href' => route('data'), 'action' => __('Review')]] : []),
+        ];
+    }
+
+    /** MRG-1: ids of the top products with a unit below the minimum margin. One query for the whole short list. @return array<int, true> */
+    private function lowMargin(array $top): array
+    {
+        return Product::with('units')->findMany(array_column($top, 'product_id'))
+            ->filter(fn (Product $product) => MarginGuard::check($product) !== [])
+            ->mapWithKeys(fn (Product $product) => [$product->id => true])->all();
     }
 
     /** @return array{label: string, amount: int, previous: int, change: ?int, trend: 'up'|'down'|null, comparison: string} */

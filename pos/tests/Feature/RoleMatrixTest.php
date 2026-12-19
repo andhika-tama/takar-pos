@@ -14,7 +14,9 @@ use App\Livewire\Staff;
 use App\Livewire\Stock\Adjustments;
 use App\Livewire\Stock\Movements;
 use App\Livewire\Stock\Receipts;
+use App\Livewire\StockCount;
 use App\Livewire\StockGaps;
+use App\Livewire\SupplierOrders;
 use App\Livewire\Suppliers;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -62,12 +64,17 @@ class RoleMatrixTest extends TestCase
         ['GET', '/settings', '/login', 200, 403, '/login'],
         ['GET', '/stock/receipts', '/login', 200, 403, '/login'],
         ['GET', '/stock/adjustments', '/login', 200, 403, '/login'],
+        ['GET', '/stock/counts', '/login', 200, 403, '/login'],
         ['GET', '/stock/gaps', '/login', 200, 403, '/login'],
         ['GET', '/stock/movements', '/login', 200, 403, '/login'],
         ['GET', '/reports/omzet', '/login', 200, 403, '/login'],
         ['GET', '/exports/sales', '/login', 200, 403, '/login'],
         ['GET', '/exports/stock', '/login', 200, 403, '/login'],
         ['GET', '/restock', '/login', 200, 403, '/login'],
+        ['GET', '/restock/orders', '/login', 200, 403, '/login'],
+        ['GET', '/data', '/login', 200, 403, '/login'],
+        ['GET', '/data/backup/latest', '/login', 404, 403, '/login'], // 404: setUp points storage at an empty folder, so no backup; DataDownloadTest downloads a real one
+        ['GET', '/data/csv', '/login', 200, 403, '/login'],
     ];
 
     /** Owner-only Livewire components and every action they expose. */
@@ -75,18 +82,28 @@ class RoleMatrixTest extends TestCase
         '/sales' => [SalesIndex::class, ['previousPage', 'nextPage', 'gotoPage']], // the Show component is covered in SalesListTest
         '/sales/rejected' => [RejectedSales::class, ['confirmResolve', 'resolve', 'cancel', 'previousPage', 'nextPage', 'gotoPage']],
         '/staff' => [Staff::class, ['create', 'edit', 'save', 'cancel', 'confirmDeactivate', 'deactivate', 'activate']],
-        '/products' => [Products::class, ['create', 'edit', 'addUnit', 'removeUnit', 'save', 'cancel', 'confirmRemove', 'remove', 'activate']],
+        '/products' => [Products::class, ['create', 'edit', 'addUnit', 'removeUnit', 'addTier', 'removeTier', 'save', 'cancel', 'confirmRemove', 'remove', 'activate']],
         '/categories' => [Categories::class, ['create', 'edit', 'save', 'cancel', 'confirmDelete', 'delete']],
         '/suppliers' => [Suppliers::class, ['create', 'edit', 'save', 'cancel', 'confirmDelete', 'delete']],
         '/promos' => [Promos::class, ['create', 'edit', 'save', 'cancel', 'confirmEnd', 'end', 'confirmDelete', 'delete']],
         '/settings' => [Settings::class, ['save']],
         '/stock/receipts' => [Receipts::class, ['create', 'addLine', 'removeLine', 'save', 'cancel']],
         '/stock/adjustments' => [Adjustments::class, ['create', 'save', 'cancel']],
+        '/stock/counts' => [StockCount::class, ['start', 'scanned', 'setCount', 'confirmFinish', 'finish', 'confirmDiscard', 'discard', 'cancel']],
         '/stock/gaps' => [StockGaps::class, ['close', 'previousPage', 'nextPage', 'gotoPage']],
         '/stock/movements' => [Movements::class, ['previousPage', 'nextPage', 'gotoPage']],
         '/reports/omzet' => [Omzet::class, []], // the year picker is a property update; OmzetReportTest covers it
-        '/restock' => [Restock::class, ['refreshForecasts']],
+        '/restock' => [Restock::class, ['refreshForecasts', 'createOrders']],
+        '/restock/orders' => [SupplierOrders::class, ['select', 'setQuantity', 'confirmOrdered', 'markOrdered', 'confirmDiscard', 'discard', 'cancel']],
     ];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // An empty storage folder, so /data/backup/latest never finds this checkout's own backups.
+        $this->app->useStoragePath(sys_get_temp_dir().DIRECTORY_SEPARATOR.'takar-role-matrix-empty');
+    }
 
     public static function routeCases(): iterable
     {

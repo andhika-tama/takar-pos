@@ -5,7 +5,7 @@ namespace App\Support;
 /** Result of Pricing::price(); toArray() has the same shape as the JS price() result. */
 final readonly class PricedSale
 {
-    /** @param  list<array{item_discount: int, price_source: string, transaction_discount_share: int, net_total: int, tax_share: int}>  $lines */
+    /** @param  list<array{unit_price: int, item_discount: int, price_source: string, transaction_discount_share: int, net_total: int, tax_share: int}>  $lines */
     public function __construct(
         public int $grossTotal,
         public int $itemDiscountTotal,

@@ -20,6 +20,11 @@ class Supplier extends Model
         return $this->hasMany(PurchaseReceipt::class);
     }
 
+    public function supplierOrders(): HasMany
+    {
+        return $this->hasMany(SupplierOrder::class);
+    }
+
     public function products(): HasMany
     {
         return $this->hasMany(Product::class);

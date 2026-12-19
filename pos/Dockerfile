@@ -13,6 +13,13 @@ ARG COMPOSER_FLAGS="--no-dev"
 
 USER root
 RUN install-php-extensions pdo_pgsql
+# takar:backup and takar:restore need pg_dump and pg_restore 18, from the PostgreSQL apt repository for this Debian release.
+RUN curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /usr/share/keyrings/pgdg.asc \
+    && . /etc/os-release \
+    && echo "deb [signed-by=/usr/share/keyrings/pgdg.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-client-18 \
+    && rm -rf /var/lib/apt/lists/*
 USER www-data
 
 WORKDIR /var/www/html

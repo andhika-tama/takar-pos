@@ -66,7 +66,7 @@
                                     {{-- CAT-4: the label says what will happen. --}}
                                     <button type="button" wire:click="confirmRemove({{ $product->id }})"
                                         class="h-12 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted lg:h-10">
-                                        {{ $product->has_moves || $product->has_sales ? __('Deactivate') : __('Delete') }}
+                                        {{ $product->has_moves || $product->has_sales || $product->has_orders ? __('Deactivate') : __('Delete') }}
                                     </button>
                                 @endif
                             </div>
@@ -137,6 +137,40 @@
                                 @endif
                             </div>
                             <x-field :name="'units.'.$i.'.sell_price'" money :label="__('Sell price')" wire:model="units.{{ $i }}.sell_price" inputmode="numeric" autocomplete="off" />
+
+                            {{-- TIER-1: grosir prices, rising in quantity and falling in price; the server checks the order. --}}
+                            <div class="flex flex-col gap-2">
+                                <p class="text-label">{{ __('Grosir prices') }}</p>
+                                <p class="-mt-1 text-body-sm text-fg-muted">{{ __('A lower price per :unit from a minimum quantity. At most 5.', ['unit' => $unit['name'] ?: '…']) }}</p>
+                                @error('units.'.$i.'.tiers')
+                                    <p class="flex items-start gap-1 text-body-sm text-danger"><x-icon.circle-x class="mt-0.5 size-4 shrink-0" />{{ $message }}</p>
+                                @enderror
+                                @foreach (is_array($unit['tiers'] ?? null) ? $unit['tiers'] : [] as $j => $tier)
+                                    <div wire:key="unit-{{ $i }}-tier-{{ $j }}" class="flex flex-col gap-1 border-t border-line pt-2">
+                                        <div class="grid grid-cols-2 gap-3">
+                                            <x-field :name="'units.'.$i.'.tiers.'.$j.'.min_qty'" :label="__('From quantity')"
+                                                wire:model="units.{{ $i }}.tiers.{{ $j }}.min_qty" inputmode="numeric" autocomplete="off" />
+                                            <x-field :name="'units.'.$i.'.tiers.'.$j.'.unit_price'" money :label="__('Price per :unit', ['unit' => $unit['name'] ?: '…'])"
+                                                wire:model="units.{{ $i }}.tiers.{{ $j }}.unit_price" inputmode="numeric" autocomplete="off" />
+                                        </div>
+                                        <div class="flex justify-end">
+                                            <button type="button" wire:click="removeTier({{ $i }}, {{ $j }})"
+                                                class="h-12 px-3 text-label text-primary underline-offset-4 hover:underline">
+                                                {{ __('Remove grosir price') }}
+                                            </button>
+                                        </div>
+                                    </div>
+                                @endforeach
+                                @if (count(is_array($unit['tiers'] ?? null) ? $unit['tiers'] : []) < \App\Livewire\Products::MAX_TIERS)
+                                    <div>
+                                        <button type="button" wire:click="addTier({{ $i }})"
+                                            class="inline-flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">
+                                            <x-icon.plus class="size-5" />{{ __('Add grosir price') }}
+                                        </button>
+                                    </div>
+                                @endif
+                            </div>
+
                             <x-field :name="'units.'.$i.'.barcode'" :label="__('Barcode (optional)')" wire:model="units.{{ $i }}.barcode" data-scan="fill" autocomplete="off" />
                             @if ($i > 0)
                                 <div>

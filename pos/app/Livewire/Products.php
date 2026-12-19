@@ -28,6 +28,8 @@ class Products extends Component
 
     private const MAX_PRICE = 1_000_000_000;
 
+    public const MAX_TIERS = 5;
+
     public string $name = '';
 
     public $category_id = '';
@@ -41,7 +43,7 @@ class Products extends Component
     /** The purchase unit, picked by its factor (unique per product). */
     public $purchase_factor = 1;
 
-    /** @var list<array{id: ?int, name: string, factor: int|string, sell_price: int|string, barcode: ?string}> */
+    /** @var list<array{id: ?int, name: string, factor: int|string, sell_price: int|string, tiers: list<array{min_qty: int|string, unit_price: int|string}>, barcode: ?string}> */
     public array $units = [];
 
     #[Locked]
@@ -84,7 +86,7 @@ class Products extends Component
         $this->fill($product->only('name', 'category_id', 'cost_price', 'low_stock_threshold'));
         $this->supplier_id = $product->supplier_id ?? '';
         $this->units = $product->units()->whereNull('deactivated_at')->orderBy('factor')->get()
-            ->map(fn (ProductUnit $unit) => $unit->only('id', 'name', 'factor', 'sell_price', 'barcode'))->all();
+            ->map(fn (ProductUnit $unit) => $unit->only('id', 'name', 'factor', 'sell_price', 'tiers', 'barcode'))->all();
         $this->purchase_factor = $product->purchaseUnit()->factor;
         $this->editingId = $product->id;
         $this->showForm = true;
@@ -93,6 +95,21 @@ class Products extends Component
     public function addUnit(): void
     {
         $this->units[] = $this->newUnit('', '');
+    }
+
+    /** TIER-1: a grosir price row on unit $index. */
+    public function addTier(int $index): void
+    {
+        if (isset($this->units[$index])) {
+            $this->units[$index]['tiers'][] = ['min_qty' => '', 'unit_price' => ''];
+        }
+    }
+
+    public function removeTier(int $index, int $tier): void
+    {
+        if (isset($this->units[$index]['tiers'][$tier])) {
+            array_splice($this->units[$index]['tiers'], $tier, 1);
+        }
     }
 
     /** The base unit (row 0) stays. A saved unit is deactivated on save, never deleted (it may be in sales). */
@@ -110,13 +127,26 @@ class Products extends Component
 
     public function save(): void
     {
-        // $units comes from the client: re-key it so row 0, the base unit, always gets the factor-1 rule.
+        // $units comes from the client: re-key it so row 0, the base unit, always gets the factor-1 rule, and each
+        // unit's tiers so each tier is checked against the one before it.
         $this->units = array_values($this->units);
+        foreach ($this->units as $i => $row) {
+            $tiers = $row['tiers'] ?? [];
+            $this->units[$i]['tiers'] = is_array($tiers) ? array_values($tiers) : $tiers; // not an array: the rules refuse it
+        }
         $product = $this->editingId ? Product::findOrFail($this->editingId) : new Product;
         $this->matchUnits($product);
-        $data = $this->validate($this->rules($product));
+        $data = $this->validate($this->rules($product), [
+            'units.*.tiers.max' => __('A unit has at most :max grosir prices.'),
+            'units.*.tiers.*.min_qty.gt' => __('Each grosir minimum quantity must be more than the one before.'),
+            'units.*.tiers.*.unit_price.lt' => __('A grosir price must be lower than the sell price and than the grosir price before.'),
+        ]);
 
         DB::transaction(function () use ($product, $data) {
+            if ($product->exists) {
+                // Product row before its units, like checkout and receiving (lock rule on StockMovement).
+                Product::whereKey($product->id)->lock('for no key update')->first();
+            }
             $product->fill([
                 ...Arr::only($data, ['name', 'category_id', 'cost_price', 'low_stock_threshold']),
                 'supplier_id' => $data['supplier_id'] ?: null,
@@ -129,6 +159,7 @@ class Products extends Component
                     'name' => $row['name'],
                     'factor' => (int) $row['factor'],
                     'sell_price' => (int) $row['sell_price'],
+                    'tiers' => array_map(fn ($tier) => ['min_qty' => (int) $tier['min_qty'], 'unit_price' => (int) $tier['unit_price']], $row['tiers']),
                     'barcode' => $row['barcode'],
                 ])->forceFill(['deactivated_at' => null])->save();
                 $kept[$unit->factor] = $unit->id;
@@ -185,7 +216,7 @@ class Products extends Component
     {
         return view('livewire.products', [
             'products' => Product::with('category:id,name')
-                ->withExists(['stockMovements as has_moves', 'saleItems as has_sales'])
+                ->withExists(['stockMovements as has_moves', 'saleItems as has_sales', 'supplierOrderItems as has_orders'])
                 ->with(['units' => fn ($query) => $query->whereNull('deactivated_at')->orderBy('factor')])
                 ->search((string) $this->search)->orderBy('name')->paginate(25),
             'categories' => Category::orderBy('name')->get(),
@@ -242,6 +273,14 @@ class Products extends Component
                     Rule::unique('product_units', 'factor')->where('product_id', $product->id)->ignore($row['id'])];
             $rules["units.$i.sell_price"] = ['required', 'integer', 'min:0', 'max:'.self::MAX_PRICE];
             $rules["units.$i.barcode"] = ['nullable', 'string', 'max:32', Rule::unique('product_units', 'barcode')->ignore($row['id'])];
+
+            // TIER-1: at most 5, min_qty strictly rising from 2, unit_price strictly falling and below the sell price.
+            $rules["units.$i.tiers"] = ['array', 'max:'.self::MAX_TIERS];
+            foreach (is_array($row['tiers']) ? array_keys($row['tiers']) : [] as $j) {
+                $rules["units.$i.tiers.$j"] = ['array:min_qty,unit_price'];
+                $rules["units.$i.tiers.$j.min_qty"] = ['required', 'integer', 'min:2', 'max:100000', ...($j > 0 ? ['gt:units.'.$i.'.tiers.'.($j - 1).'.min_qty'] : [])];
+                $rules["units.$i.tiers.$j.unit_price"] = ['required', 'integer', 'min:1', "lt:units.$i.sell_price", ...($j > 0 ? ['lt:units.'.$i.'.tiers.'.($j - 1).'.unit_price'] : [])];
+            }
         }
 
         // After the per-row rules: an explicit key listed later would replace these merged wildcard rules.
@@ -250,6 +289,6 @@ class Products extends Component
 
     private function newUnit(string $name, int|string $factor): array
     {
-        return ['id' => null, 'name' => $name, 'factor' => $factor, 'sell_price' => '', 'barcode' => ''];
+        return ['id' => null, 'name' => $name, 'factor' => $factor, 'sell_price' => '', 'tiers' => [], 'barcode' => ''];
     }
 }

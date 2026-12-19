@@ -24,15 +24,14 @@ final class CheckedSale
 {
     /**
      * @param  Collection<int, ProductUnit>  $units  by id, with product
-     * @param  array<int, int>  $prices  unit id => sell price
-     * @param  list<Promo|null>  $promos  per line
+     * @param  list<Promo|null>  $promos  per line: the promo in force, whether or not it won the line
+     * @param  PricedSale  $cart  each line says the unit price it was charged at and its price_source
      */
     private function __construct(
         private readonly CheckoutRequest $request,
         private readonly Collection $units,
-        private readonly array $prices,
         private readonly array $promos,
-        private readonly PricedSale $cart,
+        public readonly PricedSale $cart,
         private readonly int $taxBp,
     ) {}
 
@@ -40,7 +39,7 @@ final class CheckedSale
      * Prices the lines with $prices and the promos and discount limit in force at $t, then applies the rules.
      *
      * @param  Collection<int, ProductUnit>  $units  every requested unit by id, with its product, known sellable at $t
-     * @param  array<int, int>  $prices  unit id => sell price at $t
+     * @param  array<int, array{sell_price: int, tiers: list<array{min_qty: int, unit_price: int}>}>  $prices  unit id => price list at $t
      * @param  bool  $ownerExempt  PROMO-7: the Owner made the sale and is the one sending it
      *
      * @throws CheckoutRejected Checkout's reasons (not stock); nothing was recorded.
@@ -57,7 +56,8 @@ final class CheckedSale
         }
 
         $priceLines = fn (bool $discounts) => Pricing::price(array_map(fn (array $line, $promo) => [
-            'unit_price' => $prices[$line['product_unit_id']],
+            'unit_price' => $prices[$line['product_unit_id']]['sell_price'],
+            'tiers' => $prices[$line['product_unit_id']]['tiers'],
             'quantity' => $line['quantity'],
             'base_quantity' => $line['quantity'] * $units[$line['product_unit_id']]->factor,
             'manual_discount' => $discounts ? ($line['manual_discount'] ?? null) : null,
@@ -73,14 +73,15 @@ final class CheckedSale
             $cart = $priceLines(false);
         }
 
-        $sale = new self($r, $units, $prices, $promos, $cart, $taxBp);
+        $sale = new self($r, $units, $promos, $cart, $taxBp);
 
         if ($promoChanged) {
             throw $sale->reject(CheckoutRejected::PROMO_CHANGED, __('A promo has started or ended. Check the cart and try again.'));
         }
         foreach ($r->lines as $i => $line) {
-            // PROMO-5: a promo line takes no manual discount, so the limit below never meets one (PROMO-7).
-            if ($promos[$i] && isset($line['manual_discount'])) {
+            // PROMO-5: a promo line takes no manual discount, so the limit below never meets one (PROMO-7). A line
+            // whose grosir tier beat the promo is not a promo line (TIER-4).
+            if ($cart->lines[$i]['price_source'] === 'promo' && isset($line['manual_discount'])) {
                 throw $sale->reject(CheckoutRejected::INVALID_DISCOUNT, __('A promo item cannot get another discount.'));
             }
         }
@@ -109,11 +110,11 @@ final class CheckedSale
     /** A refusal with the server's cart and, per line, what the server priced it with, so the till can re-sync. */
     public function reject(string $reason, string $message): CheckoutRejected
     {
-        return new CheckoutRejected($reason, $message, $this->cart, array_map(fn (array $line, $promo) => [
+        return new CheckoutRejected($reason, $message, $this->cart, array_map(fn (array $line, $promo, array $priced) => [
             'product_unit_id' => $line['product_unit_id'],
-            'unit_price' => $this->prices[$line['product_unit_id']],
+            'unit_price' => $priced['unit_price'],
             'promo_id' => $promo?->id,
-        ], $this->request->lines, $this->promos));
+        ], $this->request->lines, $this->promos, $this->cart->lines));
     }
 
     /**
@@ -148,13 +149,13 @@ final class CheckedSale
                 'unit_factor' => $unit->factor,
                 'quantity' => $line['quantity'],
                 'base_quantity' => $line['quantity'] * $unit->factor,
-                'unit_price' => $this->prices[$unit->id],
                 'unit_cost' => $unit->product->cost_price,
                 'manual_discount_type' => $line['manual_discount']['type'] ?? null,
                 'manual_discount_value' => $line['manual_discount']['value'] ?? null,
-                'promo_id' => $this->promos[$i]?->id,
-                'promo_name' => $this->promos[$i]?->name,
-                ...$cart->lines[$i], // item_discount, price_source, transaction_discount_share, net_total, tax_share
+                // TIER-2: a line whose grosir tier beat the promo did not get the promo.
+                'promo_id' => $cart->lines[$i]['price_source'] === 'promo' ? $this->promos[$i]->id : null,
+                'promo_name' => $cart->lines[$i]['price_source'] === 'promo' ? $this->promos[$i]->name : null,
+                ...$cart->lines[$i], // unit_price, item_discount, price_source, transaction_discount_share, net_total, tax_share
             ]);
         }
 
@@ -198,8 +199,9 @@ final class CheckedSale
             default => false,
         };
 
-        foreach ($this->request->lines as $line) {
-            if ($over($line['manual_discount'] ?? null, $this->prices[$line['product_unit_id']] * $line['quantity'])) {
+        foreach ($this->request->lines as $i => $line) {
+            // TIER-4: measured on the line at the price it is charged, the grosir tier when that applies.
+            if ($over($line['manual_discount'] ?? null, $this->cart->lines[$i]['unit_price'] * $line['quantity'])) {
                 return true;
             }
         }

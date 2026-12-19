@@ -137,7 +137,12 @@
                                     <span class="text-money-sm tabular-nums" x-text="rupiah(line.line_value)"></span>
                                 </div>
                                 <p class="text-body-sm text-fg-muted tabular-nums"
-                                    x-text="line.quantity + ' ' + line.unit.name + (line.unit.factor > 1 ? ' (' + line.base_quantity + ' ' + baseName(line.product) + ')' : '') + ' × ' + angka(line.unit.sell_price)"></p>
+                                    x-text="line.quantity + ' ' + line.unit.name + (line.unit.factor > 1 ? ' (' + line.base_quantity + ' ' + baseName(line.product) + ')' : '') + ' × ' + angka(line.unit_price)"></p>
+                                {{-- TIER-1: the grosir badge and the struck normal line value, like a promo tile. --}}
+                                <p x-show="line.price_source === 'tier'" class="flex items-center gap-2 text-body-sm">
+                                    <span class="inline-flex items-center gap-1 rounded-sm bg-surface-muted px-2 py-0.5 text-body-sm text-fg"><x-icon.tags class="size-4" />{{ __('Grosir') }}</span>
+                                    <s class="text-fg-muted tabular-nums" x-text="rupiah(line.unit.sell_price * line.quantity)"></s>
+                                </p>
                                 <p x-show="line.promo" class="flex items-center justify-between gap-2 text-body-sm">
                                     <span class="flex items-center gap-1"><x-icon.tag class="size-4" /><span x-text="line.promo?.name"></span></span>
                                     <span class="flex items-center gap-1 tabular-nums"><x-icon.lock class="size-4" /><span x-text="'−' + rupiah(line.item_discount)"></span></span>

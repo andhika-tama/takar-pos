@@ -29,10 +29,19 @@
 <x-nav-link :href="route('stock.movements')" :active="request()->routeIs('stock.movements')" class="flex h-12 items-center gap-3 px-6">
     <x-icon.history class="size-6" />{{ __('Stock history') }}
 </x-nav-link>
+<x-nav-link :href="route('stock.counts')" :active="request()->routeIs('stock.counts')" class="flex h-12 items-center gap-3 px-6">
+    <x-icon.clipboard-list class="size-6" />{{ __('Stock count') }}
+</x-nav-link>
 
 <p class="px-6 pt-6 pb-2 text-body-sm text-fg-muted">{{ __('Restock') }}</p>
 <x-nav-link :href="route('restock')" :active="request()->routeIs('restock')" class="flex h-12 items-center gap-3 px-6">
     <x-icon.truck class="size-6" />{{ __('Restock advice') }}
+</x-nav-link>
+<x-nav-link :href="route('restock.orders')" :active="request()->routeIs('restock.orders')" class="flex h-12 items-center gap-3 px-6">
+    <x-icon.package-plus class="size-6" />{{ __('Supplier orders') }}
+</x-nav-link>
+<x-nav-link :href="route('restock').'#slow'" :active="false" class="flex h-12 items-center gap-3 px-6">
+    <x-icon.clock class="size-6" />{{ __('Slow movers') }}
 </x-nav-link>
 
 {{-- Promo is a group of its own with one page (DESIGN.md), so it is a single top-level entry. --}}
@@ -54,4 +63,7 @@
 </x-nav-link>
 <x-nav-link :href="route('suppliers')" :active="request()->routeIs('suppliers')" class="flex h-12 items-center gap-3 px-6">
     <x-icon.truck class="size-6" />{{ __('Suppliers') }}
+</x-nav-link>
+<x-nav-link :href="route('data')" :active="request()->routeIs('data')" class="flex h-12 items-center gap-3 px-6">
+    <x-icon.database class="size-6" />{{ __('Data & backups') }}
 </x-nav-link>

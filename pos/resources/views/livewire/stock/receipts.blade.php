@@ -5,6 +5,21 @@
         </button>
     </div>
 
+    {{-- MRG-1: a warning only. Takar never changes a price itself. --}}
+    @if ($warnings)
+        <div role="status" class="flex items-start gap-2 rounded-md bg-warning-subtle p-3 text-body text-warning">
+            <x-icon.triangle-alert class="mt-0.5 size-5 shrink-0" />
+            <div class="flex-1">
+                <p class="text-label">{{ __('Low margin') }}</p>
+                <ul class="flex flex-col gap-1">
+                    @foreach ($warnings as $warning)
+                        <li wire:key="warning-{{ $loop->index }}">{{ __(':product (:unit): margin :margin. To keep the minimum, sell at :price or more.', ['product' => $warning['product'], 'unit' => $warning['unit'], 'margin' => $warning['margin'], 'price' => rupiah($warning['suggested'])]) }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        </div>
+    @endif
+
     @if ($receipts->isEmpty())
         <p class="text-body text-fg-muted">{{ __('No goods received yet.') }}</p>
     @else

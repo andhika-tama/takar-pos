@@ -89,8 +89,8 @@ class PosScreenTest extends TestCase
             'low_stock_threshold' => 5,
             'promo_ids' => [$promo->id],
             'units' => [
-                ['id' => $indomie->baseUnit()->id, 'name' => 'pcs', 'factor' => 1, 'sell_price' => 3500, 'barcode' => '899'.$indomie->id],
-                ['id' => $dus->id, 'name' => 'dus', 'factor' => 24, 'sell_price' => 80000, 'barcode' => null],
+                ['id' => $indomie->baseUnit()->id, 'name' => 'pcs', 'factor' => 1, 'sell_price' => 3500, 'tiers' => [], 'barcode' => '899'.$indomie->id],
+                ['id' => $dus->id, 'name' => 'dus', 'factor' => 24, 'sell_price' => 80000, 'tiers' => [], 'barcode' => null],
             ],
         ], $catalog['products'][0]);
         $this->assertEqualsCanonicalizing(['8990001', '8990002'], $catalog['inactive_barcodes']); // a deactivated product's unit and a deactivated unit
@@ -228,13 +228,13 @@ class PosScreenTest extends TestCase
         $response = $this->checkout($this->body($teh))->assertStatus(422)->assertJsonPath('reason', 'promo_changed');
 
         $this->assertSame([
+            'unit_price' => 3500,
             'item_discount' => 700,
             'price_source' => 'promo',
             'transaction_discount_share' => 0,
             'net_total' => 6300,
             'tax_share' => 0,
             'product_unit_id' => $teh->baseUnit()->id,
-            'unit_price' => 3500,
             'promo_id' => $promo->id,
         ], $response->json('cart.lines.0'));
 

@@ -20,6 +20,27 @@ docker compose exec -it app php artisan takar:reset-owner-password
 
 Then open https://localhost (add `:8443` if you changed `HTTPS_PORT`) and sign in with username `owner`.
 
+## Backup and restore
+
+The scheduler runs `php artisan takar:backup` every night at 01:00 shop time. It writes a `pg_dump`
+file to `storage/backups` (the `backups` Docker volume) and keeps the newest 14. To back up now:
+
+```
+docker compose exec app php artisan takar:backup
+```
+
+To restore, copy the `.dump` file into the volume of a fresh install and restore it into the empty database:
+
+```
+docker compose cp takar-20261219-010000.dump app:/var/www/html/storage/backups/
+docker compose exec app php artisan takar:restore takar-20261219-010000.dump
+docker compose exec app php artisan stock:verify
+```
+
+`takar:restore {file}` refuses a database that already has products or sales; add `--force` to replace it.
+The Owner can also download the newest backup and every table as CSV from Pengaturan > Data & cadangan.
+Outside Docker, set `PG_BIN_DIR` to the folder that holds `pg_dump` and `pg_restore` (PostgreSQL 18) if they are not on the PATH.
+
 ## Tests
 
 ```

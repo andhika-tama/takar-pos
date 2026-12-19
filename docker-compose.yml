@@ -13,6 +13,8 @@ x-pos: &pos
     PHP_OPCACHE_ENABLE: "1"
   volumes:
     - appenv:/var/www/html/storage/app/env
+    # OPS-3: nightly takar:backup dumps, outside the database volume. Shared by every POS container.
+    - backups:/var/www/html/storage/backups
 
 services:
   # No published port: the host may already run its own PostgreSQL.
@@ -132,5 +134,6 @@ services:
 
 volumes:
   appenv:
+  backups:
   dbdata:
   caddydata:

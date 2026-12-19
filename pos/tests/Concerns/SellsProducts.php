@@ -29,6 +29,7 @@ trait SellsProducts
         $promos = array_map(fn (array $line) => $line[0]->product ? PromoResolver::forProduct($line[0]->product, now()) : null, $lines);
         $total = Pricing::price(array_map(fn (array $line, $promo) => [
             'unit_price' => $line[0]->sell_price,
+            'tiers' => $line[0]->tiers,
             'quantity' => $line[1],
             'base_quantity' => $line[1] * $line[0]->factor,
             'manual_discount' => $line[2] ?? null,
