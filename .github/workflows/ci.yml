@@ -41,9 +41,53 @@ jobs:
           pip install ".[dev]"
           pytest
 
-  # Enabled in Task 31.
+  # Task 31, Ruling M4-16: Playwright against the compose stack. Its database is wiped and seeded with the e2e fixtures.
   e2e:
-    if: false
     runs-on: ubuntu-latest
     steps:
-      - run: echo "Playwright goes here"
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
+      - name: Start the stack
+        run: docker compose up --build -d
+
+      - name: Wait for https://localhost/up
+        run: |
+          for i in $(seq 1 60); do
+            [ "$(curl -k -s -o /dev/null -w '%{http_code}' https://localhost/up)" = 200 ] && exit 0
+            sleep 2
+          done
+          docker compose logs
+          exit 1
+
+      - name: Trust Caddy's local CA (Chromium refuses a service worker on a page with a certificate error)
+        run: |
+          sudo apt-get install -y libnss3-tools
+          docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt caddy-root.crt
+          mkdir -p "$HOME/.pki/nssdb"
+          certutil -d "sql:$HOME/.pki/nssdb" -N --empty-password
+          certutil -d "sql:$HOME/.pki/nssdb" -A -t "C,," -n caddy-local -i caddy-root.crt
+
+      - name: Install Playwright and Chromium
+        working-directory: pos
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Playwright
+        working-directory: pos
+        env:
+          E2E_BASE_URL: https://localhost
+          E2E_ARTISAN: docker compose -f ../docker-compose.yml exec -T app php artisan
+        run: npx playwright test
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            pos/playwright-report
+            pos/test-results

@@ -173,6 +173,7 @@ export function till(deps = {}) {
             const { unsent, rejected } = this.counts;
             const t = this.text;
             const tail = unsent ? ` · ${t.status_unsent.replace(':count', unsent)}` : '';
+            if (globalThis.isSecureContext === false) return { kind: 'danger', icon: 'insecure', text: t.status_insecure + tail }; // D15: no service worker or Web Lock
             if (this.syncState === 'signin') return { kind: 'danger', icon: 'signin', text: t.status_signin + tail };
             if (rejected) return { kind: 'danger', icon: 'rejected', text: t.status_rejected.replace(':count', rejected) + tail };
             if (this.staleHours) return { kind: 'warning', icon: 'stale', text: t.status_stale.replace(':hours', this.staleHours) + tail };

@@ -27,6 +27,9 @@ use Illuminate\Support\Facades\Route;
 
 // Every route must also be listed in tests/Feature/RoleMatrixTest.php.
 
+// OFF-1, OFF-7: public, so the service worker (public/sw.js) can keep it and show it for any page opened offline.
+Route::view('/offline', 'offline')->name('offline');
+
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store']);

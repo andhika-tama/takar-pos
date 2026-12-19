@@ -37,6 +37,7 @@ class RoleMatrixTest extends TestCase
      */
     private const ROUTES = [
         ['GET', '/up', 200, 200, 200, 200],
+        ['GET', '/offline', 200, 200, 200, 200],
         ['GET', '/login', 200, '/', '/', '/'],
         ['POST', '/login', 302, '/', '/', '/'],
         ['POST', '/logout', '/login', '/login', '/login', '/login'],

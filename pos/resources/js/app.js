@@ -10,6 +10,19 @@ import { guardUnsent } from "./till/sync.js";
 // so the guard runs before Livewire's wire:submit; forms opt in with data-unsent-guard="<refusal message>".
 document.addEventListener('submit', (event) => guardUnsent(event, async () => createOutbox(await openTillDb()).counts()), true);
 
+// OFF-1, OFF-13: the service worker keeps the till for offline use (public/sw.js). Only in a secure context (D15).
+if (navigator.serviceWorker) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    // The worker keeps what it serves. A page it did not serve (the first visit, a page that loaded while the worker was
+    // still starting, or one open while a new worker took over) hands it this page's address and files instead.
+    const handOver = (worker) => worker?.postMessage({
+        page: location.pathname,
+        files: [...document.querySelectorAll('script[src], link[href]')].map((el) => el.src || el.href),
+    });
+    if (!(performance.getEntriesByType('navigation')[0]?.workerStart > 0)) navigator.serviceWorker.ready.then((reg) => handOver(reg.active));
+    navigator.serviceWorker.addEventListener('controllerchange', () => handOver(navigator.serviceWorker.controller));
+}
+
 // The till page (GET /pos). Alpine comes with Livewire and starts on DOMContentLoaded, after this module has run.
 document.addEventListener('alpine:init', () => window.Alpine.data('till', till));
 

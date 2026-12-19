@@ -21,6 +21,7 @@
                 <span x-show="status.kind !== 'online'" x-cloak
                     :class="{ 'bg-danger-subtle text-danger': status.kind === 'danger', 'bg-warning-subtle text-warning': status.kind === 'warning', 'bg-surface-muted text-fg': status.kind === 'neutral' }"
                     class="inline-flex min-w-0 items-center gap-1 rounded-sm px-2 py-0.5">
+                    <x-icon.triangle-alert x-show="status.icon === 'insecure'" class="size-4 shrink-0" />
                     <x-icon.lock x-show="status.icon === 'signin'" class="size-4 shrink-0" />
                     <x-icon.circle-x x-show="status.icon === 'rejected'" class="size-4 shrink-0" />
                     <x-icon.clock x-show="status.icon === 'stale'" class="size-4 shrink-0" />
@@ -329,6 +330,9 @@
             </button>
         </div>
         <div class="flex flex-col gap-3 p-4">
+            <p x-show="!window.isSecureContext" x-cloak role="alert" class="flex gap-2 rounded-md bg-danger-subtle p-3 text-body text-danger">
+                <x-icon.triangle-alert class="size-5 shrink-0" />{{ __('This page is not open over HTTPS, so offline selling, the camera scanner and Bluetooth printing are off. Open the till with an https:// address.') }}
+            </p>
             <div x-show="syncState === 'signin'" x-cloak role="alert" class="flex flex-col gap-1 rounded-md bg-danger-subtle p-3 text-body text-danger">
                 <p class="flex gap-2"><x-icon.lock class="size-5 shrink-0" />{{ __('The session has ended. Sign in again so the sales can be sent.') }}</p>
                 <a href="{{ route('login') }}" class="flex h-11 items-center self-start text-label underline underline-offset-4">{{ __('Sign in again') }}</a>
@@ -442,6 +446,7 @@
         'status_rejected' => __(':count rejected'),
         'status_stale' => __('Data :hours hours old'),
         'status_signin' => __('Sign in again'),
+        'status_insecure' => __('Offline off: open with https'),
         'needs_connection' => __('This needs a connection. Try again when you are online.'),
         'print_offline' => __('Until it is sent, this sale prints over Bluetooth only.'),
         // OFF-9: why the server rejected a sale, by its reason_code.

@@ -1,0 +1,300 @@
+// Task 31: OFF-1, OFF-3, OFF-13, SELL-10, SELL-11, SC-2, SC-3, SC-15, Review Focus 3, and the Task 29 browser carries.
+import { chromium, expect, test } from '@playwright/test';
+import { artisan, BASE_URL, LOCAL } from './env.js';
+import { cartBar, drained, expectRecordedOnce, outbox, product, sell, serverKeys, signIn, tillReady } from './till.js';
+
+const PHONE = { width: 360, height: 740 };
+const SMALL = { width: 360, height: 560 }; // DESIGN.md: the hard minimum for SELL-10
+
+/** A browser profile on disk, so closing and reopening keeps IndexedDB, the service worker and its cache. */
+const device = (dir, options = {}) => chromium.launchPersistentContext(dir, { baseURL: BASE_URL, viewport: PHONE, ignoreHTTPSErrors: true, ...options });
+
+const status = (page) => page.locator('header [role=status] > span:visible');
+
+test('OFF-1, SC-3: five sales made offline reach the server once each when the network returns', async ({ page, context }) => {
+    await signIn(page);
+    await tillReady(page);
+    const before = (await serverKeys()).length;
+
+    await context.setOffline(true);
+    for (const names of [['Teh Botol'], ['Indomie Goreng', 'Gula 1kg'], ['Produk 01'], ['Teh Botol', 'Teh Botol'], ['Produk 02']]) {
+        expect(await sell(page, names)).toMatch(/^OFF-[0-9A-F]{8}$/);
+    }
+    await expect(status(page)).toHaveText('Offline · 5 belum terkirim');
+    const keys = (await outbox(page)).map((s) => s.key);
+    expect(keys).toHaveLength(5);
+
+    await context.setOffline(false);
+    await drained(page);
+    await expect(status(page)).toHaveText('Online');
+    const recorded = await serverKeys();
+    expectRecordedOnce(keys, recorded);
+    expect(recorded).toHaveLength(before + 5);
+});
+
+test('OFF-3: unsent sales survive closing and reopening the browser', async ({}, testInfo) => {
+    const dir = testInfo.outputPath('profile');
+    let browser = await device(dir);
+    let page = browser.pages()[0];
+    await signIn(page);
+    await tillReady(page);
+    await browser.setOffline(true);
+    await sell(page, ['Teh Botol']);
+    await sell(page, ['Gula 1kg']);
+    const keys = (await outbox(page)).map((s) => s.key);
+    await browser.close();
+
+    browser = await device(dir, { offline: true });
+    page = browser.pages()[0];
+    await page.goto('/pos');
+    await expect(product(page, 'Teh Botol')).toBeVisible();
+    await expect(status(page)).toHaveText('Offline · 2 belum terkirim');
+    expect((await outbox(page)).map((s) => s.key)).toEqual(keys);
+
+    await browser.setOffline(false);
+    await drained(page);
+    expectRecordedOnce(keys, await serverKeys());
+    await browser.close();
+});
+
+test('SC-15, OFF-13: after a restart with no network and no session, the till opens from cache and sells; sign-in sends it', async ({}, testInfo) => {
+    const dir = testInfo.outputPath('profile');
+    let browser = await device(dir);
+    let page = browser.pages()[0];
+    await signIn(page);
+    await tillReady(page);
+    await browser.close();
+
+    browser = await device(dir, { offline: true });
+    await browser.clearCookies(); // the session is gone as well
+    page = browser.pages()[0];
+    await page.goto('/pos');
+    await expect(page).toHaveURL(/\/pos$/);
+    expect(await sell(page, ['Indomie Goreng'])).toMatch(/^OFF-/);
+    const [{ key }] = await outbox(page);
+
+    // Syncing needs a valid session: back online the till asks to sign in again and keeps the sale.
+    await browser.setOffline(false);
+    await expect(status(page)).toHaveText('Masuk lagi · 1 belum terkirim');
+    expect(await outbox(page)).toHaveLength(1);
+    await signIn(page);
+    await drained(page);
+    expectRecordedOnce([key], await serverKeys());
+    await browser.close();
+});
+
+test('OFF-1, OFF-7: a till never opened on this device says to connect once first; other pages offline need a connection', async ({ page, context }) => {
+    await page.goto('/login'); // the sign-in page installs the service worker, which keeps /offline
+    await expect.poll(() => page.evaluate(async () => !!(await caches.match('/offline')))).toBe(true);
+    await context.setOffline(true);
+
+    await page.goto('/pos');
+    await expect(page.getByText(/sambungkan sekali dulu/i)).toBeVisible();
+    await expect(page.getByText('Tidak ada koneksi. Halaman ini butuh internet.')).toBeVisible();
+
+    await page.goto('/sales');
+    await expect(page.getByText('Tidak ada koneksi. Halaman ini butuh internet.')).toBeVisible();
+});
+
+test.describe('D15: plain HTTP on a shop address', () => {
+    test.skip(!LOCAL, 'the compose stack only answers HTTPS');
+    test.use({ baseURL: 'http://takar.test:8001' }); // playwright.config.js maps takar.test to 127.0.0.1
+
+    test('the till warns that offline selling, camera and Bluetooth need HTTPS, and still sells online', async ({ page }) => {
+        await signIn(page);
+        await expect(product(page, 'Teh Botol')).toBeVisible();
+        expect(await page.evaluate(() => [window.isSecureContext, 'serviceWorker' in navigator])).toEqual([false, false]);
+        await expect(status(page)).toHaveText('Offline mati: buka lewat https');
+        await page.locator('header button[popovertarget=till-status]').click();
+        await expect(page.getByText(/Halaman ini tidak dibuka lewat HTTPS/)).toBeVisible();
+        await page.keyboard.press('Escape');
+        expect(await sell(page, ['Gula 1kg'])).toMatch(/^TRX-/);
+    });
+});
+
+test.describe('Review Focus 3: the till reloaded', () => {
+    test('mid-sale: the cart comes back cleanly empty and nothing was recorded', async ({ page }) => {
+        await signIn(page);
+        await tillReady(page);
+        const before = (await serverKeys()).length;
+        await product(page, 'Teh Botol').click();
+        await product(page, 'Gula 1kg').click();
+        await page.getByRole('button', { name: /^Bayar Rp/ }).click();
+        await page.reload();
+        await expect(product(page, 'Teh Botol')).toBeVisible();
+        await expect(page.getByRole('button', { name: /^Bayar Rp/ })).toBeHidden();
+        expect(await outbox(page)).toEqual([]);
+        expect(await serverKeys()).toHaveLength(before);
+    });
+
+    test('after queueing, and again when the answer to its sync was lost: sent once, never lost', async ({ page, context }) => {
+        await signIn(page);
+        await tillReady(page);
+        const before = (await serverKeys()).length;
+        await context.setOffline(true);
+        await sell(page, ['Produk 03']);
+        const queued = await outbox(page);
+        await page.reload();
+        await expect(product(page, 'Teh Botol')).toBeVisible();
+        expect(await outbox(page)).toEqual(queued);
+
+        // The server records the first sync, but its answer never arrives; the till is reloaded before it retries.
+        let lost = false;
+        await page.route('**/api/sync/sales', async (route) => {
+            if (lost) return route.continue();
+            lost = true;
+            await route.fetch();
+            await route.abort();
+        });
+        await context.setOffline(false);
+        await expect.poll(() => lost).toBe(true);
+        await page.reload();
+        await drained(page);
+        const recorded = await serverKeys();
+        expectRecordedOnce([queued[0].key], recorded);
+        expect(recorded).toHaveLength(before + 1);
+    });
+});
+
+test.describe('SELL-10, SELL-11: the till at 360 px', () => {
+    test.use({ viewport: SMALL });
+
+    test('a 30-line cart keeps the total, change and pay buttons on screen', async ({ page }) => {
+        await signIn(page);
+        await tillReady(page);
+        for (let i = 1; i <= 30; i++) await product(page, `Produk ${String(i).padStart(2, '0')}`).click();
+        await cartBar(page).click(); // the cart bar opens the cart
+        await expect(page.getByRole('heading', { name: 'Keranjang · 30 barang' })).toBeVisible();
+        await expect(page.locator('aside').getByText('Total', { exact: true }).filter({ visible: true })).toBeInViewport();
+        await expect(page.locator('aside').getByRole('button', { name: 'Bayar', exact: true })).toBeInViewport();
+        await page.locator('aside').getByRole('button', { name: 'Bayar', exact: true }).click();
+        await page.getByRole('button', { name: 'Uang pas' }).click();
+        await expect(page.getByText('Kembalian')).toBeInViewport();
+        await expect(page.getByRole('button', { name: 'Selesaikan' })).toBeInViewport();
+        await expect(page.locator('aside').getByText('Total', { exact: true }).filter({ visible: true })).toBeInViewport();
+    });
+
+    test('a three-item cash sale needs no scrolling, and every till target is at least 44 × 44 px', async ({ page }) => {
+        await signIn(page);
+        await tillReady(page);
+        const tap = async (locator) => {
+            await expect(locator).toBeInViewport({ ratio: 1 });
+            await locator.click();
+        };
+        await targetsAtLeast44(page);
+        for (const name of ['Gula 1kg', 'Indomie Goreng', 'Produk 01']) await tap(product(page, name)); // the top of the list
+        await cartBar(page).click();
+        await targetsAtLeast44(page);
+        await tap(page.locator('aside').getByRole('button', { name: 'Bayar', exact: true }));
+        await targetsAtLeast44(page);
+        await tap(page.getByRole('button', { name: 'Uang pas' }));
+        await expect(page.getByText('Kembalian')).toBeInViewport();
+        await tap(page.getByRole('button', { name: 'Selesaikan' }));
+        await expect(page.getByText('Transaksi berhasil')).toBeInViewport();
+        await targetsAtLeast44(page);
+        expect(await page.evaluate(() => [document.scrollingElement.scrollTop, document.scrollingElement.scrollHeight <= innerHeight])).toEqual([0, true]);
+    });
+
+    test('Task 29: the status sheet fits at 360 px', async ({ page, context }) => {
+        await signIn(page);
+        await tillReady(page);
+        await context.setOffline(true);
+        for (let i = 0; i < 3; i++) await sell(page, ['Produk 04']);
+        await page.locator('header button[popovertarget=till-status]').click();
+        const sheet = page.locator('#till-status');
+        await expect(sheet.getByRole('heading', { name: 'Transaksi di perangkat ini' })).toBeVisible();
+        const box = await sheet.boundingBox();
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(SMALL.width);
+        expect(box.height).toBeLessThanOrEqual(SMALL.height);
+        expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await expect(sheet.getByRole('button', { name: 'Tutup' })).toBeInViewport();
+        await targetsAtLeast44(page, '#till-status');
+        await context.setOffline(false);
+        await drained(page);
+    });
+});
+
+/** Every visible control in the till (or in `scope`) is at least 44 × 44 px; a checkbox counts by its label. */
+async function targetsAtLeast44(page, scope = 'body') {
+    const small = await page.locator(scope).evaluate((root) => [...root.querySelectorAll('button, a[href], input, select, textarea')]
+        .map((el) => (el.type === 'checkbox' ? el.closest('label') : el))
+        .filter((el) => el.checkVisibility() && el.closest('[popover]:not(:popover-open)') === null)
+        .map((el) => [el.textContent.trim() || el.getAttribute('aria-label') || el.outerHTML.slice(0, 60), el.getBoundingClientRect()])
+        .filter(([, r]) => r.width < 44 || r.height < 44)
+        .map(([name, r]) => `${name} ${Math.round(r.width)}×${Math.round(r.height)}`));
+    expect(small).toEqual([]);
+}
+
+test.describe('Task 29 on one device', () => {
+    test('two till tabs send each queued sale once (Web Lock)', async ({ context }) => {
+        const a = await context.newPage();
+        await signIn(a);
+        await tillReady(a);
+        const b = await context.newPage();
+        await b.goto('/pos');
+        await tillReady(b);
+        const before = (await serverKeys()).length;
+
+        await context.setOffline(true);
+        for (let i = 0; i < 3; i++) await sell(a, ['Produk 05']);
+        for (let i = 0; i < 2; i++) await sell(b, ['Produk 06']);
+        const keys = (await outbox(a)).map((s) => s.key);
+        expect(keys).toHaveLength(5);
+
+        const posted = [];
+        context.on('request', (request) => {
+            if (request.url().endsWith('/api/sync/sales')) posted.push(request.postDataJSON().checkout_key);
+        });
+        await context.setOffline(false);
+        await drained(a);
+        await expect.poll(() => posted.length).toBe(5);
+        expect(posted.toSorted()).toEqual(keys.toSorted());
+        const recorded = await serverKeys();
+        expectRecordedOnce(keys, recorded);
+        expect(recorded).toHaveLength(before + 5);
+    });
+
+    test('sign-out is refused while a sale is unsent, and goes through once it is sent', async ({ page, context }) => {
+        await signIn(page);
+        await tillReady(page);
+        await context.setOffline(true);
+        await sell(page, ['Produk 07']);
+        await page.getByRole('button', { name: 'Menu' }).click();
+        await page.getByRole('button', { name: 'Keluar' }).click();
+        await expect(page.getByText('Keluar tidak bisa: 1 transaksi belum terkirim.')).toBeVisible();
+        await expect(page).toHaveURL(/\/pos$/);
+
+        await context.setOffline(false);
+        await drained(page);
+        await page.getByRole('button', { name: 'Keluar' }).click();
+        await page.waitForURL('**/login');
+    });
+});
+
+test('SC-2: 100 sales on 2 devices with 10 network cuts; every sale is recorded once and the ledger matches stock', async ({ browser }) => {
+    test.setTimeout(600_000);
+    const before = (await serverKeys()).length;
+    const devices = await Promise.all([0, 1].map(async () => {
+        const context = await browser.newContext({ viewport: PHONE });
+        const page = await context.newPage();
+        await signIn(page);
+        await tillReady(page);
+        return { context, page };
+    }));
+
+    // Each device makes 50 sales and cuts its network 5 times, for 5 sales each time; both run at once.
+    const run = async ({ context, page }, d) => {
+        for (let i = 0; i < 50; i++) {
+            if (i % 10 === 2) await context.setOffline(true);
+            if (i % 10 === 7) await context.setOffline(false);
+            await sell(page, [['Teh Botol', 'Indomie Goreng', 'Gula 1kg', `Produk ${String(10 + d).padStart(2, '0')}`][i % 4], 'Teh Botol']);
+        }
+    };
+    await Promise.all(devices.map(run));
+    for (const { page } of devices) await drained(page, 120_000);
+
+    expect(await serverKeys()).toHaveLength(before + 100);
+    artisan('stock:verify'); // throws when it exits 1: a product's on-hand differs from its ledger sum
+    for (const { context } of devices) await context.close();
+});
