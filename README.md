@@ -1,6 +1,7 @@
 # Takar
 
 Takar is a self-hosted kasir (POS), stock and restock-advice web app for one small shop.
+It sells offline, tracks stock in one base unit (pcs) with dus/renceng on top, advises what to restock, and keeps the shop's data on the shop's own server.
 
 ## Run
 
@@ -19,6 +20,42 @@ docker compose exec -it app php artisan takar:reset-owner-password
 ```
 
 Then open https://localhost (add `:8443` if you changed `HTTPS_PORT`) and sign in with username `owner`.
+The first start builds the images, so it takes a few minutes; the Owner password step needs the stack up.
+
+### Why HTTPS
+
+Offline selling (service worker), camera scanning and Bluetooth printing only work in a secure context.
+Caddy serves HTTPS for you: `localhost` uses Caddy's own local certificate (your browser warns once; accept it), and a real domain
+in `SITE_ADDRESS` gets a Let's Encrypt certificate. Plain `http://192.168.x.x` on the LAN would silently lose offline selling and the camera, so it is not supported.
+Port 80 must stay reachable for the certificate.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  till["Till (browser, Alpine.js)<br/>IndexedDB outbox + service worker"] --> caddy
+  owner["Owner screens (browser, Livewire)"] --> caddy
+  caddy["Caddy (HTTPS)"] --> app["Laravel app"]
+  app --> db[("PostgreSQL 18")]
+  worker["Queue worker"] --> db
+  scheduler["Scheduler (backup 01:00, forecast 02:00)"] --> db
+  worker -- "RefreshForecasts job only" --> forecast["Forecast service (FastAPI)"]
+```
+
+- The till and the Owner screens talk to Laravel through Caddy. The till keeps a copy of the catalog and an outbox of unsent sales on the device.
+- Only the queued `RefreshForecasts` job calls the forecast service. Selling never waits on it, and works with it stopped.
+- The scheduler container runs the nightly backup and the forecast refresh; the worker container runs queued jobs.
+
+## Offline limits
+
+After one online load, the till searches, scans, builds a cart and sells (Tunai and manual QRIS) with no connection, and prints receipts.
+A till that never loaded online must connect once first. Unsent sales go to the server by themselves, oldest first, when the connection returns.
+
+Does not work offline: voids, returns, stock changes, catalog changes and all Owner screens. Offline sales cannot exceed the device's last known stock.
+
+- **Browser data holds unsent sales.** Clearing site data, "clear browser data", or removing the home-screen app deletes sales that were not sent yet. The till asks the browser for persistent storage and warns if it is refused. It refuses sign-out while sales are unsent.
+- **After a deploy**, the service worker caches the old build until its `VERSION` (in `pos/public/sw.js`) is bumped. Bump it on every deploy; devices pick up the new build the next time they are online.
+- **Camera, offline and Bluetooth need Chrome on Android** (or another browser with `BarcodeDetector` / Web Bluetooth). The camera button is hidden where the browser lacks it.
 
 ## Demo shop
 
@@ -63,6 +100,22 @@ docker compose exec app php artisan stock:verify
 `takar:restore {file}` refuses a database that already has products or sales; add `--force` to replace it.
 The Owner can also download the newest backup and every table as CSV from Pengaturan > Data & cadangan.
 Outside Docker, set `PG_BIN_DIR` to the folder that holds `pg_dump` and `pg_restore` (PostgreSQL 18) if they are not on the PATH.
+
+## Printing
+
+Receipts are 58 mm, 32 columns. The print button writes ESC/POS to a Bluetooth LE printer from Chrome on Android; if that fails or the browser has no Web Bluetooth,
+it opens the browser print dialog. For a classic-Bluetooth (non-BLE) printer, pair it in Android, install the RawBT app and pick RawBT in Chrome's print dialog.
+**No printer has been tested on real hardware yet** (spec section 9 lists it as open). Do not assume a model works until one is recorded in `docs/printing.md`.
+
+## Barcode scanners
+
+Keyboard-mode (Bluetooth or USB) scanners work on the till with no field selected, but must send an **Enter suffix** after each code (most do by default).
+A scanner with no suffix is not detected. Hardware has not been tested yet (open item).
+
+## Operations notes
+
+- **Day closing vs reports.** Tutup kasir measures drawer cash on the day it moved. Reports measure what each sale finally earned, so a return made tomorrow lowers tomorrow's closing cash but the original sale's day in reports. The two can differ on such days; that is intended.
+- **Queue timing.** The database queue's `retry_after` is 90 seconds (`DB_QUEUE_RETRY_AFTER`), shorter than the 150-second `RefreshForecasts` timeout. With one worker (the default) this is harmless. If you run more than one worker, raise `DB_QUEUE_RETRY_AFTER` above 150, or a long forecast run may be picked up twice.
 
 ## Tests
 
