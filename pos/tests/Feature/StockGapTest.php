@@ -16,6 +16,7 @@ use App\Models\ShopSetting;
 use App\Models\StockGap;
 use App\Models\StockMovement;
 use App\Models\User;
+use App\Support\ReviewNotices;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -222,6 +223,8 @@ class StockGapTest extends TestCase
             $this->actingAs($this->owner)->get($url)->assertOk()
                 ->assertSee(__(':count open stock gaps', ['count' => 3]))->assertSee(__(':count rejected offline sales', ['count' => 2]));
         }
+        // DESIGN.md Meaning: a stock gap is a warning, a rejected sale is danger.
+        $this->assertSame(['warning', 'danger'], array_column(ReviewNotices::list(), 'tone'));
     }
 
     public function test_the_day_closing_result_and_whatsapp_data_carry_the_counts_only_when_above_zero(): void

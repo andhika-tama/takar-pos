@@ -8,7 +8,7 @@ use App\Models\StockGap;
 /** REV-3: the notice lines for open stock gaps and rejected offline sales, shown to the Owner and absent at zero. */
 final class ReviewNotices
 {
-    /** @return list<array{tone: 'warning', text: string, href: string, action: string}> */
+    /** @return list<array{tone: 'warning'|'danger', text: string, href: string, action: string}> */
     public static function list(): array
     {
         $gaps = StockGap::openCount();
@@ -20,7 +20,7 @@ final class ReviewNotices
                 'href' => route('stock.gaps'), 'action' => __('Review'),
             ] : null,
             $rejected > 0 ? [
-                'tone' => 'warning', 'text' => self::rejectedText($rejected),
+                'tone' => 'danger', 'text' => self::rejectedText($rejected), // DESIGN.md Meaning: rejected is danger
                 'href' => route('sales.rejected'), 'action' => __('Review'),
             ] : null,
         ]));
