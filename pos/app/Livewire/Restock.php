@@ -9,6 +9,7 @@ use App\Models\ForecastRun;
 use App\Models\ShopSetting;
 use App\Support\RestockReason;
 use App\Support\ReviewNotices;
+use App\Support\SlowMovers;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -69,6 +70,7 @@ class Restock extends Component
             'failed' => $latest?->status === 'failed' || $latest?->isStale() ? waktu($latest->finished_at ?? $latest->started_at, $zone) : null,
             'busy' => $this->queuedAt !== null || ($latest?->status === 'running' && ! $latest->isStale()),
             'hasRun' => $run !== null,
+            'slowMovers' => SlowMovers::list(),
             'toOrder' => $rows->where('group', 'order')->values(),
             'notPossible' => $rows->where('group', 'impossible')->values(),
             'notNeeded' => $rows->where('group', 'none')->values(),

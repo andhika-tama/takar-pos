@@ -105,7 +105,11 @@
             @forelse ($top as $row)
                 <div wire:key="top-{{ $row['product_id'] }}" class="flex flex-col gap-1">
                     <div class="flex items-baseline justify-between gap-3">
-                        <span class="text-label">{{ $row['name'] }}</span>
+                        <span class="text-label">{{ $row['name'] }}
+                            @if (isset($lowMargin[$row['product_id']]))
+                                <span class="ml-1 inline-flex items-center gap-1 rounded-sm bg-warning-subtle px-2 py-0.5 text-body-sm text-warning"><x-icon.triangle-alert class="size-4" />{{ __('Low margin') }}</span>
+                            @endif
+                        </span>
                         <span class="text-money-sm tabular-nums">{{ rupiah($row['revenue']) }}</span>
                     </div>
                     <div class="h-2 bg-surface-muted" aria-hidden="true">

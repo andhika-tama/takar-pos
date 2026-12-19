@@ -605,5 +605,15 @@
     "The database already has products or sales.": "Database sudah berisi produk atau penjualan.",
     "Restore into an empty install, or add --force to replace everything in it.": "Pulihkan ke instalasi kosong, atau tambahkan --force untuk mengganti semua isinya.",
     "Restore failed: :error": "Pemulihan gagal: :error",
-    "Backup restored. Run php artisan stock:verify to check the stock ledger.": "Cadangan dipulihkan. Jalankan php artisan stock:verify untuk memeriksa buku stok."
+    "Backup restored. Run php artisan stock:verify to check the stock ledger.": "Cadangan dipulihkan. Jalankan php artisan stock:verify untuk memeriksa buku stok.",
+    "Add at least one line.": "Tambahkan setidaknya satu baris.",
+    "Quantity must be at least 1.": "Jumlah minimal 1.",
+    "Cost cannot be negative.": "Modal tidak boleh negatif.",
+    "Low margin": "Margin rendah",
+    ":product (:unit): margin :margin. To keep the minimum, sell at :price or more.": ":product (:unit): margin :margin. Agar margin minimum terjaga, jual seharga :price atau lebih.",
+    "Slow movers": "Barang lambat laku",
+    "Slow movers (:count)": "Barang lambat laku (:count)",
+    "In stock, no sale in the last 30 days. Biggest stock value at cost first.": "Ada stok, tidak terjual dalam 30 hari terakhir. Nilai stok terbesar (harga modal) di atas.",
+    ":count in stock (base units)": ":count stok (satuan dasar)",
+    "No slow movers right now.": "Tidak ada barang lambat laku saat ini."
 }

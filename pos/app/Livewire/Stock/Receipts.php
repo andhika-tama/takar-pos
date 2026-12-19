@@ -9,6 +9,7 @@ use App\Models\ProductUnit;
 use App\Models\PurchaseReceipt;
 use App\Models\ShopSetting;
 use App\Models\Supplier;
+use App\Support\MarginGuard;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -24,6 +25,10 @@ class Receipts extends Component
 
     /** @var list<array{product_unit_id: int|string, quantity: int|string, unit_cost: int|string}> */
     public array $lines = [];
+
+    /** MRG-1: units the last receipt pushed below the minimum margin. @var list<array{product: string, unit: string, margin: string, suggested: int}> */
+    #[Locked]
+    public array $warnings = [];
 
     #[Locked]
     public bool $showForm = false;
@@ -92,13 +97,14 @@ class Receipts extends Component
             'lines.*.unit_cost' => ['required', 'integer', 'min:0', 'max:1000000000'],
         ]);
 
-        $receiveStock->handle(Supplier::findOrFail($data['supplier_id']), array_map(fn (array $line) => [
+        $receipt = $receiveStock->handle(Supplier::findOrFail($data['supplier_id']), array_map(fn (array $line) => [
             'product_unit_id' => (int) $line['product_unit_id'],
             'quantity' => (int) $line['quantity'],
             'unit_cost' => (int) $line['unit_cost'],
         ], $data['lines']), Auth::user());
 
         $this->cancel();
+        $this->warnings = $this->marginWarnings($receipt);
     }
 
     public function cancel(): void
@@ -119,6 +125,20 @@ class Receipts extends Component
             'capped' => $products->count() >= self::PRODUCT_OPTIONS,
             'timeZone' => ShopSetting::current()->time_zone,
         ])->title(__('Goods received'));
+    }
+
+    /** @return list<array{product: string, unit: string, margin: string, suggested: int}> */
+    private function marginWarnings(PurchaseReceipt $receipt): array
+    {
+        $products = Product::with('units')->findMany(ProductUnit::whereIn('id', $receipt->items()->pluck('product_unit_id'))->pluck('product_id')->unique());
+
+        return $products->flatMap(fn (Product $product) => array_map(fn (array $flag) => [
+            'product' => $product->name,
+            'unit' => $flag['unit'],
+            // Basis points shown as a percent with one decimal, without floats.
+            'margin' => ($flag['margin_bp'] < 0 ? '-' : '').intdiv(abs($flag['margin_bp']), 100).','.intdiv(abs($flag['margin_bp']) % 100, 10).'%',
+            'suggested' => $flag['suggested_price'],
+        ], MarginGuard::check($product)))->all();
     }
 
     /** @return list<int> the products of the units already chosen on the lines */
