@@ -34,6 +34,22 @@ class SyncRouteTest extends TestCase
         $this->deviceId = (string) Str::uuid();
     }
 
+    public function test_a_deactivated_kasir_gets_401_json_not_a_redirect_and_nothing_is_recorded(): void
+    {
+        $unit = $this->stocked(10, 3000);
+        $this->kasir->forceFill(['active' => false])->save();
+
+        // A redirect to the sign-in page is followed by fetch to a 200 page, which a till would read as "recorded".
+        foreach (['/api/sync/sales' => $this->body($unit, 2), '/pos/checkout' => $this->body($unit, 1)] as $url => $body) {
+            $this->actingAs($this->kasir)->postJson($url, $body)
+                ->assertUnauthorized()
+                ->assertExactJson(['message' => __('Your account has been deactivated. Ask the Owner to activate it again.')]);
+            $this->assertGuest();
+        }
+        $this->assertSame(0, Sale::count());
+        $this->assertSame(10, $unit->product->refresh()->stock_on_hand);
+    }
+
     public function test_a_new_sale_is_201_and_the_same_key_again_is_200(): void
     {
         $unit = $this->stocked(10, 3000);

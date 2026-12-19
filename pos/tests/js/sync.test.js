@@ -14,17 +14,22 @@ afterEach(() => { globalThis.fetch = realFetch; });
 const KEY = '0f8e3c1a-1111-4222-8333-444455556666';
 const sale = (key) => ({ key, body: { checkout_key: key }, products: [{ product_id: 1, base_quantity: 1 }] });
 
-// A fake fetch: answers by status in order (an Error is a network failure, a function decides from the body); records what was sent.
+// A fake fetch: answers in order (an Error is a network failure, a function decides from the body); records what was sent.
+// An answer is {status, body} (JSON), {status, html} (a page, e.g. the login page or a captive portal) or {redirect: true}:
+// what fetch gives for a 302 with redirect: 'manual' (an opaqueredirect, status 0).
+const SYNCED = { status: 'created', sale_id: 9, number: 'TRX-000009', receipt_url: '/sales/9/receipt' };
 function server(...answers) {
     const sent = [];
     const fetch = async (url, init) => {
         const body = JSON.parse(init.body);
-        sent.push({ url, body, csrf: init.headers['X-CSRF-TOKEN'] });
+        sent.push({ url, body, csrf: init.headers['X-CSRF-TOKEN'], redirect: init.redirect });
         await new Promise((r) => setTimeout(r, 1)); // a real request yields: lets a second loop race this one
         let a = answers.length > 1 ? answers.shift() : answers[0];
         if (typeof a === 'function') a = a(body);
         if (a instanceof Error) throw a;
-        return { ok: a.status < 300, status: a.status, json: async () => a.body ?? {} };
+        if (a.redirect) return { ok: false, status: 0, type: 'opaqueredirect', json: async () => { throw new SyntaxError('empty'); } };
+        const json = a.html !== undefined ? async () => { throw new SyntaxError('Unexpected token <'); } : async () => a.body ?? (a.status < 300 ? SYNCED : {});
+        return { ok: a.status >= 200 && a.status < 300, status: a.status, type: 'basic', json };
     };
     return { fetch, sent };
 }
@@ -61,8 +66,9 @@ test('5xx, 401 and 419 on checkout queue too; 401 and 419 also ask to sign in ag
 });
 
 test('2xx is an online sale and 422 a refusal: neither is queued', async () => {
-    let { fetch } = server({ status: 201, body: { number: 'TRX-000009' } });
+    let { fetch, sent } = server({ status: 201, body: { number: 'TRX-000009' } });
     assert.deepEqual(await submitSale(sale('a'), { fetch, outbox, url: '/pos/checkout', csrf: 't', online: true }), { status: 'sent', answer: { number: 'TRX-000009' } });
+    assert.equal(sent[0].redirect, 'manual'); // a redirect is seen, never followed to a 200 page
     ({ fetch } = server({ status: 422, body: { reason: 'stock' } }));
     assert.deepEqual(await submitSale(sale('b'), { fetch, outbox, url: '/pos/checkout', csrf: 't', online: true }), { status: 'refused', answer: { reason: 'stock' } });
     assert.equal(await outbox.oldest(), null);
@@ -79,6 +85,49 @@ test('a sale that cannot be stored is reported as failed, never as done', async 
     const { fetch } = server(new Error('offline'));
     const broken = { add: async () => { throw new Error('quota'); } };
     assert.deepEqual(await submitSale(sale(KEY), { fetch, outbox: broken, url: '/pos/checkout', csrf: 't', online: true }), { status: 'failed' });
+});
+
+test('a redirect on checkout (a deactivated or signed-out Kasir) queues the sale and asks to sign in again', async () => {
+    const { fetch } = server({ redirect: true });
+    assert.deepEqual(await submitSale(sale(KEY), { fetch, outbox, url: '/pos/checkout', csrf: 't', online: true }), { status: 'queued', signin: true });
+    assert.equal((await outbox.oldest()).key, KEY);
+});
+
+test('a 2xx that is not the app answer (a login or captive-portal page, or JSON without a number) queues the sale like a lost answer', async () => {
+    for (const [key, answer] of [['html', { status: 200, html: '<!doctype html><title>Masuk</title>' }], ['nonumber', { status: 200, body: {} }]]) {
+        const { fetch } = server(answer);
+        assert.deepEqual(await submitSale(sale(key), { fetch, outbox, url: '/pos/checkout', csrf: 't', online: true }), { status: 'queued', signin: false });
+    }
+    assert.deepEqual((await outbox.unsent()).map((r) => r.key), ['html', 'nonumber']);
+});
+
+test('the loop: a redirect pauses for sign-in and keeps every sale (OFF-12: never deleted unrecorded)', async () => {
+    for (const k of ['a', 'b']) await outbox.add(sale(k));
+    const { fetch, sent } = server({ redirect: true });
+    const { loop, waits } = loopWith(fetch);
+    await loop.wake();
+    assert.deepEqual([loop.state, sent.length, sent[0].redirect, waits], ['signin', 1, 'manual', []]);
+    assert.deepEqual(await outbox.counts(), { unsent: 2, rejected: 0 });
+});
+
+test('the loop: a 2xx that is not the sync answer is retried with backoff, never removed', async () => {
+    await outbox.add(sale('a'));
+    const page = { status: 200, html: '<!doctype html>' };
+    const { fetch, sent } = server(page, { status: 200, body: { status: 'created' } }, { status: 200, body: { number: 'TRX-1' } }, { status: 201 });
+    const { loop, waits } = loopWith(fetch);
+    await loop.wake();
+    assert.deepEqual(waits, [2000, 4000, 8000]);
+    assert.equal(sent.length, 4);
+    assert.equal(await outbox.oldest(), null); // removed only after the real answer
+});
+
+test('the loop: a 422 that is not the sync answer is retried, not marked rejected', async () => {
+    await outbox.add(sale('a'));
+    const { fetch } = server({ status: 422, html: '<!doctype html>' }, { status: 201 });
+    const { loop, waits } = loopWith(fetch);
+    await loop.wake();
+    assert.deepEqual(waits, [2000]);
+    assert.deepEqual(await outbox.counts(), { unsent: 0, rejected: 0 });
 });
 
 test('the loop sends oldest first, one at a time; 201 and 200 remove the sale', async () => {
