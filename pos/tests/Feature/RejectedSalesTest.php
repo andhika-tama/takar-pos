@@ -188,6 +188,18 @@ class RejectedSalesTest extends TestCase
         $this->assertSame(['count' => 0, 'total' => 0], DayClosing::sole()->lateTunai());
     }
 
+    /** Plan D23: only sales made before the count are late; one rung up after tutup kasir belongs to no closing yet. */
+    public function test_an_online_tunai_sale_after_closing_is_not_in_the_late_section(): void
+    {
+        app(CloseDay::class)->handle(CarbonImmutable::parse('2026-12-13'), 0, 0, null, $this->kasir);
+        $this->travel(5)->minutes();
+        $this->sell($this->kasir, [[$this->unit, 2]]);
+        $this->sync(1, ['sold_at' => now()->subMinute()->toIso8601String()]); // offline, but also sold after the count
+
+        $this->assertSame(['count' => 0, 'total' => 0], DayClosing::sole()->lateTunai());
+        Livewire::actingAs($this->owner)->test(\App\Livewire\DayClosing::class)->assertDontSee(__('Received after closing'));
+    }
+
     public function test_a_day_without_late_sales_shows_no_late_section(): void
     {
         $this->sell($this->kasir, [[$this->unit, 1]]);

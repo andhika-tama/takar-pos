@@ -86,8 +86,8 @@ class DayClosing extends Model
     }
 
     /**
-     * OFF-4, plan D23: Tunai sales of this business date that reached the server after the count was locked (offline sales
-     * synced late), even if voided later (that refund belongs to the void's own date). The stored count and expected cash never change; the screen adds these to the expected cash.
+     * OFF-4, plan D23: Tunai sales of this business date made before the count was locked that reached the server after it
+     * (offline sales synced late), even if voided later (that refund belongs to the void's own date). The stored count and expected cash never change; the screen adds these to the expected cash.
      *
      * @return array{count: int, total: int}
      */
@@ -95,8 +95,8 @@ class DayClosing extends Model
     {
         $late = DB::selectOne("SELECT COUNT(*) AS count, COALESCE(SUM(s.grand_total), 0) AS total
             FROM sales s JOIN payments p ON p.sale_id = s.id
-            WHERE p.method = 'tunai' AND s.sold_at >= ? AND s.sold_at < ? AND s.received_at > ?",
-            [...$this->dayRange(), $this->closed_at->toIso8601String()]);
+            WHERE p.method = 'tunai' AND s.sold_at >= ? AND s.sold_at < ? AND s.sold_at <= ? AND s.received_at > ?",
+            [...$this->dayRange(), $this->closed_at->toIso8601String(), $this->closed_at->toIso8601String()]);
 
         return ['count' => (int) $late->count, 'total' => (int) $late->total];
     }
