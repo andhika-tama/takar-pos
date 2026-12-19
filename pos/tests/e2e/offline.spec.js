@@ -308,6 +308,37 @@ test.describe('Task 29 on one device', () => {
         await page.waitForURL('**/login');
     });
 
+    test('Ruling M4-10: the tutup kasir count is refused while a sale is unsent, and goes on to the confirm once it is sent', async ({ page, context }) => {
+        await signIn(page);
+        await tillReady(page);
+        await context.setOffline(true);
+        await sell(page, ['Produk 08']);
+        await context.setOffline(false);
+        // Online again, but the sale cannot reach the server yet, so it stays unsent while the closing page is open.
+        await context.route('**/api/sync/sales', (route) => route.abort());
+        expect(await outbox(page)).toHaveLength(1);
+
+        const lockCount = async () => {
+            await page.goto('/closing');
+            await page.getByLabel('Modal awal').fill('0');
+            await page.getByLabel('Uang dihitung').fill('50000');
+            await page.getByRole('button', { name: 'Kunci hitungan' }).click();
+        };
+        await lockCount();
+        await expect(page.getByText('Tutup kasir belum bisa: 1 transaksi belum terkirim. Sambungkan internet dan tunggu sampai terkirim.')).toBeVisible();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+
+        await context.unroute('**/api/sync/sales');
+        await page.goto('/pos');
+        await drained(page);
+        await lockCount();
+        const sheet = page.getByRole('dialog', { name: 'Kunci hitungan?' });
+        await expect(sheet).toBeVisible();
+        await expect(page.getByText(/^Tutup kasir belum bisa/)).toBeHidden();
+        await sheet.getByRole('button', { name: 'Batal' }).click(); // the e2e database stays without a closing
+        await expect(sheet).toHaveCount(0);
+    });
+
     test('OFF-7: sign-out offline with nothing unsent says it needs a connection instead of the browser error page', async ({ page, context }) => {
         await signIn(page);
         await tillReady(page);
