@@ -50,7 +50,12 @@
             @if ($toOrder->isEmpty())
                 <p class="text-body text-fg-muted">{{ __('Nothing needs ordering right now.') }}</p>
             @else
-                @include('partials.restock-rows', ['rows' => $toOrder])
+                @include('partials.restock-rows', ['rows' => $toOrder, 'selectable' => true])
+                @error('selected')
+                    <p class="flex items-start gap-1 text-body-sm text-danger"><x-icon.circle-x class="mt-0.5 size-4 shrink-0" />{{ $message }}</p>
+                @enderror
+                <button type="button" wire:click="createOrders" wire:loading.attr="disabled" @disabled($selected === [])
+                    class="h-12 self-start rounded-md px-4 text-label focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary {{ $selected === [] ? 'bg-surface-muted text-fg-muted' : 'bg-primary text-on-primary active:bg-primary-strong' }}">{{ __('Create order') }}</button>
             @endif
         </section>
 

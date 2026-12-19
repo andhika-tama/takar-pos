@@ -530,5 +530,22 @@
     "Mark this rejected sale as handled?": "Tandai penjualan ditolak ini sudah ditangani?",
     "It leaves this list and the counts on the dashboard and the closing, and stays on record. This cannot be undone.": "Penjualan ini keluar dari daftar ini dan dari hitungan di beranda dan tutup kasir, tetapi tetap tercatat. Ini tidak bisa dibatalkan.",
     "Remove from this device": "Hapus dari perangkat",
-    "Remove this sale from this device? It stays rejected and is not counted in reports.": "Hapus penjualan ini dari perangkat? Penjualan tetap ditolak dan tidak masuk laporan."
+    "Remove this sale from this device? It stays rejected and is not counted in reports.": "Hapus penjualan ini dari perangkat? Penjualan tetap ditolak dan tidak masuk laporan.",
+    "Select :name": "Pilih :name",
+    "No supplier yet": "Belum ada supplier",
+    "Create order": "Buat pesanan",
+    "Tick at least one product that has a supplier.": "Centang minimal satu barang yang sudah punya supplier.",
+    "Supplier orders": "Pesanan supplier",
+    "No draft orders. Tick products on the restock advice and press Create order.": "Belum ada draf pesanan. Centang barang di saran restock lalu tekan Buat pesanan.",
+    "WhatsApp :number": "WhatsApp :number",
+    "No WhatsApp number": "Belum ada nomor WhatsApp",
+    "Minimum :count :unit": "Minimal :count :unit",
+    ":count pcs": ":count pcs",
+    "Mark as ordered": "Tandai sudah dipesan",
+    "Mark as ordered?": "Tandai sudah dipesan?",
+    "Discard draft": "Buang draf",
+    "Discard this draft?": "Buang draf ini?",
+    "The quantities are added to on-order stock. This cannot be undone.": "Jumlahnya ditambahkan ke stok dipesan. Ini tidak bisa dibatalkan.",
+    "The draft order is deleted. The restock advice stays.": "Draf pesanan dihapus. Saran restock tetap ada.",
+    "This order is already marked as ordered.": "Pesanan ini sudah ditandai dipesan."
 }

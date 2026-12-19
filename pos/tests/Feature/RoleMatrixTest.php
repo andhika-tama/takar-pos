@@ -15,6 +15,7 @@ use App\Livewire\Stock\Adjustments;
 use App\Livewire\Stock\Movements;
 use App\Livewire\Stock\Receipts;
 use App\Livewire\StockGaps;
+use App\Livewire\SupplierOrders;
 use App\Livewire\Suppliers;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -68,6 +69,7 @@ class RoleMatrixTest extends TestCase
         ['GET', '/exports/sales', '/login', 200, 403, '/login'],
         ['GET', '/exports/stock', '/login', 200, 403, '/login'],
         ['GET', '/restock', '/login', 200, 403, '/login'],
+        ['GET', '/restock/orders', '/login', 200, 403, '/login'],
     ];
 
     /** Owner-only Livewire components and every action they expose. */
@@ -85,7 +87,8 @@ class RoleMatrixTest extends TestCase
         '/stock/gaps' => [StockGaps::class, ['close', 'previousPage', 'nextPage', 'gotoPage']],
         '/stock/movements' => [Movements::class, ['previousPage', 'nextPage', 'gotoPage']],
         '/reports/omzet' => [Omzet::class, []], // the year picker is a property update; OmzetReportTest covers it
-        '/restock' => [Restock::class, ['refreshForecasts']],
+        '/restock' => [Restock::class, ['refreshForecasts', 'createOrders']],
+        '/restock/orders' => [SupplierOrders::class, ['select', 'setQuantity', 'confirmOrdered', 'markOrdered', 'confirmDiscard', 'discard', 'cancel']],
     ];
 
     public static function routeCases(): iterable

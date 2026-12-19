@@ -34,6 +34,9 @@
 <x-nav-link :href="route('restock')" :active="request()->routeIs('restock')" class="flex h-12 items-center gap-3 px-6">
     <x-icon.truck class="size-6" />{{ __('Restock advice') }}
 </x-nav-link>
+<x-nav-link :href="route('restock.orders')" :active="request()->routeIs('restock.orders')" class="flex h-12 items-center gap-3 px-6">
+    <x-icon.package-plus class="size-6" />{{ __('Supplier orders') }}
+</x-nav-link>
 
 {{-- Promo is a group of its own with one page (DESIGN.md), so it is a single top-level entry. --}}
 <x-nav-link :href="route('promos')" :active="request()->routeIs('promos')" class="mt-6 flex h-12 items-center gap-3 px-6">

@@ -54,7 +54,7 @@
                 <x-nav-link :href="route('products')" :active="request()->routeIs('products')" class="flex flex-col items-center justify-center gap-1">
                     <x-icon.package class="size-6" />{{ __('Stock') }}
                 </x-nav-link>
-                <x-nav-link :href="route('restock')" :active="request()->routeIs('restock')" class="flex flex-col items-center justify-center gap-1">
+                <x-nav-link :href="route('restock')" :active="request()->routeIs('restock', 'restock.orders')" class="flex flex-col items-center justify-center gap-1">
                     <x-icon.truck class="size-6" />{{ __('Restock') }}
                 </x-nav-link>
                 @php($moreActive = request()->routeIs('categories', 'settings', 'staff', 'suppliers', 'stock.*', 'closing', 'reports.*'))
