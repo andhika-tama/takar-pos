@@ -629,5 +629,7 @@
     "Sample data (synthetic)": "Data contoh (sintetis)",
     "The demo shop is only seeded into an empty database: this one already has products or sales.": "Toko demo hanya diisi ke database kosong: database ini sudah punya barang atau penjualan.",
     "DEMO_PASSWORD must be at least 8 characters.": "DEMO_PASSWORD minimal 8 karakter.",
-    "Demo shop seeded: :count sales.": "Toko demo terisi: :count penjualan."
+    "Demo shop seeded: :count sales.": "Toko demo terisi: :count penjualan.",
+    "Set TAKAR_DEMO=true to seed the demo shop.": "Isi TAKAR_DEMO=true untuk mengisi toko demo.",
+    "A demo offline sale was refused: :reason": "Penjualan offline demo ditolak: :reason"
 }

@@ -91,7 +91,8 @@ export function till(deps = {}) {
             // An open menu or sheet (popover) or a native dialog (SCAN-3). The done view is not locked: a scan starts the next sale.
             createDetector({ onScan: (code) => this.scan(code, this.dialogOpen()) });
             cameraSupported().then((ok) => (this.cameraOk = ok));
-            this.$watch('view', () => this.closeCamera()); // paying or leaving the sell view ends scanning
+            // Paying or leaving the sell view ends scanning; a read from the done view (tablets) starts the next sale and keeps it.
+            this.$watch('view', (view) => view !== 'sell' && view !== 'done' && this.closeCamera());
         },
 
         dialogOpen: () => !!document.querySelector('dialog[open], :popover-open'),
@@ -101,6 +102,7 @@ export function till(deps = {}) {
             if (this.refuseLocked()) return;
             this.cameraOn = true;
             this.$nextTick(() => {
+                if (!this.cameraOn || stopCamera) return; // closed meanwhile, or already running: no second stream
                 stopCamera = startCamera(this.$refs.cameraVideo, (code) => this.scan(code, this.dialogOpen()), {
                     onError: () => {
                         this.closeCamera();

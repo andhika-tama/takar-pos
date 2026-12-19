@@ -1,3 +1,8 @@
+{
+	# A browser sends no SNI for an IP address (https://192.168.1.10): pick the site certificate anyway.
+	default_sni {$SITE_ADDRESS:localhost}
+}
+
 {$SITE_ADDRESS:localhost} {
 	reverse_proxy app:8080
 }

@@ -61,17 +61,23 @@ Does not work offline: voids, returns, stock changes, catalog changes and all Ow
 
 ## Demo shop
 
-Takar can fill an empty install with a made-up warung sembako, so you can try every screen with a year of data:
+Takar can fill an empty install with a made-up warung sembako, so you can try every screen with a year of data.
+Put the demo settings in the `.env` file next to `docker-compose.yml`, so every later `docker compose up -d` keeps them
+(a variable typed in front of one command is forgotten by the next, and the demo labels would vanish while the synthetic data stays):
 
 ```
-TAKAR_DEMO=true docker compose up -d
+TAKAR_DEMO=true
+DEMO_PASSWORD=choose-a-password
 ```
 
-Outside Docker, set `TAKAR_DEMO=true` in `.env` and run `php artisan db:seed --class=DemoSeeder`.
+Then run `docker compose up -d`. `DEMO_PASSWORD` must be at least 8 characters, or setup stops and the app does not start.
+It is a demo-only secret: anyone who can run `docker inspect` on the server can read it.
+
+Outside Docker, set `TAKAR_DEMO=true` in `pos/.env` and run `php artisan db:seed --class=DemoSeeder`.
 The data is synthetic: no real shop, customer or sale is in it, and every screen says so
 (a "Demo" badge on the till and "Data contoh (sintetis)" on Owner pages while `TAKAR_DEMO=true`).
 Sign in as `owner` or `kasir` with the password from `DEMO_PASSWORD` (default `takar-demo`; it is never printed).
-The seeder refuses a database that already has products or sales, so it never mixes into a real shop.
+The seeder refuses to run unless `TAKAR_DEMO=true`, and refuses a database that already has products or sales, so it never mixes into a real shop.
 
 How the data is made (`pos/database/seeders/DemoSeeder.php`):
 

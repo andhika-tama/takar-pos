@@ -1,7 +1,7 @@
 // Task 40: SCAN-4. BarcodeDetector is stubbed (headless Chromium has none worth testing) and Chromium's fake camera
 // supplies the stream, so the whole path from camera button to cart runs, offline included.
 import { expect, test } from '@playwright/test';
-import { cartBar, signIn, tillReady } from './till.js';
+import { cartBar, product, signIn, tillReady } from './till.js';
 
 test.use({
     permissions: ['camera'],
@@ -79,4 +79,25 @@ test('a refused camera says so and closes the overlay', async ({ page }) => {
     await camera(page).click();
     await expect(page.getByText('Kamera tidak bisa dibuka. Periksa izin kamera.')).toBeVisible();
     await expect(overlay(page)).toBeHidden();
+});
+
+test.describe('on a tablet', () => {
+    test.use({ viewport: { width: 960, height: 600 } });
+
+    test('the camera opened from the done view keeps scanning into the next sale', async ({ page }) => {
+        await page.addInitScript(stubDetector);
+        await signIn(page);
+        await tillReady(page);
+        await product(page, 'Teh Botol').click();
+        await page.locator('aside').getByRole('button', { name: 'Bayar', exact: true }).click();
+        await page.getByRole('button', { name: 'Uang pas' }).click();
+        await page.getByRole('button', { name: 'Selesaikan' }).click();
+        await expect(page.getByText('Transaksi berhasil')).toBeVisible();
+
+        await camera(page).click(); // still on screen beside the done view
+        await show(page, '8991000000028'); // the first read starts the next sale
+        await expect(page.getByText('Teh Botol · 1 dus ditambahkan')).toBeVisible();
+        await expect(overlay(page)).toBeVisible();
+        expect(await page.evaluate(() => window.__tracks.some((t) => t.readyState === 'live'))).toBe(true);
+    });
 });

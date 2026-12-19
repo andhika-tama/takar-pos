@@ -34,7 +34,7 @@ class DemoSeederTest extends TestCase
         parent::setUp();
 
         $this->travelTo(CarbonImmutable::parse('2026-12-20 10:00', 'Asia/Jakarta'));
-        config(['takar.demo_sales' => self::SALES, 'takar.demo_password' => 'sandi-demo-uji']);
+        config(['takar.demo' => true, 'takar.demo_sales' => self::SALES, 'takar.demo_password' => 'sandi-demo-uji']);
     }
 
     public function test_it_seeds_a_demo_shop_whose_stock_matches_the_ledger(): void
@@ -114,6 +114,26 @@ class DemoSeederTest extends TestCase
 
         $this->assertSame(1, Sale::count());
         $this->assertFalse(User::where('username', 'kasir')->exists());
+    }
+
+    public function test_it_refuses_to_run_unless_demo_is_on(): void
+    {
+        // A fresh real install: an Owner with a password, no products or sales yet.
+        config(['takar.demo' => false]);
+        $owner = User::factory()->owner()->create(['username' => 'owner', 'password' => 'sandi-pemilik-asli']);
+        $shop = DB::table('shop_settings')->first();
+
+        try {
+            $this->seed(DemoSeeder::class);
+            $this->fail('DemoSeeder ran with TAKAR_DEMO off.');
+        } catch (RuntimeException $e) {
+            $this->assertSame(__('Set TAKAR_DEMO=true to seed the demo shop.'), $e->getMessage());
+        }
+
+        $this->assertTrue(Hash::check('sandi-pemilik-asli', $owner->fresh()->password));
+        $this->assertFalse(User::where('username', 'kasir')->exists());
+        $this->assertSame(0, Product::count());
+        $this->assertEquals($shop, DB::table('shop_settings')->first());
     }
 
     public function test_the_database_seeder_seeds_the_demo_only_when_demo_is_on(): void

@@ -32,7 +32,8 @@ use RuntimeException;
 /**
  * DEMO-1, DEMO-2: a synthetic warung sembako (docs/seed-generator.md). A year of history is bulk-inserted, priced by
  * Pricing with exact integer rupiah and every line in the ledger; the last bit (offline sync, a stock gap, a closed
- * day, the promos) goes through the real actions. Refuses a database that already has sales or products.
+ * day, the promos) goes through the real actions. Refuses unless TAKAR_DEMO is on, and a database that already has
+ * sales or products.
  */
 class DemoSeeder extends Seeder
 {
@@ -145,6 +146,10 @@ class DemoSeeder extends Seeder
 
     public function run(): void
     {
+        // It resets the owner account to the demo password, so only a declared demo install may run it.
+        if (! config('takar.demo')) {
+            throw new RuntimeException(__('Set TAKAR_DEMO=true to seed the demo shop.'));
+        }
         // A live shop's records must never mix with synthetic ones.
         if (! self::shopIsEmpty()) {
             throw new RuntimeException(__('The demo shop is only seeded into an empty database: this one already has products or sales.'));
@@ -434,7 +439,7 @@ class DemoSeeder extends Seeder
             foreach ($sales as $lines) {
                 $result = app(SyncOfflineSale::class)->handle($this->offlineSale($device, $lines, now()->toImmutable()->subMinutes($minutes -= 10)), $device, $this->kasir);
                 if ($result->status !== SyncResult::CREATED) {
-                    throw new RuntimeException("Demo offline sale refused: {$result->reason_code}");
+                    throw new RuntimeException(__('A demo offline sale was refused: :reason', ['reason' => $result->reason_code]));
                 }
             }
         }

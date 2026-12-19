@@ -3,7 +3,7 @@
 /*
  * SC-4: checkout p95 at the server under 500 ms, against the demo shop (50,000 seeded sales, a promo running).
  *
- *   php artisan db:seed --class=DemoSeeder   (once, into an empty database)
+ *   php artisan db:seed --class=DemoSeeder   (once, into an empty database, with TAKAR_DEMO=true)
  *   php tests/perf/checkout.php [requests=200]
  *
  * Signs in as the demo Kasir and sends real checkout requests through the HTTP kernel (session, CSRF, validation,
@@ -15,6 +15,8 @@
 use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\ShopSetting;
+use App\Models\StockMovement;
+use App\Models\User;
 use App\Support\Pricing;
 use App\Support\PromoResolver;
 use Illuminate\Contracts\Http\Kernel;
@@ -56,7 +58,7 @@ preg_match('/name="_token" value="([^"]+)"/', $page->getContent(), $m) || $fail(
 if (! $signedIn->isRedirect() || $till->getStatusCode() !== 200) {
     $fail('Could not sign in as the demo Kasir (username kasir, DEMO_PASSWORD). Seed the demo shop first.');
 }
-preg_match('/name="csrf-token" content="([^"]+)"/', $till->getContent(), $m);
+preg_match('/name="csrf-token" content="([^"]+)"/', $till->getContent(), $m) || $fail('No csrf-token meta on /pos.');
 $token = $m[1];
 
 $units = ProductUnit::with('product')->whereNull('deactivated_at')->whereHas('product', fn ($q) => $q->whereNull('deactivated_at'))->get();
@@ -66,6 +68,11 @@ $plain = $units->filter(fn ($u) => $u->factor === 1)->values();
 if ($promoted->isEmpty() || $multi->isEmpty()) {
     $fail('The demo needs a running promo and multi-unit products.');
 }
+// Enough stock for every cart, through the ledger (rolled back with the rest), so no line is ever short.
+$owner = User::where('username', 'owner')->sole();
+foreach (Product::whereIn('id', $units->pluck('product_id')->unique())->get() as $product) {
+    StockMovement::record($product, $requests * 2 * $units->max('factor'), 'adjustment', $owner, 'perf');
+}
 $settings = ShopSetting::current();
 $taxBp = $settings->tax_enabled ? $settings->tax_rate_bp : 0;
 
@@ -73,11 +80,10 @@ $before = DB::table('sales')->max('id');
 $times = [];
 $failures = 0;
 for ($i = 0; $i < $requests; $i++) {
-    // A promo line, a multi-unit line and up to two more, one line per product, each with stock to cover it.
+    // A promo line, a multi-unit line and up to two more, one line per product.
     $promoLine = $promoted->random();
     $lines = collect([$promoLine, $multi->where('product_id', '!=', $promoLine->product_id)->random(), ...$plain->random(random_int(0, 2))])
-        ->unique('product_id')->map(fn ($u) => [$u, random_int(1, 2)])
-        ->filter(fn ($l) => Product::whereKey($l[0]->product_id)->value('stock_on_hand') >= $l[1] * $l[0]->factor)->values()->all();
+        ->unique('product_id')->map(fn ($u) => [$u, random_int(1, 2)])->values()->all();
     $promos = array_map(fn ($l) => PromoResolver::forProduct($l[0]->product, now()), $lines);
     $total = Pricing::price(array_map(fn ($l, $promo) => [
         'unit_price' => $l[0]->sell_price, 'tiers' => $l[0]->tiers, 'quantity' => $l[1], 'base_quantity' => $l[1] * $l[0]->factor,
