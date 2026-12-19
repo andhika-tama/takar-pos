@@ -619,5 +619,10 @@
     "Slow movers (:count)": "Barang lambat laku (:count)",
     "In stock, no sale in the last 30 days. Biggest stock value at cost first.": "Ada stok, tidak terjual dalam 30 hari terakhir. Nilai stok terbesar (harga modal) di atas.",
     ":count in stock (base units)": ":count stok (satuan dasar)",
-    "No slow movers right now.": "Tidak ada barang lambat laku saat ini."
+    "No slow movers right now.": "Tidak ada barang lambat laku saat ini.",
+    "Send WA": "Kirim WA",
+    "Send receipt by WhatsApp": "Kirim struk lewat WhatsApp",
+    "Customer WhatsApp number (optional)": "Nomor WhatsApp pelanggan (boleh kosong)",
+    "Leave it blank to choose the contact in WhatsApp. The number is not saved.": "Kosongkan untuk memilih kontak di WhatsApp. Nomor tidak disimpan.",
+    "Enter a valid mobile number, for example 0812 3456 7890.": "Masukkan nomor HP yang benar, misalnya 0812 3456 7890."
 }

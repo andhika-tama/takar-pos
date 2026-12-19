@@ -4,6 +4,7 @@ import { createCart, cashSuggestions, parseDiscount, percentText, unitChoices } 
 import { filterProducts } from './search.js';
 import { angka, rupiah } from './money.js';
 import { receiptLines } from './receipt.js';
+import { receiptShare } from '../share/receiptShare.js';
 import { printReceipt } from '../print/escpos.js';
 import { createDetector, resolveScan } from '../scan/detector.js';
 import { cameraSupported, startCamera } from '../scan/camera.js';
@@ -62,6 +63,7 @@ export function till(deps = {}) {
         syncState: 'idle', // idle | sending | retrying | signin (the sync loop)
         persisted: true, // false: the browser refused persistent storage (D16)
         done: null,
+        shareError: false, // the typed WhatsApp number is read from its field when sent and never kept (PRIV-1)
         sound: null,
         muted: false, // scan sounds off on this device
         cameraOk: false, // SCAN-4: the browser can scan with the camera
@@ -500,15 +502,35 @@ export function till(deps = {}) {
         },
 
         // RCPT-1, M3-7(d): Bluetooth first; cancelled or unsupported opens the print dialog of the receipt page.
+        // The lines print and WhatsApp share (RCPT-2, RCPT-4): an offline sale says "belum terkirim" on both.
+        shareLines() {
+            return receiptLines(this.done.receipt, this.catalog.shop, { unsent: !!this.done.offline });
+        },
+
         print() {
-            printReceipt(receiptLines(this.done.receipt, this.catalog.shop), () => {
+            printReceipt(this.shareLines(), () => {
                 if (!this.done.receipt_url) return this.say(this.text.print_offline, 'warning'); // no receipt page until it syncs
                 const url = `${this.done.receipt_url}?print=1`;
                 if (!window.open(url, '_blank')) window.location.assign(url);
             });
         },
 
+        /** RCPT-4: opens WhatsApp with the receipt text. Works offline: it is only a link the Kasir taps. */
+        share() {
+            const { url, error } = receiptShare(this.done.receipt, this.catalog.shop, { unsent: !!this.done.offline, number: this.$refs.shareNumber.value });
+            this.shareError = !!error;
+            if (error) return;
+            if (!window.open(url, '_blank')) window.location.assign(url);
+            document.getElementById('till-share')?.hidePopover();
+        },
+
+        clearShare() {
+            if (this.$refs?.shareNumber) this.$refs.shareNumber.value = '';
+            this.shareError = false;
+        },
+
         newSale() {
+            this.clearShare();
             this.done = null;
             this.view = 'sell';
             this.query = '';

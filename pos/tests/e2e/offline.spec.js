@@ -382,3 +382,32 @@ test('SC-2: 100 sales on 2 devices with 10 network cuts; every sale is recorded 
     artisan('stock:verify'); // throws when it exits 1: a product's on-hand differs from its ledger sum
     for (const { context } of devices) await context.close();
 });
+
+test('RCPT-4: an offline sale is shared by WhatsApp with "belum terkirim", and the number is not kept', async ({ page, context }) => {
+    await page.addInitScript(() => { window.opened = []; window.open = (url) => { window.opened.push(url); return {}; }; }); // captured, not followed
+    await signIn(page);
+    await tillReady(page);
+    await context.setOffline(true);
+    await product(page, 'Teh Botol').click();
+    await page.getByRole('button', { name: /^Bayar Rp/ }).click();
+    await page.getByRole('button', { name: 'Uang pas' }).click();
+    await page.getByRole('button', { name: 'Selesaikan' }).click();
+    await expect(page.getByText('Transaksi berhasil')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Kirim WA' }).first().click();
+    const sheet = page.getByRole('dialog', { name: 'Kirim struk lewat WhatsApp' });
+    await sheet.getByLabel('Nomor WhatsApp pelanggan').fill('12345');
+    await sheet.getByRole('button', { name: 'Kirim WA' }).click();
+    await expect(sheet.getByText('Masukkan nomor HP yang benar')).toBeVisible();
+    expect(await page.evaluate(() => window.opened)).toEqual([]);
+
+    await sheet.getByLabel('Nomor WhatsApp pelanggan').fill('0812-3456-7890');
+    await sheet.getByRole('button', { name: 'Kirim WA' }).click();
+    const [url] = await page.evaluate(() => window.opened);
+    expect(url).toMatch(/^https:\/\/wa\.me\/6281234567890\?text=/);
+    expect(decodeURIComponent(url)).toContain('belum terkirim');
+    await expect(sheet).toBeHidden();
+
+    await page.getByRole('button', { name: 'Kirim WA' }).first().click();
+    await expect(sheet.getByLabel('Nomor WhatsApp pelanggan')).toHaveValue(''); // cleared when the sheet closed
+});

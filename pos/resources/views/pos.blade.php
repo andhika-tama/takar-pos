@@ -317,9 +317,14 @@
                     </template>
                     <p class="text-label tabular-nums" x-text="done?.number"></p>
                     <span x-show="done?.offline" x-cloak class="inline-flex items-center gap-1 rounded-sm bg-warning-subtle px-2 py-0.5 text-body-sm text-warning"><x-icon.clock class="size-4" />{{ __('Not sent yet') }}</span>
-                    <button type="button" @click="print()" class="mt-2 flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">
-                        <x-icon.printer class="size-5" />{{ __('Print receipt') }}
-                    </button>
+                    <div class="mt-2 flex flex-wrap justify-center gap-2">
+                        <button type="button" @click="print()" class="flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">
+                            <x-icon.printer class="size-5" />{{ __('Print receipt') }}
+                        </button>
+                        <button type="button" popovertarget="till-share" class="flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">
+                            <x-icon.send class="size-5" />{{ __('Send WA') }}
+                        </button>
+                    </div>
                 </div>
                 <div class="shrink-0 border-t border-line bg-surface pb-safe shadow-sheet">
                     <div class="flex h-20 items-center px-4">
@@ -418,6 +423,27 @@
         </div>
     </div>
 
+    {{-- RCPT-4: the receipt as WhatsApp text. The number is optional, has no name or x-model, and is cleared when the sheet closes (PRIV-1). --}}
+    <div id="till-share" popover role="dialog" aria-modal="true" aria-labelledby="till-share-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'; open || clearShare()" x-trap.noscroll="open"
+        class="inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto rounded-t-lg border-0 bg-surface p-0 pb-safe text-fg shadow-sheet backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-lg">
+        <div class="flex items-center justify-between gap-2 px-4 pt-4">
+            <h2 id="till-share-title" class="text-title">{{ __('Send receipt by WhatsApp') }}</h2>
+            <button type="button" popovertarget="till-share" popovertargetaction="hide" aria-label="{{ __('Close') }}" class="grid size-11 place-items-center rounded-md">
+                <x-icon.x class="size-6" />
+            </button>
+        </div>
+        <div class="flex flex-col gap-3 p-4">
+            <label for="share-number" class="text-label">{{ __('Customer WhatsApp number (optional)') }}</label>
+            <input id="share-number" x-ref="shareNumber" type="tel" inputmode="tel" autocomplete="off" placeholder="0812…" @input="shareError = false" :aria-invalid="shareError.toString()" aria-describedby="share-hint"
+                class="h-12 w-full rounded-md border border-line-strong bg-surface px-3 text-body">
+            <p id="share-hint" :class="shareError ? 'text-danger' : 'text-fg-muted'" class="text-body-sm" role="status"
+                x-text="shareError ? text.share_invalid : text.share_hint"></p>
+            <button type="button" @click="share()" class="flex h-14 w-full items-center justify-center gap-2 rounded-md bg-primary text-label-lg text-on-primary active:bg-primary-strong">
+                <x-icon.send class="size-5" />{{ __('Send WA') }}
+            </button>
+        </div>
+    </div>
+
     {{-- Menu: Tutup kasir and sign-out stay reachable from the till; the Owner also gets back to Beranda. --}}
     <div id="till-menu" popover role="dialog" aria-modal="true" aria-labelledby="till-menu-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'" x-trap.noscroll="open"
         class="inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto rounded-t-lg border-0 bg-surface p-0 pb-safe text-fg shadow-sheet backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-lg">
@@ -485,6 +511,8 @@
         'status_signin' => __('Sign in again'),
         'status_insecure' => __('Offline off: open with https'),
         'needs_connection' => __('This needs a connection. Try again when you are online.'),
+        'share_hint' => __('Leave it blank to choose the contact in WhatsApp. The number is not saved.'),
+        'share_invalid' => __('Enter a valid mobile number, for example 0812 3456 7890.'),
         'print_offline' => __('Until it is sent, this sale prints over Bluetooth only.'),
         // OFF-9: why the server rejected a sale, by its reason_code.
         ...collect(\App\Http\Controllers\Api\SyncSalesController::MESSAGES)->mapWithKeys(fn ($message, $code) => ["rejected_$code" => __($message)])->all(),
