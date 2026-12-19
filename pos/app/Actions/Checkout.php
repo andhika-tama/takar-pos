@@ -36,7 +36,7 @@ final class Checkout
 
         // Online sells at the current price list; an offline sale is checked against price history (SyncOfflineSale).
         $now = now();
-        $checked = CheckedSale::check($r, $units, $units->map->sell_price->all(), $now, $cashier->role === Role::Owner);
+        $checked = CheckedSale::check($r, $units, $units->map->only(['sell_price', 'tiers'])->all(), $now, $cashier->role === Role::Owner);
 
         try {
             return DB::transaction(function () use ($checked, $cashier, $now) {

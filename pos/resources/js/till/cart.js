@@ -1,4 +1,4 @@
-// The till cart (SELL-2, PROMO-5..PROMO-7, UNIT-3). Lines are keyed by product_unit_id; money is integer rupiah.
+// The till cart (SELL-2, PROMO-5..PROMO-7, UNIT-3, TIER-1..TIER-4). Lines are keyed by product_unit_id; money is integer rupiah.
 // Every change is checked against the whole cart and refused (left undone) when it breaks a rule. Methods return
 // null when the change was made, or the reason it was refused: stock, quantity, promo, discount_limit, invalid_discount.
 import { promoAt } from './offlineRules.js';
@@ -57,16 +57,18 @@ export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, ow
 
     const promoFor = (product, at = now().getTime()) => promoAt(product, { promos: allPromos }, at);
 
-    // A promo line ignores its manual discount (PROMO-5); the promo replaces it in pricing. A discount that no longer
-    // fits what it applies to (a promo started, a re-sync lowered a price) is left out and flagged, never thrown.
+    // A promo line ignores its manual discount (PROMO-5); the promo replaces it in pricing. A line whose grosir tier
+    // beat the promo is not a promo line and keeps it (TIER-4). A discount that no longer fits what it applies to (a
+    // promo started, a re-sync lowered a price) is left out and flagged, never thrown.
     function priced(ls, t) {
         const at = now().getTime();
         const inForce = ls.map((l) => promoFor(l.product, at));
         const input = ls.map((l, i) => ({
             unit_price: l.unit.sell_price,
+            tiers: l.unit.tiers ?? [], // a catalog saved before grosir prices has none
             quantity: l.quantity,
             base_quantity: l.quantity * l.unit.factor,
-            manual_discount: inForce[i] ? null : l.manual_discount,
+            manual_discount: l.manual_discount,
             promo: inForce[i] && { type: inForce[i].type, value: inForce[i].value },
         }));
         const lineInvalid = input.map((line) => {
@@ -86,7 +88,8 @@ export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, ow
             txInvalid = true;
             result = price(kept, null, taxBp);
         }
-        return { result, inForce, lineInvalid, txInvalid, invalid: txInvalid || lineInvalid.includes(true), at };
+        const promoLine = result.lines.map((l) => l.price_source === 'promo');
+        return { result, inForce, promoLine, lineInvalid, txInvalid, invalid: txInvalid || lineInvalid.includes(true), at };
     }
 
     function attempt(nextLines, nextTx) {
@@ -99,7 +102,8 @@ export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, ow
         const p = priced(nextLines, nextTx);
         if (strays(p) > strays(priced(lines, tx))) return 'invalid_discount';
         if (!owner) {
-            const lineOver = nextLines.some((l, i) => !p.inForce[i] && !p.lineInvalid[i] && overLimit(l.manual_discount, l.unit.sell_price * l.quantity, discountLimitBp));
+            // TIER-4: measured on the line at the price it is charged, the grosir tier when that applies.
+            const lineOver = nextLines.some((l, i) => !p.promoLine[i] && !p.lineInvalid[i] && overLimit(l.manual_discount, p.result.lines[i].unit_price * l.quantity, discountLimitBp));
             if (lineOver || (!p.txInvalid && overLimit(nextTx, p.result.gross_total - p.result.item_discount_total, discountLimitBp))) return 'discount_limit';
         }
 
@@ -115,10 +119,12 @@ export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, ow
         unit: l.unit,
         quantity: l.quantity,
         base_quantity: l.quantity * l.unit.factor,
-        manual_discount: p.inForce[i] ? null : l.manual_discount,
+        manual_discount: p.promoLine[i] ? null : l.manual_discount,
         discount_invalid: p.lineInvalid[i],
-        promo: p.inForce[i],
-        line_value: l.unit.sell_price * l.quantity,
+        promo: p.promoLine[i] ? p.inForce[i] : null, // a grosir tier that beat the promo shows no promo (TIER-2)
+        unit_price: p.result.lines[i].unit_price,
+        price_source: p.result.lines[i].price_source,
+        line_value: p.result.lines[i].unit_price * l.quantity,
         item_discount: p.result.lines[i].item_discount,
     }));
 
@@ -153,11 +159,11 @@ export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, ow
             return attempt(next, next.length ? tx : null);
         },
 
-        /** null clears it. A line with a promo in force takes no manual discount (PROMO-5). */
+        /** null clears it. A line the promo prices takes no manual discount (PROMO-5); a grosir tier line does (TIER-4). */
         setItemDiscount(unitId, d) {
             const line = lineOf(unitId);
             if (!line || !validDiscount(d)) return 'invalid_discount';
-            if (d && promoFor(line.product)) return 'promo';
+            if (d && priced([line], null).promoLine[0]) return 'promo';
             return attempt(lines.map((l) => (l === line ? { ...l, manual_discount: d } : l)), tx);
         },
 
@@ -204,9 +210,9 @@ export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, ow
                     lines: lines.map((l, i) => ({
                         product_unit_id: l.unit.id,
                         quantity: l.quantity,
-                        unit_price: l.unit.sell_price, // OFF-2: the price the till priced with; sync checks it, checkout ignores it
-                        promo_id: p.inForce[i]?.id ?? null, // the promo the till saw (null: none)
-                        manual_discount: p.inForce[i] ? null : l.manual_discount,
+                        unit_price: p.result.lines[i].unit_price, // OFF-2: the price the till charged (sell or grosir); sync checks it, checkout ignores it
+                        promo_id: p.inForce[i]?.id ?? null, // the promo the till saw in force (null: none), even when a grosir tier beat it
+                        manual_discount: p.promoLine[i] ? null : l.manual_discount,
                     })),
                     transaction_discount: tx,
                     payment,

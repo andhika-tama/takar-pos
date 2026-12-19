@@ -74,11 +74,7 @@ final class SyncOfflineSale
             if (! $price || ! PriceHistory::unitWasActiveAt($id, $t) || ! PriceHistory::wasActiveAt($units[$id]->product_id, $t)) {
                 return $reject(RejectedSync::UNKNOWN_PRODUCT);
             }
-            // OFF-2, D9: the till says what it charged; the server compares it with the price at t, never trusts it.
-            if ($line['unit_price'] !== $price->sell_price) {
-                return $reject(RejectedSync::PRICE_MISMATCH);
-            }
-            $prices[$id] = $price->sell_price;
+            $prices[$id] = $price->only('sell_price', 'tiers'); // TIER-3: the grosir tiers in force at t too
         }
 
         try {
@@ -86,6 +82,14 @@ final class SyncOfflineSale
             $checked = CheckedSale::check($r, $units, $prices, $t, $cashier->role === Role::Owner && $cashier->is($u));
         } catch (CheckoutRejected $e) {
             return $reject(self::REASONS[$e->reason]);
+        }
+
+        // OFF-2, D9: the till says what it charged; the server compares it with its own price at t (the sell price or
+        // the grosir tier that won the line), never trusts it.
+        foreach ($r->lines as $i => $line) {
+            if ($line['unit_price'] !== $checked->cart->lines[$i]['unit_price']) {
+                return $reject(RejectedSync::PRICE_MISMATCH);
+            }
         }
 
         try {

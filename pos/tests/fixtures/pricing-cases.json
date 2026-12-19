@@ -19,6 +19,7 @@
       "grand_total": 10000,
       "lines": [
         {
+          "unit_price": 5000,
           "item_discount": 0,
           "price_source": "normal",
           "transaction_discount_share": 0,
@@ -52,6 +53,7 @@
       "grand_total": 9000,
       "lines": [
         {
+          "unit_price": 5000,
           "item_discount": 1000,
           "price_source": "normal",
           "transaction_discount_share": 0,
@@ -85,6 +87,7 @@
       "grand_total": 13,
       "lines": [
         {
+          "unit_price": 15,
           "item_discount": 2,
           "price_source": "normal",
           "transaction_discount_share": 0,
@@ -118,6 +121,7 @@
       "grand_total": 22,
       "lines": [
         {
+          "unit_price": 25,
           "item_discount": 3,
           "price_source": "normal",
           "transaction_discount_share": 0,
@@ -151,6 +155,7 @@
       "grand_total": 899,
       "lines": [
         {
+          "unit_price": 333,
           "item_discount": 100,
           "price_source": "normal",
           "transaction_discount_share": 0,
@@ -184,6 +189,7 @@
       "grand_total": 8500,
       "lines": [
         {
+          "unit_price": 5000,
           "item_discount": 1500,
           "price_source": "normal",
           "transaction_discount_share": 0,
@@ -217,6 +223,7 @@
       "grand_total": 0,
       "lines": [
         {
+          "unit_price": 5000,
           "item_discount": 5000,
           "price_source": "normal",
           "transaction_discount_share": 0,
@@ -284,6 +291,7 @@
       "grand_total": 0,
       "lines": [
         {
+          "unit_price": 3000,
           "item_discount": 9000,
           "price_source": "normal",
           "transaction_discount_share": 0,
@@ -313,6 +321,7 @@
       "grand_total": 1,
       "lines": [
         {
+          "unit_price": 1,
           "item_discount": 0,
           "price_source": "normal",
           "transaction_discount_share": 0,
@@ -346,6 +355,7 @@
       "grand_total": 0,
       "lines": [
         {
+          "unit_price": 1,
           "item_discount": 1,
           "price_source": "normal",
           "transaction_discount_share": 0,
@@ -383,6 +393,7 @@
       "grand_total": 13500,
       "lines": [
         {
+          "unit_price": 10000,
           "item_discount": 0,
           "price_source": "normal",
           "transaction_discount_share": 1000,
@@ -390,6 +401,7 @@
           "tax_share": 0
         },
         {
+          "unit_price": 5000,
           "item_discount": 0,
           "price_source": "normal",
           "transaction_discount_share": 500,
@@ -432,6 +444,7 @@
       "grand_total": 2900,
       "lines": [
         {
+          "unit_price": 1000,
           "item_discount": 0,
           "price_source": "normal",
           "transaction_discount_share": 33,
@@ -439,6 +452,7 @@
           "tax_share": 0
         },
         {
+          "unit_price": 1000,
           "item_discount": 0,
           "price_source": "normal",
           "transaction_discount_share": 34,
@@ -446,6 +460,7 @@
           "tax_share": 0
         },
         {
+          "unit_price": 1000,
           "item_discount": 0,
           "price_source": "normal",
           "transaction_discount_share": 33,
@@ -499,6 +514,7 @@
       "grand_total": 0,
       "lines": [
         {
+          "unit_price": 7000,
           "item_discount": 0,
           "price_source": "normal",
           "transaction_discount_share": 7000,
@@ -506,6 +522,7 @@
           "tax_share": 0
         },
         {
+          "unit_price": 3000,
           "item_discount": 0,
           "price_source": "normal",
           "transaction_discount_share": 3000,
@@ -539,6 +556,7 @@
       "grand_total": 9990,
       "lines": [
         {
+          "unit_price": 10000,
           "item_discount": 1000,
           "price_source": "normal",
           "transaction_discount_share": 0,
@@ -578,6 +596,7 @@
       "grand_total": 17,
       "lines": [
         {
+          "unit_price": 5,
           "item_discount": 0,
           "price_source": "normal",
           "transaction_discount_share": 0,
@@ -585,6 +604,7 @@
           "tax_share": 1
         },
         {
+          "unit_price": 5,
           "item_discount": 0,
           "price_source": "normal",
           "transaction_discount_share": 0,
@@ -592,6 +612,7 @@
           "tax_share": 0
         },
         {
+          "unit_price": 5,
           "item_discount": 0,
           "price_source": "normal",
           "transaction_discount_share": 0,
@@ -625,6 +646,7 @@
       "grand_total": 16000,
       "lines": [
         {
+          "unit_price": 10000,
           "item_discount": 4000,
           "price_source": "promo",
           "transaction_discount_share": 0,
@@ -662,6 +684,7 @@
       "grand_total": 16000,
       "lines": [
         {
+          "unit_price": 10000,
           "item_discount": 4000,
           "price_source": "promo",
           "transaction_discount_share": 0,
@@ -695,6 +718,7 @@
       "grand_total": 48000,
       "lines": [
         {
+          "unit_price": 60000,
           "item_discount": 12000,
           "price_source": "promo",
           "transaction_discount_share": 0,
@@ -728,6 +752,7 @@
       "grand_total": 0,
       "lines": [
         {
+          "unit_price": 1000,
           "item_discount": 1000,
           "price_source": "promo",
           "transaction_discount_share": 0,
@@ -769,6 +794,7 @@
       "grand_total": 13500,
       "lines": [
         {
+          "unit_price": 10000,
           "item_discount": 1000,
           "price_source": "promo",
           "transaction_discount_share": 900,
@@ -776,6 +802,7 @@
           "tax_share": 0
         },
         {
+          "unit_price": 6000,
           "item_discount": 0,
           "price_source": "normal",
           "transaction_discount_share": 600,
@@ -821,6 +848,7 @@
       "grand_total": 32268,
       "lines": [
         {
+          "unit_price": 20000,
           "item_discount": 2000,
           "price_source": "normal",
           "transaction_discount_share": 900,
@@ -828,6 +856,7 @@
           "tax_share": 1881
         },
         {
+          "unit_price": 7000,
           "item_discount": 1400,
           "price_source": "normal",
           "transaction_discount_share": 630,
@@ -860,11 +889,340 @@
       "grand_total": 2220111000,
       "lines": [
         {
+          "unit_price": 1000000000,
           "item_discount": 0,
           "price_source": "normal",
           "transaction_discount_share": 999900000,
           "net_total": 2000100000,
           "tax_share": 220011000
+        }
+      ]
+    }
+  },
+  {
+    "name": "grosir tier reached",
+    "lines": [
+      {
+        "unit_price": 3500,
+        "quantity": 6,
+        "base_quantity": 6,
+        "tiers": [
+          {
+            "min_qty": 6,
+            "unit_price": 3200
+          },
+          {
+            "min_qty": 12,
+            "unit_price": 3000
+          }
+        ]
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 19200,
+      "item_discount_total": 0,
+      "transaction_discount_amount": 0,
+      "net_total": 19200,
+      "tax_amount": 0,
+      "grand_total": 19200,
+      "lines": [
+        {
+          "unit_price": 3200,
+          "item_discount": 0,
+          "price_source": "tier",
+          "transaction_discount_share": 0,
+          "net_total": 19200,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "grosir tier not reached",
+    "lines": [
+      {
+        "unit_price": 3500,
+        "quantity": 5,
+        "base_quantity": 5,
+        "tiers": [
+          {
+            "min_qty": 6,
+            "unit_price": 3200
+          },
+          {
+            "min_qty": 12,
+            "unit_price": 3000
+          }
+        ]
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 17500,
+      "item_discount_total": 0,
+      "transaction_discount_amount": 0,
+      "net_total": 17500,
+      "tax_amount": 0,
+      "grand_total": 17500,
+      "lines": [
+        {
+          "unit_price": 3500,
+          "item_discount": 0,
+          "price_source": "normal",
+          "transaction_discount_share": 0,
+          "net_total": 17500,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "grosir highest tier reached applies",
+    "lines": [
+      {
+        "unit_price": 3500,
+        "quantity": 13,
+        "base_quantity": 13,
+        "tiers": [
+          {
+            "min_qty": 6,
+            "unit_price": 3200
+          },
+          {
+            "min_qty": 12,
+            "unit_price": 3000
+          }
+        ]
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 39000,
+      "item_discount_total": 0,
+      "transaction_discount_amount": 0,
+      "net_total": 39000,
+      "tax_amount": 0,
+      "grand_total": 39000,
+      "lines": [
+        {
+          "unit_price": 3000,
+          "item_discount": 0,
+          "price_source": "tier",
+          "transaction_discount_share": 0,
+          "net_total": 39000,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "grosir tier total below promo total takes the tier",
+    "lines": [
+      {
+        "unit_price": 3500,
+        "quantity": 6,
+        "base_quantity": 6,
+        "tiers": [
+          {
+            "min_qty": 6,
+            "unit_price": 3000
+          }
+        ],
+        "promo": {
+          "type": "percent",
+          "value": 1000
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 18000,
+      "item_discount_total": 0,
+      "transaction_discount_amount": 0,
+      "net_total": 18000,
+      "tax_amount": 0,
+      "grand_total": 18000,
+      "lines": [
+        {
+          "unit_price": 3000,
+          "item_discount": 0,
+          "price_source": "tier",
+          "transaction_discount_share": 0,
+          "net_total": 18000,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "grosir promo total below tier total takes the promo",
+    "lines": [
+      {
+        "unit_price": 3500,
+        "quantity": 6,
+        "base_quantity": 6,
+        "tiers": [
+          {
+            "min_qty": 6,
+            "unit_price": 3400
+          }
+        ],
+        "promo": {
+          "type": "percent",
+          "value": 1000
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 21000,
+      "item_discount_total": 2100,
+      "transaction_discount_amount": 0,
+      "net_total": 18900,
+      "tax_amount": 0,
+      "grand_total": 18900,
+      "lines": [
+        {
+          "unit_price": 3500,
+          "item_discount": 2100,
+          "price_source": "promo",
+          "transaction_discount_share": 0,
+          "net_total": 18900,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "grosir tier and promo tie takes the promo",
+    "lines": [
+      {
+        "unit_price": 1000,
+        "quantity": 10,
+        "base_quantity": 10,
+        "tiers": [
+          {
+            "min_qty": 10,
+            "unit_price": 900
+          }
+        ],
+        "promo": {
+          "type": "percent",
+          "value": 1000
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 10000,
+      "item_discount_total": 1000,
+      "transaction_discount_amount": 0,
+      "net_total": 9000,
+      "tax_amount": 0,
+      "grand_total": 9000,
+      "lines": [
+        {
+          "unit_price": 1000,
+          "item_discount": 1000,
+          "price_source": "promo",
+          "transaction_discount_share": 0,
+          "net_total": 9000,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "grosir manual discount applies after the tier price",
+    "lines": [
+      {
+        "unit_price": 3500,
+        "quantity": 6,
+        "base_quantity": 6,
+        "tiers": [
+          {
+            "min_qty": 6,
+            "unit_price": 3200
+          },
+          {
+            "min_qty": 12,
+            "unit_price": 3000
+          }
+        ],
+        "manual_discount": {
+          "type": "percent",
+          "value": 1000
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 19200,
+      "item_discount_total": 1920,
+      "transaction_discount_amount": 0,
+      "net_total": 17280,
+      "tax_amount": 0,
+      "grand_total": 17280,
+      "lines": [
+        {
+          "unit_price": 3200,
+          "item_discount": 1920,
+          "price_source": "tier",
+          "transaction_discount_share": 0,
+          "net_total": 17280,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "grosir tier that beats the promo takes a manual discount",
+    "lines": [
+      {
+        "unit_price": 3500,
+        "quantity": 6,
+        "base_quantity": 6,
+        "tiers": [
+          {
+            "min_qty": 6,
+            "unit_price": 3000
+          }
+        ],
+        "promo": {
+          "type": "percent",
+          "value": 1000
+        },
+        "manual_discount": {
+          "type": "nominal",
+          "value": 1000
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 18000,
+      "item_discount_total": 1000,
+      "transaction_discount_amount": 0,
+      "net_total": 17000,
+      "tax_amount": 0,
+      "grand_total": 17000,
+      "lines": [
+        {
+          "unit_price": 3000,
+          "item_discount": 1000,
+          "price_source": "tier",
+          "transaction_discount_share": 0,
+          "net_total": 17000,
+          "tax_share": 0
         }
       ]
     }
