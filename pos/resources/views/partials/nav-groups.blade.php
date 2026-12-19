@@ -29,6 +29,9 @@
 <x-nav-link :href="route('stock.movements')" :active="request()->routeIs('stock.movements')" class="flex h-12 items-center gap-3 px-6">
     <x-icon.history class="size-6" />{{ __('Stock history') }}
 </x-nav-link>
+<x-nav-link :href="route('stock.counts')" :active="request()->routeIs('stock.counts')" class="flex h-12 items-center gap-3 px-6">
+    <x-icon.clipboard-list class="size-6" />{{ __('Stock count') }}
+</x-nav-link>
 
 <p class="px-6 pt-6 pb-2 text-body-sm text-fg-muted">{{ __('Restock') }}</p>
 <x-nav-link :href="route('restock')" :active="request()->routeIs('restock')" class="flex h-12 items-center gap-3 px-6">

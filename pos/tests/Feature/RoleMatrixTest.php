@@ -14,6 +14,7 @@ use App\Livewire\Staff;
 use App\Livewire\Stock\Adjustments;
 use App\Livewire\Stock\Movements;
 use App\Livewire\Stock\Receipts;
+use App\Livewire\StockCount;
 use App\Livewire\StockGaps;
 use App\Livewire\SupplierOrders;
 use App\Livewire\Suppliers;
@@ -63,6 +64,7 @@ class RoleMatrixTest extends TestCase
         ['GET', '/settings', '/login', 200, 403, '/login'],
         ['GET', '/stock/receipts', '/login', 200, 403, '/login'],
         ['GET', '/stock/adjustments', '/login', 200, 403, '/login'],
+        ['GET', '/stock/counts', '/login', 200, 403, '/login'],
         ['GET', '/stock/gaps', '/login', 200, 403, '/login'],
         ['GET', '/stock/movements', '/login', 200, 403, '/login'],
         ['GET', '/reports/omzet', '/login', 200, 403, '/login'],
@@ -84,6 +86,7 @@ class RoleMatrixTest extends TestCase
         '/settings' => [Settings::class, ['save']],
         '/stock/receipts' => [Receipts::class, ['create', 'addLine', 'removeLine', 'save', 'cancel']],
         '/stock/adjustments' => [Adjustments::class, ['create', 'save', 'cancel']],
+        '/stock/counts' => [StockCount::class, ['start', 'scanned', 'setCount', 'confirmFinish', 'finish', 'confirmDiscard', 'discard', 'cancel']],
         '/stock/gaps' => [StockGaps::class, ['close', 'previousPage', 'nextPage', 'gotoPage']],
         '/stock/movements' => [Movements::class, ['previousPage', 'nextPage', 'gotoPage']],
         '/reports/omzet' => [Omzet::class, []], // the year picker is a property update; OmzetReportTest covers it
