@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\DeviceController;
+use App\Http\Controllers\Api\SyncSalesController;
 use App\Http\Controllers\Api\TillSnapshotController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\CheckoutController;
@@ -40,6 +41,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/pos/checkout', CheckoutController::class)->name('pos.checkout');
     Route::get('/api/till/snapshot', TillSnapshotController::class)->name('api.till.snapshot');
     Route::post('/api/devices', [DeviceController::class, 'store'])->name('api.devices.store');
+    Route::post('/api/sync/sales', SyncSalesController::class)->name('api.sync.sales');
     Route::get('/sales/{sale}/receipt', [ReceiptController::class, 'show'])->name('sales.receipt');
     Route::livewire('/closing', DayClosing::class)->name('closing'); // Owner and Kasir; Owner-only actions check inside
 

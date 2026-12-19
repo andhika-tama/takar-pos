@@ -257,6 +257,23 @@ class SyncOfflineSaleTest extends TestCase
         $this->assertSame(0, Sale::count());
     }
 
+    public function test_a_refusal_that_loses_a_race_with_an_online_sale_of_the_key_answers_duplicate(): void
+    {
+        $unit = $this->stocked(10, 3000);
+        $payload = $this->payload([[$unit, 1, 2500]], 2500);
+        // The online sale of this key commits after the sync's first check and before its refusal is stored.
+        $online = null;
+        RejectedSync::creating(function () use (&$online, $unit, $payload) {
+            $online ??= $this->sell($this->kasir, [[$unit, 1]], ['checkout_key' => $payload['checkout_key']]);
+        });
+
+        $result = $this->sync($payload);
+
+        $this->assertSame(SyncResult::DUPLICATE, $result->status);
+        $this->assertTrue($result->sale->is($online));
+        $this->assertSame(1, Sale::count());
+    }
+
     public function test_rejected_syncs_are_insert_only(): void
     {
         $unit = $this->stocked(10, 3000);

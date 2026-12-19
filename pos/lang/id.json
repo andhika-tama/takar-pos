@@ -467,5 +467,11 @@
     "No product matches. Check the spelling, or scan its barcode.": "Tidak ada produk yang cocok. Periksa ejaannya, atau pindai barcode-nya.",
     "Name, category or barcode.": "Nama, kategori, atau barcode.",
     "Only the first matches are listed; type more to narrow.": "Hanya hasil pertama yang ditampilkan; ketik lebih lengkap untuk mempersempit.",
-    "Device :code": "Perangkat :code"
+    "Device :code": "Perangkat :code",
+    "The prices did not match the prices at the time of sale.": "Harga tidak sama dengan harga saat penjualan.",
+    "The promo did not match the promo at the time of sale.": "Promo tidak sama dengan promo saat penjualan.",
+    "The discount was above the limit at the time of sale.": "Diskon melebihi batas saat penjualan.",
+    "A product was not on sale at the time of sale.": "Ada produk yang tidak dijual saat penjualan.",
+    "The sale data is not valid.": "Data penjualan tidak valid.",
+    "This field is not accepted.": "Isian ini tidak diterima."
 }

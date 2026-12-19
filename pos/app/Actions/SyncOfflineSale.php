@@ -135,6 +135,11 @@ final class SyncOfflineSale
     /** OFF-9: the refusal is kept, so the Owner sees it and a resend of the key gets the same answer. */
     private function reject(array $payload, Device $d, CarbonImmutable $receivedAt, string $reason): SyncResult
     {
+        // An online sale of this key may have committed since handle() looked: then there is nothing to refuse.
+        if ($sale = Sale::firstWhere('checkout_key', $payload['checkout_key'])) {
+            return $this->duplicate($sale);
+        }
+
         try {
             // Its own (save)point, so losing the race below leaves any outer transaction usable.
             DB::transaction(fn () => RejectedSync::create([
@@ -151,6 +156,11 @@ final class SyncOfflineSale
 
             // A parallel request with this key was refused first: answer as it did.
             $reason = RejectedSync::where('checkout_key', $payload['checkout_key'])->value('reason_code');
+        }
+
+        // Or it may commit while the row is written. rejected_syncs is insert-only, so the row stays; the sale wins.
+        if ($sale = Sale::firstWhere('checkout_key', $payload['checkout_key'])) {
+            return $this->duplicate($sale);
         }
 
         return new SyncResult(SyncResult::REJECTED, reason_code: $reason);
