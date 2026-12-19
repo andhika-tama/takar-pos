@@ -43,6 +43,8 @@ class RoleMatrixTest extends TestCase
         ['GET', '/', '/login', 200, '/pos', '/login'], // the Dashboard; DashboardTest proves a Kasir's Livewire update gets 403
         ['GET', '/pos', '/login', 200, 200, '/login'],
         ['POST', '/pos/checkout', '/login', 302, 302, '/login'], // 302: the empty body fails validation (a redirect back), so this proves access only; PaymentTest posts valid sales as both roles
+        ['GET', '/api/till/snapshot', 401, 200, 200, '/login'], // /api paths answer JSON, so no redirect
+        ['POST', '/api/devices', 401, 422, 422, '/login'], // 422: the empty body fails validation; TillSnapshotTest registers devices as both roles
         ['GET', '/sales/{sale}/receipt', '/login', 404, 404, 404], // 404: no such sale (the model binding runs before the active check); ReceiptTest opens a real one
         ['GET', '/closing', '/login', 200, 200, '/login'], // Owner-only actions inside are covered in DayClosingTest
         ['GET', '/sales', '/login', 200, 403, '/login'],

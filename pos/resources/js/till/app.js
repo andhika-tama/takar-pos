@@ -24,7 +24,7 @@ export function till() {
     return {
         catalog: null,
         text: {},
-        urls: {}, // data-checkout-url and data-till-url on the root element
+        urls: {}, // data-checkout-url and data-snapshot-url on the root element
         rev: 0, // the cart lives outside Alpine; this counter tells the view it changed
         view: 'sell', // sell | cart | pay | done (sell and cart share the screen from 640 px)
         category: null,
@@ -52,7 +52,7 @@ export function till() {
 
         init() {
             this.text = json(document, 'till-text');
-            this.urls = { checkout: this.$el.dataset.checkoutUrl, till: this.$el.dataset.tillUrl, csrf: document.querySelector('meta[name="csrf-token"]').content };
+            this.urls = { checkout: this.$el.dataset.checkoutUrl, snapshot: this.$el.dataset.snapshotUrl, csrf: document.querySelector('meta[name="csrf-token"]').content };
             this.load(json(document, 'till-catalog'));
             window.addEventListener('online', () => (this.online = true));
             window.addEventListener('offline', () => (this.online = false));
@@ -330,8 +330,9 @@ export function till() {
         /** After price_mismatch or promo_changed: fetch the catalog again and re-price the cart, which stays as it was. */
         async reload() {
             try {
-                const html = await (await fetch(this.urls.till, { headers: { Accept: 'text/html' } })).text();
-                this.load(json(new DOMParser().parseFromString(html, 'text/html'), 'till-catalog'));
+                const res = await fetch(this.urls.snapshot, { headers: { Accept: 'application/json' } });
+                if (!res.ok) throw new Error(res.status);
+                this.load(await res.json());
             } catch {
                 this.say(this.text.no_connection, 'danger');
             }

@@ -11,7 +11,7 @@
     @livewireStyles
 </head>
 <body class="bg-canvas font-sans text-body text-fg antialiased">
-<div x-data="till" data-checkout-url="{{ route('pos.checkout') }}" data-till-url="{{ route('pos') }}" class="flex h-dvh flex-col">
+<div x-data="till" data-checkout-url="{{ route('pos.checkout') }}" data-snapshot-url="{{ route('api.till.snapshot') }}" class="flex h-dvh flex-col">
     <header class="z-10 flex h-11 shrink-0 items-center justify-between gap-2 border-b border-line bg-surface pl-2">
         <p class="flex h-11 items-center gap-2 px-2 text-body-sm">
             <span x-show="online" class="flex items-center gap-2 text-fg-muted"><span class="size-2.5 rounded-full bg-success"></span>{{ __('Online') }}</span>
