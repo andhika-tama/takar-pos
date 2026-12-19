@@ -20,6 +20,29 @@ docker compose exec -it app php artisan takar:reset-owner-password
 
 Then open https://localhost (add `:8443` if you changed `HTTPS_PORT`) and sign in with username `owner`.
 
+## Demo shop
+
+Takar can fill an empty install with a made-up warung sembako, so you can try every screen with a year of data:
+
+```
+TAKAR_DEMO=true docker compose up -d
+```
+
+Outside Docker, set `TAKAR_DEMO=true` in `.env` and run `php artisan db:seed --class=DemoSeeder`.
+The data is synthetic: no real shop, customer or sale is in it, and every screen says so
+(a "Demo" badge on the till and "Data contoh (sintetis)" on Owner pages while `TAKAR_DEMO=true`).
+Sign in as `owner` or `kasir` with the password from `DEMO_PASSWORD` (default `takar-demo`; it is never printed).
+The seeder refuses a database that already has products or sales, so it never mixes into a real shop.
+
+How the data is made (`pos/database/seeders/DemoSeeder.php`, details in `docs/seed-generator.md`):
+
+- 46 products in 10 categories from 4 suppliers; sembako lines sell as pcs, renceng and dus, four units have grosir prices, and every unit except three loose items (galon, telur, gas) has an EAN-13 barcode.
+- 50,000 sales (`DEMO_SALES`) over the last 53 weeks: more on weekends, more at the after-work peak, a Ramadan rise and a Lebaran-week spike, from a fixed random seed. Every price, discount and total is computed by the app's own pricing rules in whole rupiah, and every line is in the stock ledger.
+- Weekly supplier deliveries keep stock up; one product runs out at the end.
+- The rest goes through the real code: one past and one running promo, two tills that sync offline sales (one oversells and opens a stock gap), and yesterday closed with its cash count.
+
+Check the result with `php artisan stock:verify`. `php tests/perf/checkout.php` (from `pos/`) measures checkout at the server against the demo; it rolls back everything it sells.
+
 ## Backup and restore
 
 The scheduler runs `php artisan takar:backup` every night at 01:00 shop time. It writes a `pg_dump`

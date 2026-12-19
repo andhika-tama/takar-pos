@@ -31,6 +31,10 @@
                 </span>
             </span>
         </button>
+        @if (config('takar.demo'))
+            {{-- DEMO-2: next to the status, outside its live region; it never changes. --}}
+            <span data-demo-badge class="mr-auto shrink-0 whitespace-nowrap rounded-sm bg-surface-muted px-2 py-0.5 text-body-sm text-fg">{{ __('Demo') }}</span>
+        @endif
         <div class="flex shrink-0 items-center">
             <span class="text-body-sm">{{ auth()->user()->name }}</span>
             <button type="button" popovertarget="till-menu" aria-label="{{ __('Menu') }}" class="grid size-11 place-items-center">

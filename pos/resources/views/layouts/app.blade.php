@@ -38,6 +38,12 @@
 
         <main class="min-h-0 flex-1 overflow-y-auto p-4 lg:p-6">
             <div class="mx-auto max-w-180 lg:max-w-300">
+                @if (config('takar.demo'))
+                    {{-- DEMO-2: every Owner page says the figures are made up. --}}
+                    <p class="mb-4 flex items-start gap-2 rounded-md bg-surface-muted p-3 text-body text-fg">
+                        <x-icon.info class="mt-0.5 size-5 shrink-0" />{{ __('Sample data (synthetic)') }}
+                    </p>
+                @endif
                 {{ $slot }}
             </div>
         </main>
