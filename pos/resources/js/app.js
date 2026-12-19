@@ -62,7 +62,8 @@ document.addEventListener('click', (event) => {
 // Supplier order (ORD-2): the message preview, Kirim WA and Salin all read the order JSON the view renders (data-order).
 // The preview carries a wire:key that changes with the quantities, so Livewire replaces it and this runs again.
 document.addEventListener('alpine:init', () => window.Alpine.data('orderPreview', () => ({
-    init() { this.$el.textContent = orderText(JSON.parse(this.$el.dataset.order)); },
+    // x-text, not a hand-set textContent: Alpine reapplies it after Livewire morphs the element.
+    text() { return orderText(JSON.parse(this.$el.dataset.order)); },
 })));
 
 document.addEventListener('click', (event) => {
@@ -72,10 +73,21 @@ document.addEventListener('click', (event) => {
 
     const copy = event.target.closest('[data-copy-order]');
     if (!copy) return;
-    navigator.clipboard.writeText(orderText(JSON.parse(copy.dataset.copyOrder))).then(() => {
-        const label = copy.querySelector('[data-copy-label]');
-        const before = label.textContent;
-        label.textContent = copy.dataset.copied;
-        setTimeout(() => { label.textContent = before; }, 2000);
-    }).catch(() => {});
+    const label = copy.querySelector('[data-copy-label]');
+    const before = label.textContent;
+    copyText(orderText(JSON.parse(copy.dataset.copyOrder))).then(() => true, () => false).then((ok) => {
+        label.textContent = ok ? copy.dataset.copied : copy.dataset.failed;
+        setTimeout(() => { label.textContent = before; }, ok ? 2000 : 4000);
+    });
 });
+
+// navigator.clipboard needs a secure context; a shop on plain http://<lan-ip> falls back to a temporary textarea.
+async function copyText(text) {
+    if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
+    const area = Object.assign(document.createElement('textarea'), { value: text });
+    document.body.append(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    area.remove();
+    if (!ok) throw new Error('copy failed');
+}

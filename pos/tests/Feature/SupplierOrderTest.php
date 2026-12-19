@@ -168,11 +168,15 @@ class SupplierOrderTest extends TestCase
     {
         $with = Supplier::factory()->create(['name' => 'A Supplier', 'whatsapp' => '6281234567890']);
         $without = Supplier::factory()->create(['name' => 'B Supplier', 'whatsapp' => null]);
-        $this->create([$this->suggested($with, 24, name: 'Indomie Goreng'), $this->suggested($without, 24)]);
+        $order = $this->create([$this->suggested($with, 24, name: 'Indomie Goreng'), $this->suggested($without, 24)])->first();
+        $item = $order->items->first();
 
         Livewire::actingAs($this->owner)->test(SupplierOrders::class)
             ->assertSee('data-wa-order', false)->assertSee('data-wa-number="6281234567890"', false)
             ->assertSee('data-copy-order', false)->assertSee('Indomie Goreng')->assertSee('Kirim WA')
+            ->assertSee('&quot;quantity&quot;:1', false)
+            ->call('setQuantity', $item->id, 3)->assertSee('&quot;quantity&quot;:3', false)->assertDontSee('&quot;quantity&quot;:1,', false)
+            ->call('confirmOrdered', $order->id)->call('cancel')->assertSee('&quot;quantity&quot;:3', false)
             ->call('select', $without->id)
             ->assertDontSee('data-wa-order', false)->assertSee('data-copy-order', false)->assertSee('bg-primary text-on-primary active:bg-primary-strong', false);
     }

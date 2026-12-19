@@ -7,6 +7,8 @@ use App\Enums\Role;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductUnit;
+use App\Models\Supplier;
+use App\Models\SupplierOrder;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 
@@ -33,6 +35,12 @@ class E2eSeeder extends Seeder
         for ($i = 1; $i <= 30; $i++) {
             $this->product(sprintf('Produk %02d', $i), $sembako, 1000 + $i * 100, null);
         }
+
+        // A draft supplier order (Task 35): 2 dus of Teh Botol.
+        $supplier = Supplier::create(['name' => 'CV Maju Jaya', 'lead_time_days' => 2, 'min_order_qty' => 1, 'whatsapp' => '6281234567890']);
+        $teh->update(['supplier_id' => $supplier->id]);
+        SupplierOrder::create(['supplier_id' => $supplier->id, 'status' => 'draft', 'created_by' => $owner->id])
+            ->items()->create(['product_unit_id' => $teh->units()->where('factor', 24)->value('id'), 'quantity' => 2]);
 
         foreach (Product::all() as $product) {
             app(AdjustStock::class)->handle($product, 10000, 'Stok awal', $owner);

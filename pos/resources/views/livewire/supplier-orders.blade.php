@@ -45,14 +45,14 @@
             <div class="flex flex-col gap-1">
                 <h3 class="text-label text-fg-muted">{{ __('Message preview') }}</h3>
                 {{-- orderText() fills this in the browser; the key changes with the order so Livewire replaces it after an edit. --}}
-                <pre wire:key="preview-{{ md5($orderJson) }}" x-data="orderPreview" data-order="{{ $orderJson }}" class="whitespace-pre-wrap break-words rounded-md bg-surface-muted p-3 font-sans text-body"></pre>
+                <pre wire:key="preview-{{ md5($orderJson) }}" x-data="orderPreview" x-text="text()" data-order="{{ $orderJson }}" class="whitespace-pre-wrap break-words rounded-md bg-surface-muted p-3 font-sans text-body"></pre>
             </div>
 
             {{-- Sticky footer (DESIGN.md): Salin and Kirim WA side by side; without a valid number Salin is the primary button. --}}
             @php($waNumber = \App\Rules\WhatsAppNumber::normalize((string) $current->supplier->whatsapp))
             <div class="sticky bottom-0 z-10 -mx-4 flex flex-col gap-1 border-t border-line bg-surface p-4 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0">
                 <div class="flex gap-3 lg:max-w-120">
-                    <button type="button" wire:key="copy-{{ md5($orderJson) }}" data-copy-order="{{ $orderJson }}" data-copied="{{ __('Copied') }}"
+                    <button type="button" wire:key="copy-{{ md5($orderJson) }}" data-copy-order="{{ $orderJson }}" data-copied="{{ __('Copied') }}" data-failed="{{ __('Could not copy') }}"
                         class="flex h-12 flex-1 items-center justify-center rounded-md px-4 text-label {{ $waNumber ? 'border border-line-strong bg-surface text-fg active:bg-surface-muted' : 'bg-primary text-on-primary active:bg-primary-strong' }}">
                         <span data-copy-label>{{ __('Copy') }}</span>
                     </button>
