@@ -23,6 +23,10 @@ export const createOutbox = (db) => ({
     markRejected: (key, reason) => run(db, 'outbox', 'readwrite', (s) => s.index('key').get(key).addEventListener('success', (e) => {
         if (e.target.result) s.put({ ...e.target.result, status: 'rejected', reason });
     })),
+    // The Kasir clears a rejected sale off the device; an unsent one is never removed this way.
+    dismissRejected: (key) => run(db, 'outbox', 'readwrite', (s) => s.index('key').openCursor(key).addEventListener('success', (e) => {
+        if (e.target.result?.value.status === 'rejected') e.target.result.delete();
+    })),
     counts: async () => {
         const rows = await all(db);
         const rejected = rows.filter((r) => r.status === 'rejected').length;

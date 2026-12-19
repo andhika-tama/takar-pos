@@ -518,5 +518,17 @@
     ":count open stock gap": ":count selisih stok belum ditutup",
     ":count open stock gaps": ":count selisih stok belum ditutup",
     ":count rejected offline sale": ":count penjualan offline ditolak",
-    ":count rejected offline sales": ":count penjualan offline ditolak"
+    ":count rejected offline sales": ":count penjualan offline ditolak",
+    "Only the Owner can mark a rejected sale as handled.": "Hanya Pemilik yang bisa menandai penjualan ditolak sudah ditangani.",
+    "This rejected sale is already handled.": "Penjualan ditolak ini sudah ditangani.",
+    "Show": "Tampilkan",
+    "Not handled": "Belum ditangani",
+    "Handled": "Sudah ditangani",
+    "No handled rejected sales yet.": "Belum ada penjualan ditolak yang sudah ditangani.",
+    "Handled by :name, :time.": "Ditangani oleh :name, :time.",
+    "Mark as handled": "Sudah ditangani",
+    "Mark this rejected sale as handled?": "Tandai penjualan ditolak ini sudah ditangani?",
+    "It leaves this list and the counts on the dashboard and the closing, and stays on record. This cannot be undone.": "Penjualan ini keluar dari daftar ini dan dari hitungan di beranda dan tutup kasir, tetapi tetap tercatat. Ini tidak bisa dibatalkan.",
+    "Remove from this device": "Hapus dari perangkat",
+    "Remove this sale from this device? It stays rejected and is not counted in reports.": "Hapus penjualan ini dari perangkat? Penjualan tetap ditolak dan tidak masuk laporan."
 }

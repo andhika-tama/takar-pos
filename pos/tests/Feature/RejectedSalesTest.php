@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Actions\CloseDay;
 use App\Actions\CorrectSale;
+use App\Actions\ResolveRejectedSync;
 use App\Actions\SyncOfflineSale;
 use App\Livewire\RejectedSales;
 use App\Livewire\Sales\Index;
@@ -13,12 +14,16 @@ use App\Models\PriceChange;
 use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\RejectedSync;
+use App\Models\RejectedSyncResolution;
 use App\Models\Sale;
 use App\Models\StockMovement;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\Concerns\SellsProducts;
 use Tests\TestCase;
@@ -142,6 +147,64 @@ class RejectedSalesTest extends TestCase
         $this->reject(['checkout_key' => $sale->checkout_key, 'reason_code' => RejectedSync::DISCOUNT_LIMIT]);
 
         Livewire::actingAs($this->owner)->test(RejectedSales::class)->assertDontSee(__('The discount was above the limit at the time of sale.'));
+    }
+
+    public function test_the_owner_marks_a_rejected_sale_handled_and_it_leaves_the_open_list_and_counts(): void
+    {
+        $handled = $this->reject(['reason_code' => RejectedSync::UNKNOWN_PRODUCT]);
+        $this->reject();
+        $this->assertSame(2, RejectedSync::openCount());
+
+        Livewire::actingAs($this->owner)->test(RejectedSales::class)
+            ->call('confirmResolve', $handled->id)->assertSee(__('Mark this rejected sale as handled?'))
+            ->set('note', 'Sudah ditagih ulang')
+            ->call('resolve', $handled->id)->assertHasNoErrors()
+            ->assertDontSee(__('A product was not on sale at the time of sale.'))
+            ->assertSee(__('The prices did not match the prices at the time of sale.'))
+            // Handled ones stay viewable, with who and when.
+            ->set('resolved', true)
+            ->assertSee(__('A product was not on sale at the time of sale.'))
+            ->assertDontSee(__('The prices did not match the prices at the time of sale.'))
+            ->assertSee(__('Handled by :name, :time.', ['name' => $this->owner->name, 'time' => waktu(now(), 'Asia/Jakarta')]))
+            ->assertSee('Sudah ditagih ulang');
+
+        $resolution = RejectedSyncResolution::sole();
+        $this->assertSame([$handled->id, $this->owner->id, 'Sudah ditagih ulang'], [$resolution->rejected_sync_id, $resolution->resolved_by, $resolution->note]);
+        $this->assertTrue($resolution->resolved_at->equalTo(now()));
+        $this->assertSame(1, RejectedSync::openCount());
+        $this->assertSame(2, RejectedSync::count()); // the evidence stays
+        $audit = DB::table('audit_entries')->where('action', 'rejected_sync.resolved')->sole();
+        $this->assertSame([RejectedSync::class, $handled->id, $this->owner->id], [$audit->subject_type, $audit->subject_id, $audit->user_id]);
+    }
+
+    public function test_a_kasir_cannot_mark_a_rejected_sale_handled(): void
+    {
+        $row = $this->reject();
+
+        try {
+            app(ResolveRejectedSync::class)->handle($row, null, $this->kasir);
+            $this->fail('A Kasir marked a rejected sale handled.');
+        } catch (AuthorizationException) {
+        }
+
+        $this->assertSame(0, RejectedSyncResolution::count());
+        $this->assertSame(1, RejectedSync::openCount());
+    }
+
+    public function test_handling_twice_keeps_the_first_and_a_long_note_is_refused(): void
+    {
+        $row = $this->reject();
+        Livewire::actingAs($this->owner)->test(RejectedSales::class)
+            ->call('confirmResolve', $row->id)->set('note', str_repeat('x', 201))->call('resolve', $row->id)->assertHasErrors('note');
+        $this->assertSame(0, RejectedSyncResolution::count());
+
+        app(ResolveRejectedSync::class)->handle($row, 'Pertama', $this->owner);
+        $this->expectException(ValidationException::class);
+        try {
+            app(ResolveRejectedSync::class)->handle($row, 'Kedua', $this->owner);
+        } finally {
+            $this->assertSame('Pertama', RejectedSyncResolution::sole()->note);
+        }
     }
 
     public function test_only_the_owner_sees_rejected_sales(): void

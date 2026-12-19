@@ -56,6 +56,7 @@ export function till(deps = {}) {
         counts: { unsent: 0, rejected: 0 }, // the device outbox (OFF-11)
         unsentList: [],
         rejectedList: [],
+        dismissing: null, // the key of the rejected sale whose removal is being confirmed
         syncState: 'idle', // idle | sending | retrying | signin (the sync loop)
         persisted: true, // false: the browser refused persistent storage (D16)
         done: null,
@@ -137,6 +138,13 @@ export function till(deps = {}) {
             if (!outbox) return;
             [this.counts, this.unsentList, this.rejectedList, unsent] = await Promise.all([outbox.counts(), outbox.unsent(), outbox.rejected(), outbox.unsentQtyByProduct()]);
             this.rev++;
+        },
+
+        /** OFF-9: the Kasir clears a rejected sale off this device; the server keeps its own record. */
+        async dismissRejected(key) {
+            await outbox?.dismissRejected(key);
+            this.dismissing = null;
+            await this.refreshOutbox();
         },
 
         takeOffStock(products) {

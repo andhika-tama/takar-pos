@@ -2,31 +2,62 @@
 
 namespace App\Livewire;
 
+use App\Actions\ResolveRejectedSync;
 use App\Http\Controllers\Api\SyncSalesController;
 use App\Models\ProductUnit;
 use App\Models\RejectedSync;
 use App\Models\ShopSetting;
 use App\Models\User;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use Livewire\Component;
 use Livewire\WithPagination;
 
-/** OFF-9, REV-1: offline sales the server refused, newest first, read-only. The Owner follows up by hand. */
+/** OFF-9, REV-1: offline sales the server refused, newest first. The Owner follows up by hand, then marks each handled. */
 class RejectedSales extends Component
 {
     use WithPagination;
+
+    /** Show the handled ones instead of those still open. */
+    public bool $resolved = false;
+
+    public ?int $confirmingId = null;
+
+    public string $note = '';
 
     public function boot(): void
     {
         Gate::authorize('owner');
     }
 
+    public function updatedResolved(): void
+    {
+        $this->resetPage();
+    }
+
+    public function confirmResolve(int $id): void
+    {
+        $this->confirmingId = RejectedSync::findOrFail($id)->id;
+    }
+
+    public function resolve(int $id, ResolveRejectedSync $resolveRejectedSync): void
+    {
+        $this->validate(['note' => ['nullable', 'string', 'max:200']], [], ['note' => __('Note')]);
+        $resolveRejectedSync->handle(RejectedSync::findOrFail($id), $this->note, Auth::user());
+        $this->cancel();
+    }
+
+    public function cancel(): void
+    {
+        $this->reset('confirmingId', 'note');
+        $this->resetValidation();
+    }
+
     public function render(): View
     {
-        // A rejection that lost a race to the same sale recorded online is no longer a rejection.
-        $rejections = RejectedSync::with('device:id,label')
-            ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('sales')->whereColumn('sales.checkout_key', 'rejected_syncs.checkout_key'))
+        $rejections = RejectedSync::with(['device:id,label', 'resolution.resolvedBy:id,name'])->standing()
+            ->when($this->resolved, fn ($query) => $query->whereHas('resolution'), fn ($query) => $query->whereDoesntHave('resolution'))
             ->latest('received_at')->latest('id')
             ->paginate(20);
 

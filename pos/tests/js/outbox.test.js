@@ -42,6 +42,19 @@ test('rejected stays with reason, is skipped by oldest and unsent quantities', a
     assert.deepEqual([...(await outbox.unsentQtyByProduct())], [[1, 5], [2, 1]]);
 });
 
+test('dismissRejected removes a rejected sale from the device and never an unsent one', async () => {
+    const { outbox } = await open();
+    await outbox.add(sale('a'));
+    await outbox.add(sale('b'));
+    await outbox.markRejected('a', 'price_mismatch');
+    await outbox.dismissRejected('b'); // unsent: kept, it still has to reach the server
+    await outbox.dismissRejected('a');
+    await outbox.dismissRejected('missing');
+    assert.deepEqual(await outbox.counts(), { unsent: 1, rejected: 0 });
+    assert.deepEqual(await outbox.rejected(), []);
+    assert.equal((await outbox.oldest()).key, 'b');
+});
+
 test('unsent quantities sum per product across sales', async () => {
     const { outbox } = await open();
     await outbox.add(sale('a', [{ product_id: 1, base_quantity: 3 }]));

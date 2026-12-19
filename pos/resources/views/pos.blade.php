@@ -362,6 +362,18 @@
                             <p class="flex justify-between gap-2"><span class="text-label tabular-nums" x-text="receiptNumber(sale.key)"></span><span class="text-money-sm tabular-nums" x-text="rupiah(sale.body.client_total)"></span></p>
                             <p class="text-body-sm text-fg-muted tabular-nums" x-text="when(sale.created_at)"></p>
                             <p class="flex gap-1 text-body-sm text-danger"><x-icon.circle-x class="mt-0.5 size-4 shrink-0" /><span x-text="text['rejected_' + sale.reason] ?? text.rejected_invalid_payload"></span></p>
+                            {{-- Confirmed in place: the row is already inside a sheet, so no second sheet opens over it. --}}
+                            <button type="button" x-show="dismissing !== sale.key" @click="dismissing = sale.key; $nextTick(() => $el.nextElementSibling.querySelector('button').focus())"
+                                class="flex h-12 items-center gap-2 self-start text-label text-primary underline-offset-4 hover:underline">
+                                <x-icon.x class="size-5" />{{ __('Remove from this device') }}
+                            </button>
+                            <div x-show="dismissing === sale.key" x-cloak role="group" :aria-label="receiptNumber(sale.key)" class="mt-1 flex flex-col gap-2 rounded-md bg-danger-subtle p-3">
+                                <p class="text-body text-danger">{{ __('Remove this sale from this device? It stays rejected and is not counted in reports.') }}</p>
+                                <div class="flex gap-2">
+                                    <button type="button" @click="dismissing = null" class="h-12 flex-1 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">{{ __('Cancel') }}</button>
+                                    <button type="button" @click="dismissRejected(sale.key)" class="h-12 flex-1 rounded-md bg-danger px-4 text-label text-on-primary">{{ __('Delete') }}</button>
+                                </div>
+                            </div>
                         </li>
                     </template>
                 </ul>

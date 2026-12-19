@@ -73,7 +73,7 @@ class RoleMatrixTest extends TestCase
     /** Owner-only Livewire components and every action they expose. */
     private const OWNER_COMPONENTS = [
         '/sales' => [SalesIndex::class, ['previousPage', 'nextPage', 'gotoPage']], // the Show component is covered in SalesListTest
-        '/sales/rejected' => [RejectedSales::class, ['previousPage', 'nextPage', 'gotoPage']],
+        '/sales/rejected' => [RejectedSales::class, ['confirmResolve', 'resolve', 'cancel', 'previousPage', 'nextPage', 'gotoPage']],
         '/staff' => [Staff::class, ['create', 'edit', 'save', 'cancel', 'confirmDeactivate', 'deactivate', 'activate']],
         '/products' => [Products::class, ['create', 'edit', 'addUnit', 'removeUnit', 'save', 'cancel', 'confirmRemove', 'remove', 'activate']],
         '/categories' => [Categories::class, ['create', 'edit', 'save', 'cancel', 'confirmDelete', 'delete']],
