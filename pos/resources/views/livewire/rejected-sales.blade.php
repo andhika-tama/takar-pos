@@ -33,7 +33,7 @@
                     @endif
                     @if ($row->resolution)
                         <p class="flex items-start gap-2 text-body-sm text-success tabular-nums">
-                            <x-icon.circle-check class="size-4 shrink-0" />{{ __('Handled by :name, :time.', ['name' => $row->resolution->resolvedBy->name, 'time' => waktu($row->resolution->resolved_at, $timeZone)]) }}
+                            <x-icon.circle-check class="mt-0.5 size-4 shrink-0" />{{ __('Handled by :name, :time.', ['name' => $row->resolution->resolvedBy->name, 'time' => waktu($row->resolution->resolved_at, $timeZone)]) }}
                         </p>
                         @if ($row->resolution->note)
                             <p class="text-body-sm text-fg-muted">{{ __('Note') }}: {{ $row->resolution->note }}</p>
