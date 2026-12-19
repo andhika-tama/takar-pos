@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Actions\MarkOrderOrdered;
+use App\Models\ShopSetting;
 use App\Models\SupplierOrder;
 use App\Models\SupplierOrderItem;
 use Illuminate\Support\Facades\Gate;
@@ -88,10 +89,19 @@ class SupplierOrders extends Component
     {
         $orders = SupplierOrder::where('status', 'draft')->with(['supplier', 'items.productUnit.product.units'])->get()->sortBy('supplier.name', SORT_NATURAL | SORT_FLAG_CASE)->values();
         $current = $orders->firstWhere('supplier_id', $this->supplierId) ?? $orders->first();
+        $shop = ShopSetting::current();
 
         return view('livewire.supplier-orders', [
             'orders' => $orders,
             'current' => $current,
+            // The shape resources/js/share/orderText.js documents: quantities in purchase units.
+            'orderJson' => $current ? json_encode([
+                'shop' => $shop->business_name,
+                'date' => now($shop->time_zone)->toDateString(),
+                'items' => $current->items->map(fn ($item) => [
+                    'quantity' => $item->quantity, 'unit' => $item->productUnit->name, 'name' => $item->productUnit->product->name,
+                ])->all(),
+            ]) : null,
             'confirming' => $this->confirmingId ? $orders->firstWhere('id', $this->confirmingId) : null,
         ])->title(__('Supplier orders'));
     }

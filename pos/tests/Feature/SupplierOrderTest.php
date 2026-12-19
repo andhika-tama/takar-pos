@@ -164,6 +164,19 @@ class SupplierOrderTest extends TestCase
         $this->assertSame(4, $item->fresh()->quantity);
     }
 
+    public function test_the_order_page_offers_kirim_wa_with_a_number_and_salin_as_primary_without(): void
+    {
+        $with = Supplier::factory()->create(['name' => 'A Supplier', 'whatsapp' => '6281234567890']);
+        $without = Supplier::factory()->create(['name' => 'B Supplier', 'whatsapp' => null]);
+        $this->create([$this->suggested($with, 24, name: 'Indomie Goreng'), $this->suggested($without, 24)]);
+
+        Livewire::actingAs($this->owner)->test(SupplierOrders::class)
+            ->assertSee('data-wa-order', false)->assertSee('data-wa-number="6281234567890"', false)
+            ->assertSee('data-copy-order', false)->assertSee('Indomie Goreng')->assertSee('Kirim WA')
+            ->call('select', $without->id)
+            ->assertDontSee('data-wa-order', false)->assertSee('data-copy-order', false)->assertSee('bg-primary text-on-primary active:bg-primary-strong', false);
+    }
+
     public function test_an_ordered_order_cannot_be_edited_or_discarded(): void
     {
         $order = $this->create([$this->suggested(Supplier::factory()->create(), 48)])->first();
