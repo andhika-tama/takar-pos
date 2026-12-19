@@ -384,6 +384,8 @@ test('SC-2: 100 sales on 2 devices with 10 network cuts; every sale is recorded 
 });
 
 test('RCPT-4: an offline sale is shared by WhatsApp with "belum terkirim", and the number is not kept', async ({ page, context }) => {
+    const bodies = [];
+    page.on('request', (r) => bodies.push(`${r.url()} ${r.postData() ?? ''}`));
     await page.addInitScript(() => { window.opened = []; window.open = (url) => { window.opened.push(url); return {}; }; }); // captured, not followed
     await signIn(page);
     await tillReady(page);
@@ -410,4 +412,23 @@ test('RCPT-4: an offline sale is shared by WhatsApp with "belum terkirim", and t
 
     await page.getByRole('button', { name: 'Kirim WA' }).first().click();
     await expect(sheet.getByLabel('Nomor WhatsApp pelanggan')).toHaveValue(''); // cleared when the sheet closed
+
+    // PRIV-1: after the queued sale is synced, no request and no IndexedDB record holds the number.
+    await context.setOffline(false);
+    await drained(page);
+    const stored = await page.evaluate(() => new Promise((resolve, reject) => {
+        const open = indexedDB.open('takar-till');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+            const db = open.result;
+            const names = [...db.objectStoreNames];
+            const all = names.map((n) => new Promise((res) => { const g = db.transaction(n).objectStore(n).getAll(); g.onsuccess = () => res(g.result); }));
+            Promise.all(all).then((rows) => { db.close(); resolve(JSON.stringify([names, rows])); });
+        };
+    }));
+    expect(stored.length).toBeGreaterThan(100); // the stores were really read
+    for (const digits of ['081234567890', '6281234567890', '0812-3456-7890', '12345']) {
+        expect(stored).not.toContain(digits);
+        expect(bodies.join('\n').replace(/\?text=[^\s]*/g, '')).not.toContain(digits);
+    }
 });

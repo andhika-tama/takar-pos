@@ -517,7 +517,7 @@ export function till(deps = {}) {
 
         /** RCPT-4: opens WhatsApp with the receipt text. Works offline: it is only a link the Kasir taps. */
         share() {
-            const { url, error } = receiptShare(this.done.receipt, this.catalog.shop, { unsent: !!this.done.offline, number: this.$refs.shareNumber.value });
+            const { url, error } = receiptShare(this.shareLines(), this.$refs.shareNumber.value);
             this.shareError = !!error;
             if (error) return;
             if (!window.open(url, '_blank')) window.location.assign(url);
@@ -525,12 +525,11 @@ export function till(deps = {}) {
         },
 
         clearShare() {
-            if (this.$refs?.shareNumber) this.$refs.shareNumber.value = '';
+            this.$refs.shareNumber.value = '';
             this.shareError = false;
         },
 
         newSale() {
-            this.clearShare();
             this.done = null;
             this.view = 'sell';
             this.query = '';
