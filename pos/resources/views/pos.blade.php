@@ -390,9 +390,9 @@
         </div>
         <nav aria-label="{{ __('Menu') }}" class="mt-2">
             @can('owner')
-                <a href="{{ route('home') }}" class="flex h-12 items-center gap-3 px-6 text-body-sm text-fg-muted"><x-icon.house class="size-6" />{{ __('Home') }}</a>
+                <a href="{{ route('home') }}" @click="needsConnection($event, 'owner')" class="flex h-12 items-center gap-3 px-6 text-body-sm text-fg-muted"><x-icon.house class="size-6" />{{ __('Home') }}</a>
             @endcan
-            <a href="{{ route('closing') }}" class="flex h-12 items-center gap-3 px-6 text-body-sm text-fg-muted"><x-icon.wallet class="size-6" />{{ __('Day closing') }}</a>
+            <a href="{{ route('closing') }}" @click="needsConnection($event, 'closing')" class="flex h-12 items-center gap-3 px-6 text-body-sm text-fg-muted"><x-icon.wallet class="size-6" />{{ __('Day closing') }}</a>
             {{-- SCAN-3: scan sounds, per device. The state is written out as well as shown by the icon. --}}
             <button type="button" @click="toggleSound()" :aria-pressed="(!muted).toString()" class="flex h-12 w-full items-center gap-3 px-6 text-body-sm text-fg-muted">
                 <x-icon.volume-2 x-show="!muted" class="size-6" /><x-icon.volume-x x-show="muted" x-cloak class="size-6" />
@@ -442,6 +442,7 @@
         'status_rejected' => __(':count rejected'),
         'status_stale' => __('Data :hours hours old'),
         'status_signin' => __('Sign in again'),
+        'needs_connection' => __('This needs a connection. Try again when you are online.'),
         'print_offline' => __('Until it is sent, this sale prints over Bluetooth only.'),
         // OFF-9: why the server rejected a sale, by its reason_code.
         ...collect(\App\Http\Controllers\Api\SyncSalesController::MESSAGES)->mapWithKeys(fn ($message, $code) => ["rejected_$code" => __($message)])->all(),

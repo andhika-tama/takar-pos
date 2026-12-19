@@ -309,7 +309,7 @@ test('the till: a lost answer completes the sale locally from the outbox, with a
     assert.deepEqual(queued.products, [{ product_id: 1, base_quantity: 1 }, { product_id: 1, base_quantity: 24 }]);
     assert.deepEqual([t.view, t.done.number, t.done.offline], ['done', receiptNumber(queued.key), true]);
     assert.equal(t.done.receipt.number, t.done.number);
-    assert.equal(t.catalog.products[0].stock_on_hand, 5); // taken off like an online sale
+    assert.equal(t.catalog.products[0].stock_on_hand, 30); // queued: held back as unsent, off stock only once sent (M4-12)
     assert.deepEqual([t.busy, t.lines.length, loop.woken, loop.paused], [false, 0, 1, 0]);
 });
 

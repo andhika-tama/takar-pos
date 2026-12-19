@@ -65,7 +65,7 @@ export async function submitSale(sale, { fetch, outbox, url, csrf, online = true
  */
 export function startSyncLoop({
     fetch, outbox, url, csrf, locks = globalThis.navigator?.locks, lockName = 'takar-sync',
-    sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), onChange = () => {}, onDrained = () => {},
+    sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), onChange = () => {}, onSent = () => {}, onDrained = () => {},
 }) {
     let state = 'idle';
     let wait = FIRST_WAIT;
@@ -110,6 +110,7 @@ export function startSyncLoop({
                 wait = Math.min(wait * 2, LAST_WAIT);
             } else if (result === 'sent') {
                 await outbox.markSent(sale.key);
+                onSent(sale);
                 wait = FIRST_WAIT;
                 sent++;
             } else {

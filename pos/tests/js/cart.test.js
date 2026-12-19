@@ -267,8 +267,8 @@ test('stranded discounts never lock the cart: clearing, removing and stepping ar
 });
 
 // The Alpine component without the DOM: messages come back as their keys, the toast is just recorded.
-function till(catalogOverrides = {}) {
-    const t = createTill();
+function till(catalogOverrides = {}, deps = {}) {
+    const t = createTill(deps);
     t.text = new Proxy({}, { get: (_, key) => String(key) });
     t.urls = { checkout: '/pos/checkout', till: '/pos', csrf: 'token' };
     t.online = true;
@@ -380,4 +380,57 @@ test('the change figure steps down from money-xl so it fits beside its label at 
     assert.equal(changeClass(999999), 'text-money-xl');
     assert.equal(changeClass(1000000), 'text-money-lg');
     assert.equal(changeClass(99999999), 'text-money-lg');
+});
+
+// A fake outbox holding queued sales: just what the till reads.
+const fakeOutbox = (queued = []) => ({
+    add: async (sale) => void queued.push({ ...sale, status: 'unsent' }),
+    counts: async () => ({ unsent: queued.length, rejected: 0 }),
+    unsent: async () => queued,
+    rejected: async () => [],
+    unsentQtyByProduct: async () => {
+        const qty = new Map();
+        for (const r of queued) for (const p of r.products) qty.set(p.product_id, (qty.get(p.product_id) ?? 0) + p.base_quantity);
+        return qty;
+    },
+});
+
+test('an unsent sale holds its stock back from the next sale and is not taken off stock twice', async () => {
+    serve(new Error('offline'));
+    const t = till({}, { outbox: fakeOutbox() });
+    t.online = false;
+    for (let i = 0; i < 25; i++) t.addUnit(11);
+    assert.equal(t.lines[0].quantity, 25);
+    t.pay();
+    t.paid = 100000;
+    await t.finish();
+    assert.equal(t.done.offline, true);
+    assert.equal(t.catalog.products[0].stock_on_hand, 30); // queued: not taken off the snapshot figure
+    assert.equal(t.addUnit(11), null);
+    for (let i = 0; i < 4; i++) assert.equal(t.addUnit(11), null);
+    assert.equal(t.addUnit(11), 'stock'); // 30 - 25 unsent = 5 left
+    t.takeOffStock([{ product_id: 1, base_quantity: 25 }]); // the sync loop sent it
+    assert.equal(t.catalog.products[0].stock_on_hand, 5);
+});
+
+test('the sale body carries the snapshot user as cashier', () => {
+    const t = till();
+    t.addUnit(11);
+    t.pay();
+    t.paid = 10000;
+    assert.equal(t.prepare().body.cashier_id, 1);
+});
+
+test('offline, links that need the server are refused with the message; online they go through', () => {
+    const t = till();
+    let prevented = 0;
+    const event = { preventDefault: () => prevented++ };
+    t.online = false;
+    t.needsConnection(event, 'owner');
+    t.needsConnection(event, 'closing');
+    assert.deepEqual([prevented, t.toast.text], [2, 'needs_connection']);
+    t.needsConnection(event, 'sell');
+    t.online = true;
+    t.needsConnection(event, 'owner');
+    assert.equal(prevented, 2);
 });

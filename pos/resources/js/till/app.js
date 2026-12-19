@@ -9,6 +9,7 @@ import { createDetector, resolveScan } from '../scan/detector.js';
 import { createSound } from '../scan/sound.js';
 import { openTillDb } from './db.js';
 import { createOutbox } from './outbox.js';
+import { availableBaseQty, offlineCashier, requiresConnection } from './offlineRules.js';
 import { loadSnapshot, requestPersistence, saveSnapshot } from './snapshot.js';
 import { receiptNumber, staleHours, startSyncLoop, submitSale } from './sync.js';
 
@@ -24,6 +25,7 @@ export const changeClass = (amount) => (rupiah(amount).length > 9 ? 'text-money-
 export function till(deps = {}) {
     let cart = null;
     let skew = 0; // server clock minus device clock, from a snapshot fetched this page session (Ruling M4-11); else 0
+    let unsent = new Map(); // product id -> base quantity in this device's unsent sales; they hold stock back (OFF-5)
     let toastTimer = null;
     let db = null;
     let { outbox = null, loop = null, deviceId = null } = deps;
@@ -88,7 +90,7 @@ export function till(deps = {}) {
             if (fetchedAt !== null) skew = Date.parse(catalog.generated_at) - fetchedAt;
             const options = { promos: catalog.promos, taxBp: catalog.tax.enabled ? catalog.tax.rate_bp : 0, discountLimitBp: catalog.discount_limit_bp };
             if (cart) cart.rebase(catalog.products, options);
-            else cart = createCart({ ...options, owner: catalog.user.role === 'owner', now: () => new Date(Date.now() + skew) });
+            else cart = createCart({ ...options, available: (p) => availableBaseQty(p, this.catalog, unsent.get(p.id) ?? 0), owner: catalog.user.role === 'owner', now: () => new Date(Date.now() + skew) });
             this.catalog = catalog;
             this.changed();
         },
@@ -108,6 +110,7 @@ export function till(deps = {}) {
                 if (saved && Date.parse(saved.generated_at) > Date.parse(embedded.generated_at)) this.load(saved);
                 else await saveSnapshot(db, embedded);
                 outbox = createOutbox(db);
+                this.refreshOutbox();
             } catch {
                 return; // no IndexedDB: online selling only; a sale without an answer is reported as not saved
             }
@@ -117,6 +120,7 @@ export function till(deps = {}) {
                     this.syncState = state;
                     this.refreshOutbox();
                 },
+                onSent: (sale) => this.takeOffStock(sale.products), // the snapshot predates it; until the next one, it is gone
                 onDrained: () => this.reload(true),
             });
             this.connect();
@@ -131,7 +135,23 @@ export function till(deps = {}) {
 
         async refreshOutbox() {
             if (!outbox) return;
-            [this.counts, this.unsentList, this.rejectedList] = await Promise.all([outbox.counts(), outbox.unsent(), outbox.rejected()]);
+            [this.counts, this.unsentList, this.rejectedList, unsent] = await Promise.all([outbox.counts(), outbox.unsent(), outbox.rejected(), outbox.unsentQtyByProduct()]);
+            this.rev++;
+        },
+
+        takeOffStock(products) {
+            for (const { product_id: id, base_quantity: qty } of products) {
+                const product = this.catalog.products.find((p) => p.id === id);
+                if (product) product.stock_on_hand -= qty;
+            }
+            this.rev++;
+        },
+
+        /** OFF-7: a link that needs the server is refused while offline. */
+        needsConnection(event, action) {
+            if (this.online || !requiresConnection(action)) return;
+            event.preventDefault();
+            this.say(this.text.needs_connection, 'warning');
         },
 
         post(url, body) {
@@ -364,7 +384,7 @@ export function till(deps = {}) {
                 ? { method: 'tunai', paid: this.paid }
                 : { method: 'qris', confirmed: true, reference: this.reference.trim() || null };
             const { request, lines, totals, at } = cart.checkout(this.saleKey, payment);
-            const body = { ...request, device_id: deviceId, sold_at: new Date(at).toISOString(), cashier_id: this.catalog.user.id };
+            const body = { ...request, device_id: deviceId, sold_at: new Date(at).toISOString(), cashier_id: offlineCashier(this.catalog).id };
             return { body, lines, totals };
         },
 
@@ -387,9 +407,9 @@ export function till(deps = {}) {
                 return;
             }
             if (result.signin) loop?.signin();
+            await this.refreshOutbox(); // its quantities hold stock back from the next sale
             this.complete(sale, { number: record.receipt.number, receipt_url: null, offline: true });
             loop?.wake();
-            this.refreshOutbox();
         },
 
         // Everything shown comes from what was sent, never from the live cart.
@@ -398,7 +418,7 @@ export function till(deps = {}) {
             return {
                 number,
                 sold_at: body.sold_at,
-                cashier: this.catalog.user.name,
+                cashier: offlineCashier(this.catalog).name,
                 items: lines.map((l) => ({
                     product_name: l.product.name, unit_name: l.unit.name, unit_factor: l.unit.factor, quantity: l.quantity,
                     unit_price: l.unit.sell_price, item_discount: l.item_discount, promo_name: l.promo?.name ?? null,
@@ -418,8 +438,8 @@ export function till(deps = {}) {
                 change: body.payment.method === 'tunai' ? body.payment.paid - body.client_total : 0,
                 receipt: this.receiptFor(sale, answer.number),
             };
-            // The catalog stock is what the till caps quantities by; take this sale off it until the next load.
-            for (const l of lines) l.product.stock_on_hand -= l.base_quantity;
+            // A queued sale is held back as unsent (OFF-5) and comes off stock when it is sent; an online sale does now.
+            if (!answer.offline) this.takeOffStock(lines.map((l) => ({ product_id: l.product.id, base_quantity: l.base_quantity })));
             cart.clear();
             this.changed();
             this.view = 'done';
