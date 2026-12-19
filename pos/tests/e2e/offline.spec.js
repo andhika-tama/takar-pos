@@ -313,9 +313,10 @@ test.describe('Task 29 on one device', () => {
         await tillReady(page);
         await context.setOffline(true);
         await sell(page, ['Produk 08']);
+        // Block the sync first: the till sends the moment the browser is online again, and a request already in flight would get through.
+        await context.route('**/api/sync/sales', (route) => route.abort());
         await context.setOffline(false);
         // Online again, but the sale cannot reach the server yet, so it stays unsent while the closing page is open.
-        await context.route('**/api/sync/sales', (route) => route.abort());
         expect(await outbox(page)).toHaveLength(1);
 
         const lockCount = async () => {
