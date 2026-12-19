@@ -28,6 +28,8 @@ return new class extends Migration
         });
 
         DB::statement("ALTER TABLE supplier_orders ADD CONSTRAINT supplier_orders_status CHECK (status IN ('draft', 'ordered'))");
+        // One draft per supplier, even under a double submit.
+        DB::statement("CREATE UNIQUE INDEX supplier_orders_one_draft ON supplier_orders (supplier_id) WHERE status = 'draft'");
         DB::statement('ALTER TABLE supplier_order_items ADD CONSTRAINT supplier_order_items_quantity CHECK (quantity >= 1)');
     }
 

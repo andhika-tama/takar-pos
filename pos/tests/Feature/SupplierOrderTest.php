@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\Actions\CreateSupplierOrders;
 use App\Actions\MarkOrderOrdered;
 use App\Actions\ReceiveStock;
+use App\Livewire\Products;
 use App\Livewire\Restock;
 use App\Livewire\SupplierOrders;
+use App\Livewire\Suppliers;
 use App\Models\ForecastResult;
 use App\Models\ForecastRun;
 use App\Models\Product;
@@ -119,11 +121,15 @@ class SupplierOrderTest extends TestCase
         $product = $this->suggested(Supplier::factory()->create(), 48);
         $order = $this->create([$product])->first();
 
+        $this->actingAs($this->owner);
         app(MarkOrderOrdered::class)->handle($order);
 
         $this->assertSame(48, $product->fresh()->on_order);
         $this->assertSame('ordered', $order->fresh()->status);
-        $this->assertSame('supplier_order.ordered', DB::table('audit_entries')->where('action', 'supplier_order.ordered')->value('action'));
+        $audit = DB::table('audit_entries')->where('action', 'supplier_order.ordered')->get();
+        $this->assertCount(1, $audit);
+        $this->assertSame([SupplierOrder::class, $order->id, $this->owner->id], [$audit[0]->subject_type, $audit[0]->subject_id, $audit[0]->user_id]);
+        $this->assertSame('ordered', json_decode($audit[0]->after, true)['status']);
 
         try {
             app(MarkOrderOrdered::class)->handle($order);
@@ -200,6 +206,21 @@ class SupplierOrderTest extends TestCase
 
         $this->assertSame(1, SupplierOrder::count());
         $this->assertSame(1, DB::table('supplier_order_items')->count());
+    }
+
+    public function test_a_product_on_an_order_is_deactivated_not_deleted_and_a_supplier_with_orders_is_kept(): void
+    {
+        $supplier = Supplier::factory()->create();
+        $product = $this->suggested($supplier, 48);
+        $this->create([$product]);
+
+        Livewire::actingAs($this->owner)->test(Products::class)->call('remove', $product->id)->assertHasNoErrors();
+        $this->assertNotNull($product->fresh()->deactivated_at);
+
+        $empty = Supplier::factory()->create();
+        SupplierOrder::create(['supplier_id' => $empty->id, 'status' => 'ordered', 'created_by' => $this->owner->id]);
+        Livewire::actingAs($this->owner)->test(Suppliers::class)->call('delete', $empty->id)->assertHasErrors('delete');
+        $this->assertNotNull(Supplier::find($empty->id));
     }
 
     public function test_a_kasir_cannot_reach_or_use_any_of_it(): void

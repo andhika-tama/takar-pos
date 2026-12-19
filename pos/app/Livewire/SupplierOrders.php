@@ -86,7 +86,7 @@ class SupplierOrders extends Component
 
     public function render(): View
     {
-        $orders = SupplierOrder::where('status', 'draft')->with(['supplier', 'items.productUnit.product'])->get()->sortBy('supplier.name', SORT_NATURAL | SORT_FLAG_CASE)->values();
+        $orders = SupplierOrder::where('status', 'draft')->with(['supplier', 'items.productUnit.product.units'])->get()->sortBy('supplier.name', SORT_NATURAL | SORT_FLAG_CASE)->values();
         $current = $orders->firstWhere('supplier_id', $this->supplierId) ?? $orders->first();
 
         return view('livewire.supplier-orders', [

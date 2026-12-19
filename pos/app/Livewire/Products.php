@@ -185,7 +185,7 @@ class Products extends Component
     {
         return view('livewire.products', [
             'products' => Product::with('category:id,name')
-                ->withExists(['stockMovements as has_moves', 'saleItems as has_sales'])
+                ->withExists(['stockMovements as has_moves', 'saleItems as has_sales', 'supplierOrderItems as has_orders'])
                 ->with(['units' => fn ($query) => $query->whereNull('deactivated_at')->orderBy('factor')])
                 ->search((string) $this->search)->orderBy('name')->paginate(25),
             'categories' => Category::orderBy('name')->get(),

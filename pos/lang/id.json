@@ -547,5 +547,6 @@
     "Discard this draft?": "Buang draf ini?",
     "The quantities are added to on-order stock. This cannot be undone.": "Jumlahnya ditambahkan ke stok dipesan. Ini tidak bisa dibatalkan.",
     "The draft order is deleted. The restock advice stays.": "Draf pesanan dihapus. Saran restock tetap ada.",
-    "This order is already marked as ordered.": "Pesanan ini sudah ditandai dipesan."
+    "This order is already marked as ordered.": "Pesanan ini sudah ditandai dipesan.",
+    ":name has supplier orders, so it cannot be deleted.": ":name punya pesanan supplier, jadi tidak bisa dihapus."
 }

@@ -30,12 +30,13 @@ final class CreateSupplierOrders
 
         $suggestions = ForecastResult::where('forecast_run_id', $run->id)->whereIn('product_id', $productIds)
             ->where('suggested_quantity', '>', 0)->pluck('suggested_quantity', 'product_id');
-        $onDraft = SupplierOrderItem::whereHas('order', fn ($q) => $q->where('status', 'draft'))->with('productUnit:id,product_id')->get()->pluck('productUnit.product_id');
 
-        $products = Product::with('supplier')->whereNotNull('supplier_id')->whereNull('deactivated_at')
-            ->whereIn('id', $suggestions->keys())->whereNotIn('id', $onDraft)->orderBy('id')->get();
+        return DB::transaction(function () use ($suggestions, $owner) {
+            // Read inside the transaction, so the draft check and the inserts see the same state.
+            $onDraft = SupplierOrderItem::whereHas('order', fn ($q) => $q->where('status', 'draft'))->with('productUnit:id,product_id')->get()->pluck('productUnit.product_id');
+            $products = Product::with('supplier')->whereNotNull('supplier_id')->whereNull('deactivated_at')
+                ->whereIn('id', $suggestions->keys())->whereNotIn('id', $onDraft)->orderBy('id')->get();
 
-        return DB::transaction(function () use ($products, $suggestions, $owner) {
             return $products->groupBy('supplier_id')->map(function (Collection $group) use ($suggestions, $owner) {
                 $order = SupplierOrder::firstOrCreate(['supplier_id' => $group->first()->supplier_id, 'status' => 'draft'], ['created_by' => $owner->id]);
                 foreach ($group as $product) {

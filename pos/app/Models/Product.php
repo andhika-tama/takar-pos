@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 /**
  * Cost, stock, on-order and the low-stock threshold are in base units (UNIT-2). stock_on_hand and
@@ -43,6 +44,11 @@ class Product extends Model
     public function stockMovements(): HasMany
     {
         return $this->hasMany(StockMovement::class);
+    }
+
+    public function supplierOrderItems(): HasManyThrough
+    {
+        return $this->hasManyThrough(SupplierOrderItem::class, ProductUnit::class);
     }
 
     public function saleItems(): HasMany
@@ -81,6 +87,6 @@ class Product extends Model
     /** CAT-4: a product with history is deactivated, never deleted. Lists use the same withExists checks. */
     public function hasHistory(): bool
     {
-        return $this->stockMovements()->exists() || $this->saleItems()->exists();
+        return $this->stockMovements()->exists() || $this->saleItems()->exists() || $this->supplierOrderItems()->exists();
     }
 }

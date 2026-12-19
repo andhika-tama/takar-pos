@@ -29,7 +29,7 @@
                     <li wire:key="item-{{ $item->id }}" class="flex flex-col gap-2 p-4">
                         <p class="text-label">{{ $item->productUnit->product->name }}</p>
                         <div class="flex items-center justify-between gap-3">
-                            <p class="text-body-sm text-fg-muted tabular-nums">{{ __('Minimum :count :unit', ['count' => angka($moq), 'unit' => $item->productUnit->name]) }} · {{ __(':count pcs', ['count' => angka($item->quantity * $item->productUnit->factor)]) }}</p>
+                            <p class="text-body-sm text-fg-muted tabular-nums">{{ __('Minimum :count :unit', ['count' => angka($moq), 'unit' => $item->productUnit->name]) }} · {{ angka($item->quantity * $item->productUnit->factor).' '.$item->productUnit->product->units->firstWhere('factor', 1)->name }}</p>
                             <div class="flex items-center gap-2">
                                 <button type="button" wire:click="setQuantity({{ $item->id }}, {{ $item->quantity - 1 }})" @disabled($atMin) aria-label="{{ __('Decrease quantity') }}"
                                     class="grid size-11 place-items-center rounded-md border border-line-strong bg-surface active:bg-surface-muted disabled:opacity-40"><x-icon.minus class="size-5" /></button>
