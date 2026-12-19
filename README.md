@@ -25,9 +25,11 @@ The first start builds the images, so it takes a few minutes; the Owner password
 ### Why HTTPS
 
 Offline selling (service worker), camera scanning and Bluetooth printing only work in a secure context.
-Caddy serves HTTPS for you: `localhost` uses Caddy's own local certificate (your browser warns once; accept it), and a real domain
-in `SITE_ADDRESS` gets a Let's Encrypt certificate. Plain `http://192.168.x.x` on the LAN would silently lose offline selling and the camera, so it is not supported.
-Port 80 must stay reachable for the certificate.
+Caddy serves HTTPS for you, so plain `http://192.168.x.x` on the LAN is not supported. `SITE_ADDRESS` (default `localhost`) decides the certificate:
+
+- **Same machine (testing):** `localhost` uses Caddy's own local certificate; accept the browser warning once. `https://localhost` works only on the machine that runs Takar.
+- **A phone or tablet as the till, server on the LAN:** a device cannot use `localhost`. Set `SITE_ADDRESS` to the name or IP the device opens, for example `SITE_ADDRESS=192.168.1.10 docker compose up -d` or `SITE_ADDRESS=takar.lan`. Caddy signs such names with its local CA, which the device does not trust yet, so install the CA on the device once: copy `root.crt` out of the `caddydata` volume (`docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt .`), move it to the device and install it as a CA certificate. Until then the browser warns and the service worker (offline selling) will not register.
+- **A real domain** (best for a till on mobile data too): set `SITE_ADDRESS=kasir.example.com`; Caddy gets a Let's Encrypt certificate that every device trusts. This needs the domain pointing at the server and the server's **public ports 80 and 443** reachable. With `HTTP_PORT=8080 HTTPS_PORT=8443` issuance fails, so keep the defaults for a real domain.
 
 ## How it fits together
 
@@ -55,7 +57,7 @@ Does not work offline: voids, returns, stock changes, catalog changes and all Ow
 
 - **Browser data holds unsent sales.** Clearing site data, "clear browser data", or removing the home-screen app deletes sales that were not sent yet. The till asks the browser for persistent storage and warns if it is refused. It refuses sign-out while sales are unsent.
 - **After a deploy**, the service worker caches the old build until its `VERSION` (in `pos/public/sw.js`) is bumped. Bump it on every deploy; devices pick up the new build the next time they are online.
-- **Camera, offline and Bluetooth need Chrome on Android** (or another browser with `BarcodeDetector` / Web Bluetooth). The camera button is hidden where the browser lacks it.
+- **Browser support.** Offline selling works in any current browser with a service worker and IndexedDB. Only the camera (`BarcodeDetector`) and direct Bluetooth printing (Web Bluetooth) are limited to browsers that have them, mainly Chrome on Android; the camera button is hidden where the browser lacks it.
 
 ## Demo shop
 
@@ -71,7 +73,7 @@ The data is synthetic: no real shop, customer or sale is in it, and every screen
 Sign in as `owner` or `kasir` with the password from `DEMO_PASSWORD` (default `takar-demo`; it is never printed).
 The seeder refuses a database that already has products or sales, so it never mixes into a real shop.
 
-How the data is made (`pos/database/seeders/DemoSeeder.php`, details in `docs/seed-generator.md`):
+How the data is made (`pos/database/seeders/DemoSeeder.php`):
 
 - 46 products in 10 categories from 4 suppliers; sembako lines sell as pcs, renceng and dus, four units have grosir prices, and every unit except three loose items (galon, telur, gas) has an EAN-13 barcode.
 - 50,000 sales (`DEMO_SALES`) over the last 53 weeks: more on weekends, more at the after-work peak, a Ramadan rise and a Lebaran-week spike, from a fixed random seed. Every price, discount and total is computed by the app's own pricing rules in whole rupiah, and every line is in the stock ledger.
@@ -105,7 +107,7 @@ Outside Docker, set `PG_BIN_DIR` to the folder that holds `pg_dump` and `pg_rest
 
 Receipts are 58 mm, 32 columns. The print button writes ESC/POS to a Bluetooth LE printer from Chrome on Android; if that fails or the browser has no Web Bluetooth,
 it opens the browser print dialog. For a classic-Bluetooth (non-BLE) printer, pair it in Android, install the RawBT app and pick RawBT in Chrome's print dialog.
-**No printer has been tested on real hardware yet** (spec section 9 lists it as open). Do not assume a model works until one is recorded in `docs/printing.md`.
+**No printer has been tested on real hardware yet** (spec section 9 lists it as open). Do not assume a model works until one is recorded here.
 
 ## Barcode scanners
 
@@ -114,7 +116,7 @@ A scanner with no suffix is not detected. Hardware has not been tested yet (open
 
 ## Operations notes
 
-- **Day closing vs reports.** Tutup kasir measures drawer cash on the day it moved. Reports measure what each sale finally earned, so a return made tomorrow lowers tomorrow's closing cash but the original sale's day in reports. The two can differ on such days; that is intended.
+- **Day closing vs reports.** Tutup kasir measures drawer cash on the day it moved. Reports measure what each sale finally earned, so a return made tomorrow reduces tomorrow's drawer cash, while reports lower the original sale's day. The two can differ on such days; that is intended.
 - **Queue timing.** The database queue's `retry_after` is 90 seconds (`DB_QUEUE_RETRY_AFTER`), shorter than the 150-second `RefreshForecasts` timeout. With one worker (the default) this is harmless. If you run more than one worker, raise `DB_QUEUE_RETRY_AFTER` above 150, or a long forecast run may be picked up twice.
 
 ## Tests
