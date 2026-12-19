@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Actions\CloseDay;
+use App\Actions\CorrectSale;
 use App\Actions\SyncOfflineSale;
 use App\Livewire\RejectedSales;
 use App\Livewire\Sales\Index;
@@ -152,20 +153,39 @@ class RejectedSalesTest extends TestCase
     public function test_late_tunai_for_a_closed_date_shows_masuk_setelah_tutup_and_updates_the_variance_only_on_screen(): void
     {
         $this->sell($this->kasir, [[$this->unit, 3]]); // 3000 Tunai on the till
-        $closing = app(CloseDay::class)->handle(CarbonImmutable::parse('2026-12-13'), 10000, 13000, null, $this->kasir);
-        $this->assertSame(13000, $closing->expected_cash);
+        $closing = app(CloseDay::class)->handle(CarbonImmutable::parse('2026-12-13'), 10000, 12500, null, $this->kasir);
+        $this->assertSame([13000, -500], [$closing->expected_cash, $closing->cash_variance]);
 
         $this->travel(5)->minutes();
         $this->sync(2, ['sold_at' => now()->subMinutes(30)->toIso8601String()]); // 2000 Tunai, sold before the close, received after
 
         $this->assertSame(['count' => 1, 'total' => 2000], $closing->refresh()->lateTunai());
-        $screen = Livewire::actingAs($this->owner)->test(\App\Livewire\DayClosing::class)
-            ->assertSee(__('Received after closing'))->assertSee(rupiah(2000));
-        $screen->assertSee(__('Difference including these'))->assertSee(rupiah(2000)); // counted 13000 vs expected 15000: short 2000
+        // Counted 12500 against expected 13000 + 2000 late = short 2500 (the stored variance is short 500).
+        Livewire::actingAs($this->owner)->test(\App\Livewire\DayClosing::class)
+            ->assertSeeInOrder([__('Received after closing'), rupiah(2000), __('Difference including these'), __('Short :amount', ['amount' => rupiah(2500)])]);
 
         $closing->refresh();
-        $this->assertSame([13000, 13000, 0], [$closing->counted_cash, $closing->expected_cash, $closing->cash_variance]);
+        $this->assertSame([12500, 13000, -500], [$closing->counted_cash, $closing->expected_cash, $closing->cash_variance]);
         $this->assertSame(1, DayClosing::count());
+    }
+
+    public function test_a_late_tunai_sale_voided_afterwards_still_shows_in_its_own_closing(): void
+    {
+        $closing = app(CloseDay::class)->handle(CarbonImmutable::parse('2026-12-13'), 0, 0, null, $this->kasir);
+        $this->travel(5)->minutes();
+        $sale = $this->sync(2, ['sold_at' => now()->subMinutes(30)->toIso8601String()]);
+        app(CorrectSale::class)->void($sale, 'Salah input', $this->owner); // its refund belongs to the void's own date
+
+        $this->assertSame(['count' => 1, 'total' => 2000], $closing->refresh()->lateTunai());
+    }
+
+    public function test_a_late_qris_sale_is_not_in_the_tunai_late_section(): void
+    {
+        app(CloseDay::class)->handle(CarbonImmutable::parse('2026-12-13'), 0, 0, null, $this->kasir);
+        $this->travel(5)->minutes();
+        $this->sync(2, ['sold_at' => now()->subMinutes(30)->toIso8601String(), 'payment' => ['method' => 'qris', 'confirmed' => true]]);
+
+        $this->assertSame(['count' => 0, 'total' => 0], DayClosing::sole()->lateTunai());
     }
 
     public function test_a_day_without_late_sales_shows_no_late_section(): void
