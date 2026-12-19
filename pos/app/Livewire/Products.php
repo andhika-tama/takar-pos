@@ -143,6 +143,10 @@ class Products extends Component
         ]);
 
         DB::transaction(function () use ($product, $data) {
+            if ($product->exists) {
+                // Product row before its units, like checkout and receiving (lock rule on StockMovement).
+                Product::whereKey($product->id)->lock('for no key update')->first();
+            }
             $product->fill([
                 ...Arr::only($data, ['name', 'category_id', 'cost_price', 'low_stock_threshold']),
                 'supplier_id' => $data['supplier_id'] ?: null,

@@ -10,6 +10,9 @@ use Illuminate\Support\Facades\DB;
 /**
  * STK-1: one ledger entry. quantity is signed, in base units. Insert-only (a trigger refuses UPDATE and
  * DELETE), so the only ways in are record() and take(), which keep products.stock_on_hand equal to SUM(quantity).
+ *
+ * Lock rule: use FOR NO KEY UPDATE on products/product_units in any transaction that can run alongside a sale
+ * (FOR UPDATE deadlocks with the KEY SHARE locks sale_items take via their FKs); lock order products then units, ascending id.
  */
 #[Fillable(['product_id', 'quantity', 'type', 'reason', 'source_type', 'source_id', 'user_id'])]
 class StockMovement extends Model

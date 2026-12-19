@@ -35,9 +35,12 @@ final class ReceiveStock
         }
 
         return DB::transaction(function () use ($supplier, $lines, $by) {
-            $units = ProductUnit::whereIn('id', array_column($lines, 'product_unit_id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            // Lock units and products (ascending id, like checkout) before the active check, so a deactivation cannot slip in between.
-            $products = Product::whereIn('id', $units->pluck('product_id')->unique())->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            // Lock products then units (ascending id, NO KEY UPDATE: see StockMovement) before the active check, so a
+            // deactivation cannot slip in between.
+            $unitIds = array_column($lines, 'product_unit_id');
+            $products = Product::whereIn('id', ProductUnit::whereIn('id', $unitIds)->select('product_id'))
+                ->orderBy('id')->lock('for no key update')->get()->keyBy('id');
+            $units = ProductUnit::whereIn('id', $unitIds)->orderBy('id')->lock('for no key update')->get()->keyBy('id');
 
             foreach ($lines as $i => $line) {
                 $unit = $units->get($line['product_unit_id']);

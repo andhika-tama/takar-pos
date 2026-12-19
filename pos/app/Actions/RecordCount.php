@@ -27,7 +27,7 @@ final class RecordCount
             }
 
             // Locked, so a sale cannot slip between reading the stock and keeping it.
-            $onHand = Product::whereKey($product->id)->lockForUpdate()->value('stock_on_hand');
+            $onHand = Product::whereKey($product->id)->lock('for no key update')->value('stock_on_hand');
 
             return StockCountLine::updateOrCreate(
                 ['stock_count_id' => $count->id, 'product_id' => $product->id],

@@ -32,7 +32,7 @@ final class FinishCount
                     continue;
                 }
 
-                $product = Product::lockForUpdate()->findOrFail($line->product_id);
+                $product = Product::lock('for no key update')->findOrFail($line->product_id);
                 $applied = max($wanted, -$product->stock_on_hand);
                 if ($applied !== $wanted) {
                     $clamped[] = ['product_id' => $product->id, 'name' => $product->name, 'wanted' => $wanted, 'applied' => $applied];
