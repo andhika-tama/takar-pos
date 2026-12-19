@@ -194,6 +194,28 @@ class StockCountTest extends TestCase
         $this->assertSame([$before, 10], [StockMovement::count(), $product->refresh()->stock_on_hand]);
     }
 
+    public function test_discard_leaves_a_count_another_tab_finished_meanwhile(): void
+    {
+        $product = $this->product(10);
+        $count = $this->openCount();
+        app(RecordCount::class)->handle($count, $product, 7);
+        $page = Livewire::actingAs($this->owner)->test(StockCountPage::class);
+
+        // The other tab finishes the count right after this request has read it as open.
+        $finished = false;
+        StockCount::retrieved(function (StockCount $read) use (&$finished) {
+            if (! $finished && $read->status === 'open') {
+                $finished = true;
+                app(FinishCount::class)->handle($read, $this->owner);
+            }
+        });
+
+        $page->call('discard')->assertHasErrors(['count' => __('This count is closed.')]);
+
+        $this->assertSame('finished', $count->refresh()->status);
+        $this->assertSame([-3], $this->opnameMovements($product)->pluck('quantity')->all());
+    }
+
     public function test_only_one_count_is_open_at_a_time_and_it_can_be_continued(): void
     {
         $product = $this->product(10);

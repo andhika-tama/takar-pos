@@ -132,8 +132,8 @@ class BackupTest extends TestCase
         Process::assertNothingRan();
     }
 
-    /** SC-17: a real pg_dump of committed data, restored into a new empty database, passes stock:verify with the same sales. */
-    public function test_a_backup_restores_into_an_empty_database_that_passes_stock_verify(): void
+    /** SC-17: a real pg_dump of committed data, restored into a fresh install (migrated and seeded, as docker/setup.sh leaves it), passes stock:verify with the same sales. */
+    public function test_a_backup_restores_into_a_fresh_install_that_passes_stock_verify(): void
     {
         if (! Process::run([Backup::binary('pg_dump'), '--version'])->successful()) {
             $this->markTestSkipped('pg_dump was not found (set PG_BIN_DIR, or run in the compose test service: docker compose --profile test run --rm --build test php artisan test --filter=BackupTest).');
@@ -159,7 +159,10 @@ class BackupTest extends TestCase
             $this->sell($owner, [[$product->baseUnit(), 2]]);
             $this->artisan('takar:backup')->assertSuccessful();
 
+            // The README path: a fresh install is already migrated and seeded, so --clean must drop its tables, triggers and indexes.
             DB::setDefaultConnection(self::TARGET);
+            $this->artisan('migrate', ['--force' => true])->assertSuccessful();
+            $this->artisan('db:seed', ['--force' => true])->assertSuccessful();
             $this->artisan('takar:restore', ['file' => basename(Backup::latest())])->assertSuccessful();
 
             $this->artisan('stock:verify')->assertSuccessful();

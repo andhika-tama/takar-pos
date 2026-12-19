@@ -142,6 +142,18 @@ test('a grosir tier that beats the promo shows no promo and takes a manual disco
     assert.deepEqual([request.lines[0].unit_price, request.lines[0].promo_id, request.lines[0].manual_discount.value, request.client_total], [4000, 7, 2400, 21600]);
 });
 
+test('a manual discount is dropped when the promo takes the grosir line over, so it cannot block a later quantity', () => {
+    const c = cart({ discountLimitBp: 1000 });
+    const p = { ...teh(), units: [{ ...teh().units[0], tiers: [{ min_qty: 6, unit_price: 4000 }] }] };
+    c.add(p);
+    assert.equal(c.setQty(21, 10), null); // tier 40000
+    assert.equal(c.setItemDiscount(21, { type: 'nominal', value: 4000 }), null);
+    assert.equal(c.setQty(21, 5), null); // promo 22500 wins; the discount goes (PROMO-5)
+    assert.equal(c.lines()[0].price_source, 'promo');
+    assert.equal(c.setQty(21, 6), null); // tier again: 4000 would be over 10% of 24000
+    assert.deepEqual([c.lines()[0].price_source, c.lines()[0].manual_discount], ['tier', null]);
+});
+
 test('the Owner is exempt from the discount limit', () => {
     const c = cart({ discountLimitBp: 0, owner: true });
     c.add(indomie());

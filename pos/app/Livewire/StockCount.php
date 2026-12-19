@@ -11,6 +11,7 @@ use App\Models\StockCount as StockCountModel;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -98,8 +99,11 @@ class StockCount extends Component
         $count = $this->openCount();
         abort_unless($count, 404);
 
-        $count->update(['status' => 'cancelled']);
         $this->cancel();
+        // Only while still open: another tab may have finished it since it was read.
+        if (! StockCountModel::whereKey($count->id)->where('status', 'open')->update(['status' => 'cancelled'])) {
+            throw ValidationException::withMessages(['count' => __('This count is closed.')]);
+        }
     }
 
     /** Closes the confirm sheet. */

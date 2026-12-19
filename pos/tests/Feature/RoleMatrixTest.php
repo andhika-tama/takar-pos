@@ -82,7 +82,7 @@ class RoleMatrixTest extends TestCase
         '/sales' => [SalesIndex::class, ['previousPage', 'nextPage', 'gotoPage']], // the Show component is covered in SalesListTest
         '/sales/rejected' => [RejectedSales::class, ['confirmResolve', 'resolve', 'cancel', 'previousPage', 'nextPage', 'gotoPage']],
         '/staff' => [Staff::class, ['create', 'edit', 'save', 'cancel', 'confirmDeactivate', 'deactivate', 'activate']],
-        '/products' => [Products::class, ['create', 'edit', 'addUnit', 'removeUnit', 'save', 'cancel', 'confirmRemove', 'remove', 'activate']],
+        '/products' => [Products::class, ['create', 'edit', 'addUnit', 'removeUnit', 'addTier', 'removeTier', 'save', 'cancel', 'confirmRemove', 'remove', 'activate']],
         '/categories' => [Categories::class, ['create', 'edit', 'save', 'cancel', 'confirmDelete', 'delete']],
         '/suppliers' => [Suppliers::class, ['create', 'edit', 'save', 'cancel', 'confirmDelete', 'delete']],
         '/promos' => [Promos::class, ['create', 'edit', 'save', 'cancel', 'confirmEnd', 'end', 'confirmDelete', 'delete']],

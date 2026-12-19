@@ -107,7 +107,8 @@ export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, ow
             if (lineOver || (!p.txInvalid && overLimit(nextTx, p.result.gross_total - p.result.item_discount_total, discountLimitBp))) return 'discount_limit';
         }
 
-        lines = nextLines;
+        // A line the promo now prices drops its manual discount, so a hidden one cannot block a later change (PROMO-5).
+        lines = nextLines.map((l, i) => (p.promoLine[i] && l.manual_discount ? { ...l, manual_discount: null } : l));
         tx = nextTx;
         return null;
     }
