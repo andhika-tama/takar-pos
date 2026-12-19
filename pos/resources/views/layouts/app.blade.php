@@ -57,7 +57,7 @@
                 <x-nav-link :href="route('restock')" :active="request()->routeIs('restock', 'restock.orders')" class="flex flex-col items-center justify-center gap-1">
                     <x-icon.truck class="size-6" />{{ __('Restock') }}
                 </x-nav-link>
-                @php($moreActive = request()->routeIs('categories', 'settings', 'staff', 'suppliers', 'stock.*', 'closing', 'reports.*'))
+                @php($moreActive = request()->routeIs('categories', 'settings', 'staff', 'suppliers', 'stock.*', 'closing', 'reports.*', 'data'))
                 <button type="button" popovertarget="more-menu"
                     class="flex flex-col items-center justify-center gap-1 text-body-sm {{ $moreActive ? 'bg-primary-subtle text-primary-strong' : 'text-fg-muted' }}">
                     <x-icon.menu class="size-6" />{{ __('More') }}

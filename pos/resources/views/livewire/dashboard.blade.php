@@ -194,4 +194,12 @@
             </table>
         @endif
     </section>
+
+    {{-- OPS-3: the last good backup. With none, the notices slot already says so. --}}
+    @if ($lastBackupAt)
+        <p class="text-body-sm text-fg-muted tabular-nums">
+            {{ __('Last backup: :time', ['time' => waktu($lastBackupAt, $timeZone)]) }}
+            · <a href="{{ route('data') }}" class="inline-flex min-h-11 items-center text-primary underline underline-offset-4">{{ __('Data & backups') }}</a>
+        </p>
+    @endif
 </div>

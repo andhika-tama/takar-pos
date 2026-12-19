@@ -72,6 +72,9 @@ class RoleMatrixTest extends TestCase
         ['GET', '/exports/stock', '/login', 200, 403, '/login'],
         ['GET', '/restock', '/login', 200, 403, '/login'],
         ['GET', '/restock/orders', '/login', 200, 403, '/login'],
+        ['GET', '/data', '/login', 200, 403, '/login'],
+        ['GET', '/data/backup/latest', '/login', 404, 403, '/login'], // 404: setUp points storage at an empty folder, so no backup; DataDownloadTest downloads a real one
+        ['GET', '/data/csv', '/login', 200, 403, '/login'],
     ];
 
     /** Owner-only Livewire components and every action they expose. */
@@ -93,6 +96,14 @@ class RoleMatrixTest extends TestCase
         '/restock' => [Restock::class, ['refreshForecasts', 'createOrders']],
         '/restock/orders' => [SupplierOrders::class, ['select', 'setQuantity', 'confirmOrdered', 'markOrdered', 'confirmDiscard', 'discard', 'cancel']],
     ];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // An empty storage folder, so /data/backup/latest never finds this checkout's own backups.
+        $this->app->useStoragePath(sys_get_temp_dir().DIRECTORY_SEPARATOR.'takar-role-matrix-empty');
+    }
 
     public static function routeCases(): iterable
     {

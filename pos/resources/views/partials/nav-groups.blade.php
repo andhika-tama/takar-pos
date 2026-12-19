@@ -61,3 +61,6 @@
 <x-nav-link :href="route('suppliers')" :active="request()->routeIs('suppliers')" class="flex h-12 items-center gap-3 px-6">
     <x-icon.truck class="size-6" />{{ __('Suppliers') }}
 </x-nav-link>
+<x-nav-link :href="route('data')" :active="request()->routeIs('data')" class="flex h-12 items-center gap-3 px-6">
+    <x-icon.database class="size-6" />{{ __('Data & backups') }}
+</x-nav-link>

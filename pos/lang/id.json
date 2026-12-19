@@ -579,5 +579,21 @@
     ":count products will be adjusted. Products not counted stay as they are.": ":count produk akan disesuaikan. Produk yang tidak dihitung tidak berubah.",
     "stops at zero, wanted :wanted": "berhenti di nol, seharusnya :wanted",
     "Cancel this count?": "Batalkan opname ini?",
-    "The counted numbers are dropped. Stock does not change.": "Angka hitungan dibuang. Stok tidak berubah."
+    "The counted numbers are dropped. Stock does not change.": "Angka hitungan dibuang. Stok tidak berubah.",
+    "Data & backups": "Data & cadangan",
+    "No backup yet.": "Belum ada cadangan.",
+    "More than 48 hours since the last backup.": "Sudah lebih dari 48 jam sejak cadangan terakhir.",
+    "Last backup: :time": "Cadangan terakhir: :time",
+    "Download the latest backup": "Unduh cadangan terbaru",
+    "Download all data (CSV)": "Unduh semua data (CSV)",
+    "No backup yet. One is made every night.": "Belum ada cadangan. Cadangan dibuat otomatis setiap malam.",
+    ":count tables, ZIP · made when you download": ":count tabel, ZIP · dibuat saat diunduh",
+    "Password hashes and sign-in tokens are left out of the CSV files.": "Hash kata sandi dan token masuk tidak ikut dalam file CSV.",
+    "Backup failed: :error": "Cadangan gagal: :error",
+    "Backup saved: :file": "Cadangan tersimpan: :file",
+    "Backup file not found: :file": "File cadangan tidak ditemukan: :file",
+    "The database already has products or sales.": "Database sudah berisi produk atau penjualan.",
+    "Restore into an empty install, or add --force to replace everything in it.": "Pulihkan ke instalasi kosong, atau tambahkan --force untuk mengganti semua isinya.",
+    "Restore failed: :error": "Pemulihan gagal: :error",
+    "Backup restored. Run php artisan stock:verify to check the stock ledger.": "Cadangan dipulihkan. Jalankan php artisan stock:verify untuk memeriksa buku stok."
 }

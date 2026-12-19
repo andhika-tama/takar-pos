@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\SyncSalesController;
 use App\Http\Controllers\Api\TillSnapshotController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\CheckoutController;
+use App\Http\Controllers\DataController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\ReceiptController;
@@ -72,5 +73,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::livewire('/restock/orders', SupplierOrders::class)->name('restock.orders');
         Route::get('/exports/sales', [ExportController::class, 'sales'])->name('exports.sales');
         Route::get('/exports/stock', [ExportController::class, 'stock'])->name('exports.stock');
+        Route::get('/data', [DataController::class, 'index'])->name('data');
+        Route::get('/data/backup/latest', [DataController::class, 'latestBackup'])->name('data.backup');
+        Route::get('/data/csv', [DataController::class, 'csv'])->name('data.csv');
     });
 });
