@@ -272,6 +272,7 @@ class SyncOfflineSaleTest extends TestCase
         $this->assertSame(SyncResult::DUPLICATE, $result->status);
         $this->assertTrue($result->sale->is($online));
         $this->assertSame(1, Sale::count());
+        $this->assertSame(1, RejectedSync::count()); // insert-only: the row stays
     }
 
     public function test_rejected_syncs_are_insert_only(): void

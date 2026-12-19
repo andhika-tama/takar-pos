@@ -33,7 +33,18 @@ class SyncSalesController extends Controller
         $validator = Validator::make($input, [
             ...CheckoutRules::for($input),
             'device_id' => ['required', 'uuid'],
-            'sold_at' => ['required', 'string', 'regex:/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/'],
+            'sold_at' => [
+                'required', 'string', 'regex:/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/',
+                // Shape alone lets 2026-13-45T99:99:99Z through to a parse error (a 500). date_format cannot be used: it re-formats Z as +00:00.
+                function ($attribute, $value, $fail) {
+                    foreach (['Y-m-d\TH:i:sP', 'Y-m-d\TH:i:s.uP'] as $format) {
+                        if (\DateTime::createFromFormat($format, $value) && ! (\DateTime::getLastErrors()['warning_count'] ?? 0)) {
+                            return;
+                        }
+                    }
+                    $fail(__('This field is not accepted.'));
+                },
+            ],
             'cashier_id' => ['required', 'integer:strict'],
             'lines.*' => ['array:product_unit_id,quantity,unit_price,promo_id,manual_discount'],
             'lines.*.unit_price' => ['required', 'integer:strict', 'min:0', 'max:1000000000000'],

@@ -127,6 +127,15 @@ class SyncRouteTest extends TestCase
         $this->assertTrue($device->last_seen_at->equalTo(now()));
     }
 
+    public function test_the_sold_at_forms_the_device_sends_are_accepted(): void
+    {
+        $unit = $this->stocked(10, 3000);
+
+        foreach ([now()->subMinute()->utc()->format('Y-m-d\TH:i:s.v\Z'), now()->subMinute()->format('Y-m-d\TH:i:sP')] as $soldAt) {
+            $this->actingAs($this->kasir)->postJson('/api/sync/sales', $this->body($unit, 1, ['sold_at' => $soldAt]))->assertCreated();
+        }
+    }
+
     public function test_non_integer_quantities_and_prices_are_invalid_payload_and_nothing_is_stored(): void
     {
         $unit = $this->stocked(10, 3000);
@@ -135,6 +144,10 @@ class SyncRouteTest extends TestCase
         foreach ([['quantity' => '2'], ['quantity' => 1.5], ['quantity' => 0], ['unit_price' => '3000'], ['unit_price' => -1], ['promo_id' => '5']] as $over) {
             $this->actingAs($this->kasir)->postJson('/api/sync/sales', $this->body($unit, 1, $line($over)))
                 ->assertStatus(422)->assertJsonPath('reason_code', 'invalid_payload')->assertJsonStructure(['message', 'errors']);
+        }
+        foreach (['2026-13-45T99:99:99Z', '2026-12-19T03:15:02', 'not a date'] as $soldAt) {
+            $this->actingAs($this->kasir)->postJson('/api/sync/sales', $this->body($unit, 1, ['sold_at' => $soldAt]))
+                ->assertStatus(422)->assertJsonPath('reason_code', 'invalid_payload');
         }
         $this->actingAs($this->kasir)->postJson('/api/sync/sales', $this->body($unit, 1, ['client_total' => '3000']))
             ->assertStatus(422)->assertJsonPath('reason_code', 'invalid_payload');
