@@ -13,6 +13,7 @@ use App\Livewire\Dashboard;
 use App\Livewire\DayClosing;
 use App\Livewire\Products;
 use App\Livewire\Promos;
+use App\Livewire\RejectedSales;
 use App\Livewire\Reports\Omzet;
 use App\Livewire\Restock;
 use App\Livewire\Sales\Index as SalesIndex;
@@ -50,6 +51,7 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::middleware('can:owner')->group(function () {
         Route::livewire('/sales', SalesIndex::class)->name('sales.index');
+        Route::livewire('/sales/rejected', RejectedSales::class)->name('sales.rejected');
         Route::livewire('/sales/{sale}', SalesShow::class)->name('sales.show');
         Route::livewire('/staff', Staff::class)->name('staff');
         Route::livewire('/products', Products::class)->name('products');

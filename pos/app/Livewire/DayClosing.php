@@ -136,6 +136,7 @@ class DayClosing extends Component
             'closing' => $closing,
             // Only once the count is locked: before that nothing about the day's money leaves the server (CLOSE-2).
             'totals' => $closing?->totals(),
+            'late' => $closing?->lateTunai(),
             'ownerWhatsapp' => $settings->owner_whatsapp,
             'today' => $this->today(),
             'timeZone' => $settings->time_zone,

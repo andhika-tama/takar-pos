@@ -490,5 +490,15 @@
     "Try again": "Coba lagi",
     "Open the till": "Buka kasir",
     "Offline off: open with https": "Offline mati: buka lewat https",
-    "This page is not open over HTTPS, so offline selling, the camera scanner and Bluetooth printing are off. Open the till with an https:// address.": "Halaman ini tidak dibuka lewat HTTPS, jadi jual offline, scan kamera dan cetak Bluetooth mati. Buka kasir lewat alamat https://."
+    "This page is not open over HTTPS, so offline selling, the camera scanner and Bluetooth printing are off. Open the till with an https:// address.": "Halaman ini tidak dibuka lewat HTTPS, jadi jual offline, scan kamera dan cetak Bluetooth mati. Buka kasir lewat alamat https://.",
+    "Device time": "Jam perangkat",
+    "Received": "Diterima",
+    "Device clock wrong": "Jam perangkat salah",
+    "Kasir was inactive when this synced": "Kasir nonaktif saat penjualan ini terkirim",
+    "Rejected sales": "Penjualan ditolak",
+    "These offline sales were refused and are not in the sales list. Follow up with the Kasir by hand.": "Penjualan offline ini ditolak dan tidak ada di daftar penjualan. Tindak lanjuti sendiri dengan kasir.",
+    "No rejected sales.": "Tidak ada penjualan ditolak.",
+    "Unknown device": "Perangkat tidak dikenal",
+    "Received after closing": "Masuk setelah tutup",
+    "Difference including these": "Selisih termasuk ini"
 }

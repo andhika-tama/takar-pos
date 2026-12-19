@@ -52,7 +52,7 @@ class Index extends Component
         $start = $day($this->from)?->utc()->toIso8601String(); // with the offset, so the DB session zone cannot shift it
         $end = $day($this->to)?->addDay()->utc()->toIso8601String();
 
-        $sales = Sale::with(['cashier:id,name', 'payment:id,sale_id,method'])
+        $sales = Sale::with(['cashier:id,name', 'payment:id,sale_id,method', 'device:id,label'])
             ->withExists([
                 'corrections as is_voided' => fn ($query) => $query->where('type', 'void'),
                 'corrections as has_returns' => fn ($query) => $query->where('type', 'return'),

@@ -27,6 +27,11 @@
             <div><dt class="text-body-sm text-fg-muted">{{ __('Change') }}</dt><dd class="text-body tabular-nums">{{ rupiah($payment->change_amount) }}</dd></div>
         @endif
     </dl>
+    @if ($sale->device_id)
+        <div class="flex flex-col items-start gap-2 rounded-lg bg-surface p-4">
+            @include('livewire.sales.offline-marks', ['sale' => $sale->loadMissing('device')])
+        </div>
+    @endif
 
     <h2 class="text-title">{{ __('Items') }}</h2>
     <ul class="divide-y divide-line bg-surface">

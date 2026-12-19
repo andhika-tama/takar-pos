@@ -66,6 +66,17 @@
             @endif
         </section>
 
+        @if ($late['count'] > 0)
+            {{-- OFF-4: offline Tunai that reached the server after the lock. The locked count above stays as counted. --}}
+            <section class="flex flex-col gap-3 rounded-lg bg-warning-subtle p-4">
+                <h2 class="flex items-center gap-2 text-title text-warning"><x-icon.clock class="size-5" />{{ __('Received after closing') }}</h2>
+                <dl class="flex flex-col gap-2 tabular-nums">
+                    <div class="flex justify-between gap-3"><dt class="text-body">{{ __('Cash sales') }} ({{ angka($late['count']) }})</dt><dd class="text-money-sm">{{ rupiah($late['total']) }}</dd></div>
+                    <div class="flex items-center justify-between gap-3"><dt class="text-label">{{ __('Difference including these') }}</dt><dd><x-selisih :amount="$closing->cash_variance - $late['total']" /></dd></div>
+                </dl>
+            </section>
+        @endif
+
         <section class="flex flex-col gap-3 rounded-lg bg-surface p-4">
             <h2 class="text-title">{{ __('Sales') }}</h2>
             <dl class="flex flex-col gap-2 tabular-nums">
