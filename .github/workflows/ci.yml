@@ -29,7 +29,9 @@ jobs:
 
       - name: JavaScript tests
         working-directory: pos
-        run: node --test "tests/js/**/*.test.js"
+        run: |
+          npm ci
+          node --test "tests/js/**/*.test.js"
 
       - uses: actions/setup-python@v5
         with:
