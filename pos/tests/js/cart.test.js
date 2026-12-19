@@ -89,7 +89,7 @@ test('the promo is the one in force at the moment of sale, not at page load', ()
     now = new Date('2026-12-13T08:00:00+07:00'); // starts_at <= now: in force; the manual discount gives way
     assert.equal(c.totals().grand_total, 4500);
     assert.equal(c.lines()[0].promo.id, 7);
-    assert.deepEqual(c.toCheckoutRequest('k').lines, [{ product_unit_id: 21, quantity: 1, promo_id: 7, manual_discount: null }]);
+    assert.deepEqual(c.toCheckoutRequest('k').lines, [{ product_unit_id: 21, quantity: 1, unit_price: 5000, promo_id: 7, manual_discount: null }]);
 
     now = new Date('2026-12-14T00:00:00+07:00'); // now < ends_at fails: ended
     assert.equal(c.lines()[0].promo, null);
@@ -154,9 +154,9 @@ test('toCheckoutRequest is exactly the server request shape', () => {
     assert.deepEqual(c.toCheckoutRequest('0f8e3c1a-1111-4222-8333-444455556666', { method: 'tunai', paid: 100000 }), {
         checkout_key: '0f8e3c1a-1111-4222-8333-444455556666',
         lines: [
-            { product_unit_id: 11, quantity: 1, promo_id: null, manual_discount: null },
-            { product_unit_id: 12, quantity: 1, promo_id: null, manual_discount: { type: 'nominal', value: 5000 } },
-            { product_unit_id: 21, quantity: 1, promo_id: 7, manual_discount: null },
+            { product_unit_id: 11, quantity: 1, unit_price: 3500, promo_id: null, manual_discount: null },
+            { product_unit_id: 12, quantity: 1, unit_price: 80000, promo_id: null, manual_discount: { type: 'nominal', value: 5000 } },
+            { product_unit_id: 21, quantity: 1, unit_price: 5000, promo_id: 7, manual_discount: null },
         ],
         transaction_discount: { type: 'percent', value: 500 },
         payment: { method: 'tunai', paid: 100000 },
@@ -271,6 +271,7 @@ function till(catalogOverrides = {}) {
     const t = createTill();
     t.text = new Proxy({}, { get: (_, key) => String(key) });
     t.urls = { checkout: '/pos/checkout', till: '/pos', csrf: 'token' };
+    t.online = true;
     t.say = (text, kind) => (t.toast = { text, kind });
     t.load({
         categories: [], products: [indomie(), teh()], promos: [], tax: { enabled: false, rate_bp: 0 }, discount_limit_bp: 10000,
@@ -325,29 +326,6 @@ test('while a checkout is in flight every cart edit is refused, and the done vie
     assert.equal(t.addUnit(21), null); // unlocked again
 });
 
-test('after a lost answer the cart stays locked and Coba lagi resends the same key and body', async () => {
-    const sent = serve(new Error('offline'), { status: 503, body: {} }, created);
-    const t = till();
-    t.addUnit(11);
-    t.pay();
-    t.paid = 5000;
-
-    await t.finish();
-    assert.deepEqual([t.busy, t.pending !== null, t.toast.text], [false, true, 'no_connection']);
-    assert.equal(t.addUnit(11), 'locked');
-    t.step(t.lines[0], -1);
-    assert.equal(t.lines.length, 1);
-    assert.equal(t.blocked, null);
-
-    await t.finish(); // 503: still no definite answer
-    assert.deepEqual([t.pending !== null, t.toast.text], [true, 'no_answer']);
-
-    await t.finish();
-    assert.equal(t.view, 'done');
-    assert.equal(new Set(sent.map((b) => b.checkout_key)).size, 1);
-    assert.deepEqual(sent[2], sent[0]);
-});
-
 test('a 422 is a definite refusal: the cart unlocks and the key is released', async () => {
     const sent = serve({ status: 422, body: { reason: 'stock', message: 'Stok habis', cart: null } }, created);
     const t = till();
@@ -357,7 +335,7 @@ test('a 422 is a definite refusal: the cart unlocks and the key is released', as
     t.paid = 5000;
 
     await t.finish();
-    assert.deepEqual([t.pending, t.saleKey, t.toast.text], [null, null, 'Stok habis']);
+    assert.deepEqual([t.busy, t.saleKey, t.toast.text], [false, null, 'Stok habis']);
     assert.equal(t.addUnit(11), null);
     t.pay();
     t.paid = 10000;
@@ -377,20 +355,6 @@ test('a refusal other than payment reloads the catalog', async () => {
         await t.finish();
         assert.equal(reloaded, reloads, reason);
     }
-});
-
-test('giving up a lost sale unlocks the cart and keeps its key', async () => {
-    const sent = serve(new Error('offline'), created);
-    const t = till();
-    t.addUnit(11);
-    t.pay();
-    t.paid = 5000;
-    await t.finish();
-
-    t.giveUp();
-    assert.equal(t.pending, null);
-    await t.finish(); // paid again without changing the cart: the same key, so the server replays it
-    assert.equal(sent[1].checkout_key, sent[0].checkout_key);
 });
 
 test('a stranded discount blocks Selesaikan with its reason, and nothing is sent or left busy', async () => {

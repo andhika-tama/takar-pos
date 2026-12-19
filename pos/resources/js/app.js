@@ -2,6 +2,13 @@ import { printReceipt } from "./print/escpos.js";
 import { closingSummaryText, waLink } from "./share/whatsapp.js";
 import { till } from "./till/app.js";
 import { productPicker } from "./productPicker.js";
+import { openTillDb } from "./till/db.js";
+import { createOutbox } from "./till/outbox.js";
+import { guardUnsent } from "./till/sync.js";
+
+// OFF-11, Ruling M4-10: sign-out and the tutup kasir count wait until every sale on this device is sent. Capture phase,
+// so the guard runs before Livewire's wire:submit; forms opt in with data-unsent-guard="<refusal message>".
+document.addEventListener('submit', (event) => guardUnsent(event, async () => createOutbox(await openTillDb()).counts()), true);
 
 // The till page (GET /pos). Alpine comes with Livewire and starts on DOMContentLoaded, after this module has run.
 document.addEventListener('alpine:init', () => window.Alpine.data('till', till));

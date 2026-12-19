@@ -88,7 +88,7 @@ export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, ow
             txInvalid = true;
             result = price(kept, null, taxBp);
         }
-        return { result, inForce, lineInvalid, txInvalid, invalid: txInvalid || lineInvalid.includes(true) };
+        return { result, inForce, lineInvalid, txInvalid, invalid: txInvalid || lineInvalid.includes(true), at };
     }
 
     function attempt(nextLines, nextTx) {
@@ -196,7 +196,7 @@ export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, ow
             return totalsOf(priced(lines, tx));
         },
 
-        /** Exactly the POST /pos/checkout body, with the lines and totals it was priced from (one pricing, one moment). */
+        /** The POST /pos/checkout body, with the lines and totals it was priced from and the moment `at` (ms) it was priced at. */
         checkout(key, payment) {
             const p = priced(lines, tx);
             if (p.invalid) throw new Error('invalid_discount');
@@ -206,6 +206,7 @@ export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, ow
                     lines: lines.map((l, i) => ({
                         product_unit_id: l.unit.id,
                         quantity: l.quantity,
+                        unit_price: l.unit.sell_price, // OFF-2: the price the till priced with; sync checks it, checkout ignores it
                         promo_id: p.inForce[i]?.id ?? null, // the promo the till saw (null: none)
                         manual_discount: p.inForce[i] ? null : l.manual_discount,
                     })),
@@ -215,6 +216,7 @@ export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, ow
                 },
                 lines: view(p),
                 totals: totalsOf(p),
+                at: p.at,
             };
         },
 

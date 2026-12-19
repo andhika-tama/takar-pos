@@ -261,7 +261,7 @@ test('scans are ignored with a message while a dialog is open or the cart is loc
     const t = till();
     t.scan('8991', true);
     assert.equal(t.toast.text, 'scan_dialog');
-    for (const lock of [{ busy: true }, { pending: {} }, { view: 'pay' }]) {
+    for (const lock of [{ busy: true }, { view: 'pay' }]) {
         const u = Object.assign(till(), lock);
         u.scan('8991');
         assert.equal(u.toast.text, 'scan_locked');
@@ -280,7 +280,7 @@ test('a scan from the finished-sale view starts the next sale', () => {
     assert.deepEqual(t.lines.map((l) => l.unit.name), ['pcs']);
 });
 
-test('a scan while the give-up sheet is open is ignored (the till passes what is open)', () => {
+test('a scan while a sheet is open is ignored (the till passes what is open)', () => {
     const t = till();
     t.scan('8991', true); // dialogOpen: init() sets it from 'dialog[open], :popover-open'
     assert.deepEqual(t.lines, []);

@@ -20,7 +20,8 @@
 
     @if (! $closing)
         {{-- Step 1, Hitung. Blind: nothing here may show or hint at the expected cash or the day's totals (CLOSE-2). --}}
-        <form wire:submit="confirm" class="flex flex-col gap-4">
+        {{-- Ruling M4-10: refused while this device has unsent sales (resources/js/app.js). --}}
+        <form wire:submit="confirm" data-unsent-guard="{{ __('Day closing has to wait: :count sales not sent yet. Connect to the internet and wait until they are sent.') }}" class="flex flex-col gap-4">
             <p class="text-body text-fg-muted">{{ __('Count the cash in the drawer and enter the amount. The expected cash is shown only after the count is locked.') }}</p>
             <x-field name="opening_float" money :label="__('Opening float')" wire:model="opening_float" inputmode="numeric" autocomplete="off" />
             <x-field name="counted_cash" money :label="__('Counted cash')" wire:model="counted_cash" inputmode="numeric" autocomplete="off" />
@@ -28,6 +29,7 @@
             <x-field name="note" :label="__('Note (optional)')" wire:model="note" autocomplete="off" />
 
             <div class="sticky bottom-0 z-10 -mx-4 border-t border-line bg-surface p-4 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0">
+                <x-unsent-refusal class="mb-2 lg:max-w-100" />
                 <button type="submit" class="flex h-14 w-full items-center justify-center gap-2 rounded-md bg-primary text-label-lg text-on-primary active:bg-primary-strong lg:max-w-100">
                     <x-icon.wallet class="size-5" />{{ __('Lock the count') }}
                 </button>

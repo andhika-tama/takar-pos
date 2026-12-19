@@ -15,6 +15,7 @@ export const createOutbox = (db) => ({
         tx.onerror = tx.onabort = () => reject(tx.error);
     }),
     oldest: async () => (await all(db)).find((r) => r.status === 'unsent') ?? null,
+    unsent: async () => (await all(db)).filter((r) => r.status === 'unsent'),
     rejected: async () => (await all(db)).filter((r) => r.status === 'rejected'),
     markSent: (key) => run(db, 'outbox', 'readwrite', (s) => s.index('key').getKey(key).addEventListener('success', (e) => {
         if (e.target.result !== undefined) s.delete(e.target.result);

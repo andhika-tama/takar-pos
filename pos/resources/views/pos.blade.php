@@ -11,13 +11,26 @@
     @livewireStyles
 </head>
 <body class="bg-canvas font-sans text-body text-fg antialiased">
-<div x-data="till" data-checkout-url="{{ route('pos.checkout') }}" data-snapshot-url="{{ route('api.till.snapshot') }}" class="flex h-dvh flex-col">
+<div x-data="till" data-checkout-url="{{ route('pos.checkout') }}" data-snapshot-url="{{ route('api.till.snapshot') }}"
+    data-sync-url="{{ route('api.sync.sales') }}" data-devices-url="{{ route('api.devices.store') }}" class="flex h-dvh flex-col">
     <header class="z-10 flex h-11 shrink-0 items-center justify-between gap-2 border-b border-line bg-surface pl-2">
-        <p class="flex h-11 items-center gap-2 px-2 text-body-sm">
-            <span x-show="online" class="flex items-center gap-2 text-fg-muted"><span class="size-2.5 rounded-full bg-success"></span>{{ __('Online') }}</span>
-            <span x-show="!online" x-cloak class="inline-flex items-center gap-1 rounded-sm bg-warning-subtle px-2 py-0.5 text-warning"><x-icon.wifi-off class="size-4" />{{ __('Offline') }}</span>
-        </p>
-        <div class="flex items-center">
+        {{-- OFF-11: one sync state, highest priority first (DESIGN.md App bar and sync status); the unsent count is always in it. --}}
+        <button type="button" popovertarget="till-status" class="flex h-11 min-w-0 items-center px-2 text-body-sm">
+            <span role="status" aria-atomic="true" class="flex min-w-0 items-center">
+                <span x-show="status.kind === 'online'" class="flex items-center gap-2 text-fg-muted"><span class="size-2.5 rounded-full bg-success"></span><span x-text="status.text">{{ __('Online') }}</span></span>
+                <span x-show="status.kind !== 'online'" x-cloak
+                    :class="{ 'bg-danger-subtle text-danger': status.kind === 'danger', 'bg-warning-subtle text-warning': status.kind === 'warning', 'bg-surface-muted text-fg': status.kind === 'neutral' }"
+                    class="inline-flex min-w-0 items-center gap-1 rounded-sm px-2 py-0.5">
+                    <x-icon.lock x-show="status.icon === 'signin'" class="size-4 shrink-0" />
+                    <x-icon.circle-x x-show="status.icon === 'rejected'" class="size-4 shrink-0" />
+                    <x-icon.clock x-show="status.icon === 'stale'" class="size-4 shrink-0" />
+                    <x-icon.wifi-off x-show="status.icon === 'offline'" class="size-4 shrink-0" />
+                    <x-icon.refresh-cw x-show="status.icon === 'sending'" class="size-4 shrink-0 motion-safe:animate-spin" />
+                    <span class="truncate" x-text="status.text"></span>
+                </span>
+            </span>
+        </button>
+        <div class="flex shrink-0 items-center">
             <span class="text-body-sm">{{ auth()->user()->name }}</span>
             <button type="button" popovertarget="till-menu" aria-label="{{ __('Menu') }}" class="grid size-11 place-items-center">
                 <x-icon.menu class="size-6" />
@@ -191,11 +204,7 @@
                 </div>
 
                 <div class="min-h-0 flex-1 overflow-y-auto">
-                    <div x-show="pending && !busy" x-cloak class="m-4 flex flex-col gap-1 rounded-md bg-danger-subtle p-3 text-body text-danger" role="alert">
-                        <p class="flex gap-2"><x-icon.triangle-alert class="size-5 shrink-0" />{{ __('No answer from the server yet. This sale may already be recorded, so it stays as it was sent.') }}</p>
-                        <button type="button" popovertarget="give-up-sheet" class="h-11 self-start text-label underline-offset-4 hover:underline">{{ __('Give up this sale') }}</button>
-                    </div>
-                    <p x-show="totals.invalid && !pending" x-cloak class="m-4 flex gap-2 rounded-md bg-danger-subtle p-3 text-body text-danger" role="alert">
+                    <p x-show="totals.invalid" x-cloak class="m-4 flex gap-2 rounded-md bg-danger-subtle p-3 text-body text-danger" role="alert">
                         <x-icon.circle-x class="size-5 shrink-0" />{{ __('A discount no longer fits its price. Fix the marked discount first.') }}
                     </p>
                     <fieldset :disabled="locked" class="contents">
@@ -278,8 +287,7 @@
                         <button type="button" @click="finish()" :aria-disabled="(blocked !== null || busy).toString()" aria-describedby="finish-reason"
                             :class="blocked || busy ? 'bg-surface-muted text-fg-muted' : 'bg-primary text-on-primary active:bg-primary-strong'"
                             class="flex h-14 w-full items-center justify-center gap-2 rounded-md text-label-lg">
-                            <span x-show="!busy && !pending">{{ __('Finish') }}</span>
-                            <span x-show="!busy && pending" x-cloak>{{ __('Try again') }}</span>
+                            <span x-show="!busy">{{ __('Finish') }}</span>
                             <span x-show="busy" class="flex items-center gap-2"><x-icon.refresh-cw class="size-5 motion-safe:animate-spin" />{{ __('Sending…') }}</span>
                         </button>
                     </div>
@@ -297,6 +305,7 @@
                         </div>
                     </template>
                     <p class="text-label tabular-nums" x-text="done?.number"></p>
+                    <span x-show="done?.offline" x-cloak class="inline-flex items-center gap-1 rounded-sm bg-warning-subtle px-2 py-0.5 text-body-sm text-warning"><x-icon.clock class="size-4" />{{ __('Not sent yet') }}</span>
                     <button type="button" @click="print()" class="mt-2 flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">
                         <x-icon.printer class="size-5" />{{ __('Print receipt') }}
                     </button>
@@ -310,16 +319,63 @@
         </aside>
     </div>
 
-    {{-- Giving up a sale whose answer was lost is final for this cart, so it is confirmed in a sheet. --}}
-    <div id="give-up-sheet" popover="manual" role="alertdialog" aria-modal="true" aria-labelledby="give-up-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'" x-trap.noscroll="open"
+    {{-- OFF-9, OFF-11: the sales on this device, opened from the status in the app bar. At most 2 notices (DESIGN.md). --}}
+    <div id="till-status" popover role="dialog" aria-modal="true" aria-labelledby="till-status-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'; open && refreshOutbox()" x-trap.noscroll="open"
         class="inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto rounded-t-lg border-0 bg-surface p-0 pb-safe text-fg shadow-sheet backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-lg">
+        <div class="flex items-center justify-between gap-2 px-4 pt-4">
+            <h2 id="till-status-title" class="text-title">{{ __('Sales on this device') }}</h2>
+            <button type="button" popovertarget="till-status" popovertargetaction="hide" aria-label="{{ __('Close') }}" class="grid size-11 place-items-center rounded-md">
+                <x-icon.x class="size-6" />
+            </button>
+        </div>
         <div class="flex flex-col gap-3 p-4">
-            <h2 id="give-up-title" class="text-title">{{ __('Give up this sale?') }}</h2>
-            <p class="text-body">{{ __('The server may already have recorded it. If you change the cart and pay again, it can be recorded twice.') }}</p>
-            <div class="flex justify-end gap-2">
-                <button type="button" popovertarget="give-up-sheet" popovertargetaction="hide" class="h-12 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">{{ __('Back') }}</button>
-                <button type="button" popovertarget="give-up-sheet" popovertargetaction="hide" @click="giveUp()" class="h-12 rounded-md bg-danger px-4 text-label text-on-primary">{{ __('Yes, give up') }}</button>
+            <div x-show="syncState === 'signin'" x-cloak role="alert" class="flex flex-col gap-1 rounded-md bg-danger-subtle p-3 text-body text-danger">
+                <p class="flex gap-2"><x-icon.lock class="size-5 shrink-0" />{{ __('The session has ended. Sign in again so the sales can be sent.') }}</p>
+                <a href="{{ route('login') }}" class="flex h-11 items-center self-start text-label underline underline-offset-4">{{ __('Sign in again') }}</a>
             </div>
+            <p x-show="!persisted" x-cloak class="flex gap-2 rounded-md bg-warning-subtle p-3 text-body text-warning">
+                <x-icon.triangle-alert class="size-5 shrink-0" />{{ __('The browser did not allow lasting storage. Unsent sales can be lost when the phone runs short of space.') }}
+            </p>
+
+            <dl class="divide-y divide-line">
+                <div class="flex min-h-12 items-center justify-between gap-2">
+                    <dt class="text-label">{{ __('Not sent yet') }}</dt><dd class="text-money-sm tabular-nums" x-text="counts.unsent"></dd>
+                </div>
+                <div class="flex min-h-12 items-center justify-between gap-2">
+                    <dt class="text-label">{{ __('Rejected') }}</dt><dd :class="counts.rejected ? 'text-danger' : ''" class="text-money-sm tabular-nums" x-text="counts.rejected"></dd>
+                </div>
+                <div class="flex min-h-12 flex-wrap items-center justify-between gap-x-2 py-2">
+                    <dt class="text-label">{{ __('Product data') }}</dt><dd class="text-body-sm tabular-nums" x-text="when(catalog.generated_at)"></dd>
+                    <dd x-show="staleHours" x-cloak class="flex w-full items-center gap-1 text-body-sm text-warning"><x-icon.clock class="size-4 shrink-0" />{{ __('More than 24 hours old: prices and stock may have changed. Selling is still allowed.') }}</dd>
+                </div>
+            </dl>
+
+            <section x-show="rejectedList.length" x-cloak aria-labelledby="rejected-title">
+                <h3 id="rejected-title" class="text-label">{{ __('Rejected') }}</h3>
+                <ul class="divide-y divide-line">
+                    <template x-for="sale in rejectedList" :key="sale.key">
+                        <li class="flex min-h-14 flex-col justify-center py-2">
+                            <p class="flex justify-between gap-2"><span class="text-label tabular-nums" x-text="receiptNumber(sale.key)"></span><span class="text-money-sm tabular-nums" x-text="rupiah(sale.body.client_total)"></span></p>
+                            <p class="text-body-sm text-fg-muted tabular-nums" x-text="when(sale.created_at)"></p>
+                            <p class="flex gap-1 text-body-sm text-danger"><x-icon.circle-x class="mt-0.5 size-4 shrink-0" /><span x-text="text['rejected_' + sale.reason] ?? text.rejected_invalid_payload"></span></p>
+                        </li>
+                    </template>
+                </ul>
+            </section>
+
+            <section x-show="unsentList.length" x-cloak aria-labelledby="unsent-title">
+                <h3 id="unsent-title" class="text-label">{{ __('Not sent yet') }}</h3>
+                <ul class="divide-y divide-line">
+                    <template x-for="sale in unsentList" :key="sale.key">
+                        <li class="flex min-h-14 items-center justify-between gap-2 py-2">
+                            <span class="flex flex-col"><span class="text-label tabular-nums" x-text="receiptNumber(sale.key)"></span><span class="text-body-sm text-fg-muted tabular-nums" x-text="when(sale.created_at)"></span></span>
+                            <span class="text-money-sm tabular-nums" x-text="rupiah(sale.body.client_total)"></span>
+                        </li>
+                    </template>
+                </ul>
+            </section>
+
+            <p class="text-body-sm text-fg-muted">{{ __('Do not clear the browser data: unsent sales are kept only on this device.') }}</p>
         </div>
     </div>
 
@@ -344,11 +400,12 @@
                 <span x-text="muted ? text.sound_off : text.sound_on"></span>
             </button>
         </nav>
-        <form method="POST" action="{{ route('logout') }}" class="mt-2 border-t border-line">
+        <form method="POST" action="{{ route('logout') }}" data-unsent-guard="{{ __('Cannot sign out: :count sales not sent yet.') }}" class="mt-2 border-t border-line">
             @csrf
             <button type="submit" class="flex h-12 w-full items-center gap-3 px-6 text-body-sm text-fg-muted">
                 <x-icon.log-out class="size-6" />{{ __('Sign out') }}
             </button>
+            <x-unsent-refusal class="px-6 pb-3" />
         </form>
     </div>
 </div>
@@ -369,7 +426,6 @@
         'removed' => __('Removed'),
         'exact' => __('Exact cash'),
         'locked' => __('The sale is being sent. The cart cannot change now.'),
-        'no_answer' => __('No answer from the server. The sale may already be recorded: tap Try again.'),
         'fix_discount' => __('A discount no longer fits its price. Fix the marked discount first.'),
         'scan_added' => __(':name · 1 :unit added'),
         'scan_unknown' => __('Barcode :code is not registered'),
@@ -379,6 +435,16 @@
         'scan_locked' => __('The cart cannot change now. The scan was ignored.'),
         'sound_on' => __('On'),
         'sound_off' => __('Off'),
+        'online' => __('Online'),
+        'offline' => __('Offline'),
+        'status_unsent' => __(':count not sent yet'),
+        'status_sending' => __('Sending :count…'),
+        'status_rejected' => __(':count rejected'),
+        'status_stale' => __('Data :hours hours old'),
+        'status_signin' => __('Sign in again'),
+        'print_offline' => __('Until it is sent, this sale prints over Bluetooth only.'),
+        // OFF-9: why the server rejected a sale, by its reason_code.
+        ...collect(\App\Http\Controllers\Api\SyncSalesController::MESSAGES)->mapWithKeys(fn ($message, $code) => ["rejected_$code" => __($message)])->all(),
     ];
 @endphp
 <script type="application/json" id="till-text">@json($tillText)</script>

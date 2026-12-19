@@ -139,17 +139,64 @@ class PosScreenTest extends TestCase
             ->assertSee('action="'.route('logout').'"', false);
     }
 
-    public function test_the_give_up_confirm_and_menu_are_trapped_dialogs_and_the_blocked_reason_is_shown(): void
+    public function test_the_status_sheet_and_menu_are_trapped_dialogs_and_the_blocked_reason_is_shown(): void
     {
         $content = $this->actingAs($this->kasir)->get('/pos')->getContent();
 
-        // DESIGN.md Sheets: a final-action confirm is closed by its buttons only; both dialogs trap focus.
-        $this->assertMatchesRegularExpression('#<div id="give-up-sheet" popover="manual" role="alertdialog" aria-modal="true"[^>]*x-trap#', $content);
+        // DESIGN.md Sheets: both dialogs trap focus. Ruling M4-9: the give-up sheet is gone; a lost answer queues the sale.
+        $this->assertMatchesRegularExpression('#<div id="till-status" popover role="dialog" aria-modal="true"[^>]*x-trap#', $content);
         $this->assertMatchesRegularExpression('#<div id="till-menu" popover role="dialog" aria-modal="true"[^>]*x-trap#', $content);
         $this->assertStringContainsString('sm:inset-0 sm:m-auto sm:h-fit sm:w-120', substr($content, strpos($content, 'id="till-menu"'), 700));
+        $this->assertStringNotContainsString('give-up-sheet', $content);
         // P6: the reason Selesaikan is disabled is visible.
         $this->assertMatchesRegularExpression('#id="finish-reason"[^>]*x-text="blocked"#', $content);
         $this->assertStringContainsString('"scan_out_of_stock":"'.__('No stock left').'"', str_replace(['\u0022'], '"', $content));
+    }
+
+    public function test_the_app_bar_status_opens_the_device_sales_on_every_till_view(): void
+    {
+        $content = $this->actingAs($this->kasir)->get('/pos')->getContent();
+
+        // OFF-11: the status sits in the app bar (outside the views), a 44 px target that opens the sheet.
+        $header = substr($content, strpos($content, '<header'), strpos($content, '</header>') - strpos($content, '<header'));
+        $this->assertMatchesRegularExpression('#<button type="button" popovertarget="till-status"[^>]*class="[^"]*\bh-11\b#', $header);
+        $this->assertStringContainsString('x-text="status.text"', $header);
+        $this->assertStringContainsString('data-sync-url="'.route('api.sync.sales').'"', $content);
+        $this->assertStringContainsString('data-devices-url="'.route('api.devices.store').'"', $content);
+
+        // The sheet: sign-in link while sync is paused, the storage warning, counts, and rejected sales with their reason.
+        $sheet = substr($content, strpos($content, 'id="till-status"'));
+        $sheet = substr($sheet, 0, strpos($sheet, 'id="till-menu"'));
+        $this->assertMatchesRegularExpression('#x-show="syncState === \'signin\'"[\s\S]*href="'.preg_quote(route('login'), '#').'"#', $sheet);
+        $this->assertStringContainsString('x-show="!persisted"', $sheet);
+        $this->assertStringContainsString('x-for="sale in rejectedList"', $sheet);
+        $this->assertStringContainsString('x-for="sale in unsentList"', $sheet);
+        $this->assertStringContainsString(e(__('Do not clear the browser data: unsent sales are kept only on this device.')), $sheet);
+
+        preg_match('#<script type="application/json" id="till-text">(.*?)</script>#s', $content, $m);
+        $text = json_decode($m[1], true);
+        $this->assertSame([
+            'status_unsent' => ':count belum terkirim', 'status_sending' => 'Mengirim :count…', 'status_rejected' => ':count ditolak',
+            'status_stale' => 'Data :hours jam lalu', 'status_signin' => 'Masuk lagi',
+        ], array_intersect_key($text, array_flip(['status_unsent', 'status_sending', 'status_rejected', 'status_stale', 'status_signin'])));
+        $this->assertSame('Harga tidak sama dengan harga saat penjualan.', $text['rejected_price_mismatch']);
+        $this->assertArrayNotHasKey('no_answer', $text);
+    }
+
+    public function test_sign_out_and_the_closing_count_are_guarded_while_sales_are_unsent(): void
+    {
+        $guard = fn (string $message) => '#<form[^>]*data-unsent-guard="'.preg_quote(e($message), '#').'"[\s\S]*?data-unsent-refusal[\s\S]*?</form>#';
+        $signOut = __('Cannot sign out: :count sales not sent yet.');
+        $this->assertSame('Keluar tidak bisa: :count transaksi belum terkirim.', $signOut);
+
+        $till = $this->actingAs($this->kasir)->get('/pos')->getContent();
+        $this->assertSame(1, preg_match_all($guard($signOut), $till));
+        $home = $this->actingAs($this->owner)->get('/')->getContent();
+        $this->assertSame(2, preg_match_all($guard($signOut), $home)); // side menu and the phone "More" sheet
+        $this->assertSame(substr_count($home, 'action="'.route('logout').'"'), 2);
+
+        $closing = $this->actingAs($this->kasir)->get('/closing')->getContent();
+        $this->assertMatchesRegularExpression('#<form wire:submit="confirm"[^>]*data-unsent-guard="'.preg_quote(e(__('Day closing has to wait: :count sales not sent yet. Connect to the internet and wait until they are sent.')), '#').'"#', $closing);
     }
 
     public function test_the_owner_phone_navigation_has_a_jual_item(): void

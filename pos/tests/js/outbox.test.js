@@ -67,7 +67,9 @@ test('snapshot save replaces; load is null when empty', async () => {
     assert.equal((await loadSnapshot(db)).generated_at, '2');
 });
 
-test('requestPersistence: already persisted, granted, refused, unsupported', async () => {
+test('requestPersistence: already persisted, granted, refused, unsupported', async (t) => {
+    const real = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    t.after(() => Object.defineProperty(globalThis, 'navigator', real)); // later tests see the real navigator
     const stub = (storage) => Object.defineProperty(globalThis, 'navigator', { value: { storage }, configurable: true });
     stub({ persisted: async () => true, persist: async () => false });
     assert.equal(await requestPersistence(), true);
