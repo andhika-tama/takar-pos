@@ -9,9 +9,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-/** SELL-3..SELL-7: a completed sale. Made only by Checkout; insert-only, never edited or deleted. */
+/** SELL-3..SELL-7: a completed sale. Made only by Checkout and SyncOfflineSale; insert-only, never edited or deleted. */
 #[Fillable([
-    'checkout_key', 'cashier_id', 'device_id', 'sold_at', 'received_at', 'clock_flagged',
+    'checkout_key', 'cashier_id', 'device_id', 'sold_at', 'received_at', 'clock_flagged', 'cashier_flagged', 'device_sold_at',
     'gross_total', 'item_discount_total', 'transaction_discount_type', 'transaction_discount_value',
     'transaction_discount_amount', 'net_total', 'tax_rate_bp', 'tax_amount', 'grand_total',
 ])]
@@ -21,7 +21,7 @@ class Sale extends Model
 
     protected function casts(): array
     {
-        return ['sold_at' => 'datetime', 'received_at' => 'datetime', 'clock_flagged' => 'boolean'];
+        return ['sold_at' => 'datetime', 'received_at' => 'datetime', 'device_sold_at' => 'datetime', 'clock_flagged' => 'boolean', 'cashier_flagged' => 'boolean'];
     }
 
     /** The transaction number shown on receipts and reports: TRX-000042. */
@@ -33,6 +33,11 @@ class Sale extends Model
     public function cashier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cashier_id');
+    }
+
+    public function device(): BelongsTo
+    {
+        return $this->belongsTo(Device::class);
     }
 
     public function items(): HasMany

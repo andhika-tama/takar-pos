@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Models\ShopSetting;
 use App\Support\Money;
+use App\Support\ReviewNotices;
 use App\Support\SalesReport;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
@@ -91,13 +92,13 @@ class Dashboard extends Component
     }
 
     /**
-     * What needs the Owner's action, shown at the top (DESIGN.md notices slot). Tasks 33 and 37 add entries here.
+     * What needs the Owner's action, shown at the top (DESIGN.md notices slot). REV-3 adds open stock gaps and rejected sales; Task 37 adds more here.
      *
      * @return list<array{tone: 'warning'|'danger', text: string, href: string, action: string}>
      */
     private function notices(): array
     {
-        return [];
+        return ReviewNotices::list();
     }
 
     /** @return array{label: string, amount: int, previous: int, change: ?int, trend: 'up'|'down'|null, comparison: string} */

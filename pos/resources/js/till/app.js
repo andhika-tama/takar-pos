@@ -7,6 +7,11 @@ import { receiptLines } from './receipt.js';
 import { printReceipt } from '../print/escpos.js';
 import { createDetector, resolveScan } from '../scan/detector.js';
 import { createSound } from '../scan/sound.js';
+import { openTillDb } from './db.js';
+import { createOutbox } from './outbox.js';
+import { availableBaseQty, offlineCashier, requiresConnection } from './offlineRules.js';
+import { loadSnapshot, requestPersistence, saveSnapshot } from './snapshot.js';
+import { receiptNumber, staleHours, startSyncLoop, submitSale } from './sync.js';
 
 const json = (doc, id) => JSON.parse(doc.getElementById(id).textContent);
 
@@ -16,15 +21,19 @@ const uuid = () => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-10000000000
 /** SELL-10: the change figure steps down from money-xl to money-lg above Rp999.999, so it fits beside its label at 360 px. */
 export const changeClass = (amount) => (rupiah(amount).length > 9 ? 'text-money-lg' : 'text-money-xl');
 
-export function till() {
+/** @param {{outbox?: object, loop?: object, deviceId?: string}} deps  set by start() in the browser, passed in by tests */
+export function till(deps = {}) {
     let cart = null;
-    let skew = 0; // server clock minus device clock: the promo in force is decided on the server's time
+    let skew = 0; // server clock minus device clock, from a snapshot fetched this page session (Ruling M4-11); else 0
+    let unsent = new Map(); // product id -> base quantity in this device's unsent sales; they hold stock back (OFF-5)
     let toastTimer = null;
+    let db = null;
+    let { outbox = null, loop = null, deviceId = null } = deps;
 
     return {
         catalog: null,
         text: {},
-        urls: {}, // data-checkout-url and data-till-url on the root element
+        urls: {}, // data-*-url on the root element
         rev: 0, // the cart lives outside Alpine; this counter tells the view it changed
         view: 'sell', // sell | cart | pay | done (sell and cart share the screen from 640 px)
         category: null,
@@ -43,33 +52,147 @@ export function till() {
         showReference: false,
         reference: '',
         busy: false, // a checkout request is in flight
-        pending: null, // the sale sent without a definite answer: {request, lines, totals}; retried as is
-        giveUpAsked: false,
         saleKey: null,
+        counts: { unsent: 0, rejected: 0 }, // the device outbox (OFF-11)
+        unsentList: [],
+        rejectedList: [],
+        dismissing: null, // the key of the rejected sale whose removal is being confirmed
+        syncState: 'idle', // idle | sending | retrying | signin (the sync loop)
+        persisted: true, // false: the browser refused persistent storage (D16)
         done: null,
         sound: null,
         muted: false, // scan sounds off on this device
 
         init() {
             this.text = json(document, 'till-text');
-            this.urls = { checkout: this.$el.dataset.checkoutUrl, till: this.$el.dataset.tillUrl, csrf: document.querySelector('meta[name="csrf-token"]').content };
-            this.load(json(document, 'till-catalog'));
-            window.addEventListener('online', () => (this.online = true));
+            const data = this.$el.dataset;
+            this.urls = { checkout: data.checkoutUrl, snapshot: data.snapshotUrl, sync: data.syncUrl, devices: data.devicesUrl, csrf: document.querySelector('meta[name="csrf-token"]').content };
+            const embedded = json(document, 'till-catalog');
+            this.load(embedded);
+            window.addEventListener('online', () => {
+                this.online = true;
+                this.connect();
+            });
             window.addEventListener('offline', () => (this.online = false));
-            setInterval(() => this.rev++, 30000); // a promo may start or end while the page is open
+            setInterval(() => { // a promo may start or end, and another tab may send or queue sales, while the page is open
+                this.rev++;
+                this.refreshOutbox();
+            }, 30000);
+            setInterval(() => this.online && this.reload(true), 300000); // OFF-11: refresh the data every 5 minutes online
+            this.start(embedded);
             this.sound = createSound();
             this.muted = this.sound.muted;
             // An open menu or sheet (popover) or a native dialog (SCAN-3). The done view is not locked: a scan starts the next sale.
             createDetector({ onScan: (code) => this.scan(code, !!document.querySelector('dialog[open], :popover-open')) });
         },
 
-        load(catalog) {
-            skew = Date.parse(catalog.generated_at) - Date.now();
+        /** fetchedAt: the device time a snapshot was fetched in this page session; only then does the skew change. */
+        load(catalog, fetchedAt = null) {
+            if (fetchedAt !== null) skew = Date.parse(catalog.generated_at) - fetchedAt;
             const options = { promos: catalog.promos, taxBp: catalog.tax.enabled ? catalog.tax.rate_bp : 0, discountLimitBp: catalog.discount_limit_bp };
             if (cart) cart.rebase(catalog.products, options);
-            else cart = createCart({ ...options, owner: catalog.user.role === 'owner', now: () => new Date(Date.now() + skew) });
+            else cart = createCart({ ...options, available: (p) => availableBaseQty(p, this.catalog, unsent.get(p.id) ?? 0), owner: catalog.user.role === 'owner', now: () => new Date(Date.now() + skew) });
             this.catalog = catalog;
             this.changed();
+        },
+
+        /**
+         * Opens the device store: the newer of the embedded catalog and the saved snapshot (Ruling M4-8), the outbox and
+         * its sync loop, the device id (made once per browser) and the persistent-storage request (D16).
+         */
+        async start(embedded) {
+            deviceId = localStorage.getItem('takar-device-id');
+            if (!deviceId) localStorage.setItem('takar-device-id', (deviceId = uuid()));
+            requestPersistence().then((ok) => (this.persisted = ok), () => (this.persisted = false));
+            if (this.online) this.post(this.urls.devices, { id: deviceId }).catch(() => {}); // retried on the next load
+            try {
+                db = await openTillDb();
+                const saved = await loadSnapshot(db);
+                if (saved && Date.parse(saved.generated_at) > Date.parse(embedded.generated_at)) this.load(saved);
+                else await saveSnapshot(db, embedded);
+                outbox = createOutbox(db);
+                this.refreshOutbox();
+            } catch {
+                return; // no IndexedDB: online selling only; a sale without an answer is reported as not saved
+            }
+            loop = startSyncLoop({
+                fetch: (...args) => fetch(...args), outbox, url: this.urls.sync, csrf: () => this.urls.csrf,
+                onChange: (state) => {
+                    this.syncState = state;
+                    this.refreshOutbox();
+                },
+                onSent: (sale) => this.takeOffStock(sale.products), // the snapshot predates it; until the next one, it is gone
+                onDrained: () => this.reload(true),
+            });
+            this.connect();
+        },
+
+        /** Online again (or at start): fresh data and the waiting sales sent. */
+        connect() {
+            if (!this.online) return;
+            this.reload(true);
+            loop?.wake();
+        },
+
+        async refreshOutbox() {
+            if (!outbox) return;
+            [this.counts, this.unsentList, this.rejectedList, unsent] = await Promise.all([outbox.counts(), outbox.unsent(), outbox.rejected(), outbox.unsentQtyByProduct()]);
+            this.rev++;
+        },
+
+        /** OFF-9: the Kasir clears a rejected sale off this device; the server keeps its own record. */
+        async dismissRejected(key) {
+            await outbox?.dismissRejected(key);
+            this.dismissing = null;
+            await this.refreshOutbox();
+        },
+
+        takeOffStock(products) {
+            for (const { product_id: id, base_quantity: qty } of products) {
+                const product = this.catalog.products.find((p) => p.id === id);
+                if (product) product.stock_on_hand -= qty;
+            }
+            this.rev++;
+        },
+
+        /** OFF-7: a link that needs the server is refused while offline. */
+        needsConnection(event, action) {
+            if (this.online || !requiresConnection(action)) return;
+            event.preventDefault();
+            this.say(this.text.needs_connection, 'warning');
+        },
+
+        post(url, body) {
+            return fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': this.urls.csrf },
+                body: JSON.stringify(body),
+                signal: AbortSignal.timeout(20000),
+            });
+        },
+
+        get staleHours() {
+            this.rev;
+            return staleHours(this.catalog.generated_at, Date.now() + skew);
+        },
+
+        /** OFF-11, DESIGN.md "App bar and sync status": one state, highest priority first; the unsent count is always in it. */
+        get status() {
+            const { unsent, rejected } = this.counts;
+            const t = this.text;
+            const tail = unsent ? ` · ${t.status_unsent.replace(':count', unsent)}` : '';
+            if (globalThis.isSecureContext === false) return { kind: 'danger', icon: 'insecure', text: t.status_insecure + tail }; // D15: no service worker or Web Lock
+            if (this.syncState === 'signin') return { kind: 'danger', icon: 'signin', text: t.status_signin + tail };
+            if (rejected) return { kind: 'danger', icon: 'rejected', text: t.status_rejected.replace(':count', rejected) + tail };
+            if (this.staleHours) return { kind: 'warning', icon: 'stale', text: t.status_stale.replace(':hours', this.staleHours) + tail };
+            if (!this.online) return { kind: 'warning', icon: 'offline', text: t.offline + tail };
+            if (unsent) return { kind: 'neutral', icon: 'sending', text: t.status_sending.replace(':count', unsent) };
+            return { kind: 'online', icon: null, text: t.online };
+        },
+
+        /** A sale's time on the shop clock, for the outbox lists. */
+        when(iso) {
+            return new Date(iso).toLocaleString('id-ID', { timeZone: this.catalog.shop.time_zone, dateStyle: 'short', timeStyle: 'short' });
         },
 
         changed() {
@@ -78,13 +201,14 @@ export function till() {
         },
 
         rupiah,
+        receiptNumber,
         angka,
         unitChoices,
         changeClass,
 
-        /** While a sale is in flight or its answer was lost, the cart and payment are frozen. */
+        /** While a sale is in flight, the cart and payment are frozen. */
         get locked() {
-            return this.busy || this.pending !== null;
+            return this.busy;
         },
 
         refuseLocked() {
@@ -230,9 +354,8 @@ export function till() {
             return this.paid !== null && this.change >= 0 ? null : this.text.short.replace(':amount', () => rupiah(Math.max(-this.change, 0)));
         },
 
-        /** Why Selesaikan cannot be tapped yet, or null (PAY-2, PAY-3). A pending sale is only ever retried as sent. */
+        /** Why Selesaikan cannot be tapped yet, or null (PAY-2, PAY-3). */
         get blocked() {
-            if (this.pending) return null;
             if (this.totals.invalid) return this.text.fix_discount;
             if (this.method === 'qris') return this.confirmed ? null : this.text.qris_unconfirmed;
             return this.short;
@@ -249,97 +372,109 @@ export function till() {
             if (this.blocked) return this.say(this.blocked, 'warning');
             this.busy = true;
             try {
-                if (!this.pending) {
-                    this.saleKey ??= uuid();
-                    const payment = this.method === 'tunai'
-                        ? { method: 'tunai', paid: this.paid }
-                        : { method: 'qris', confirmed: true, reference: this.reference.trim() || null };
-                    this.pending = cart.checkout(this.saleKey, payment);
+                let sale;
+                try {
+                    sale = this.prepare();
+                } catch {
+                    return this.say(this.text.fix_discount, 'danger'); // pricing refused the cart: nothing was sent
                 }
-                await this.send(this.pending);
+                await this.send(sale);
             } catch {
-                this.say(this.text.fix_discount, 'danger'); // pricing refused the cart: nothing was sent
+                this.say(this.text.not_sent, 'danger');
             } finally {
                 this.busy = false;
             }
         },
 
-        // Until a 2xx or a 422 the server may or may not have recorded the sale, so the same body and key are kept for
-        // "Coba lagi" and the cart stays frozen; a new key could record it twice.
+        /** One body for both routes (Ruling M4-4): the checkout body plus what the sync needs. */
+        prepare() {
+            this.saleKey ??= uuid();
+            const payment = this.method === 'tunai'
+                ? { method: 'tunai', paid: this.paid }
+                : { method: 'qris', confirmed: true, reference: this.reference.trim() || null };
+            const { request, lines, totals, at } = cart.checkout(this.saleKey, payment);
+            const body = { ...request, device_id: deviceId, sold_at: new Date(at).toISOString(), cashier_id: offlineCashier(this.catalog).id };
+            return { body, lines, totals };
+        },
+
+        // Ruling M4-9: a sale without a definite answer (2xx or 422) goes to the outbox under the same key and body and
+        // completes here; the server records its key once, whichever way it arrives.
         async send(sale) {
-            let response;
-            let answer;
-            try {
-                response = await fetch(this.urls.checkout, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': this.urls.csrf },
-                    body: JSON.stringify(sale.request),
-                    signal: AbortSignal.timeout(20000),
-                });
-                answer = await response.json().catch(() => ({}));
-            } catch {
-                return this.say(this.text.no_connection, 'danger');
+            const key = sale.body.checkout_key;
+            const record = {
+                key, body: sale.body, receipt: this.receiptFor(sale, receiptNumber(key)),
+                products: sale.lines.map((l) => ({ product_id: l.product.id, base_quantity: l.base_quantity })),
+            };
+            const result = await submitSale(record, { fetch: (...args) => fetch(...args), outbox, url: this.urls.checkout, csrf: this.urls.csrf, online: this.online });
+            if (result.status === 'sent') return this.complete(sale, result.answer);
+            if (result.status === 'failed') return this.say(this.text.not_sent, 'danger'); // the cart keeps its key
+            if (result.status === 'refused') {
+                const answer = result.answer;
+                this.saleKey = null; // refused: nothing was recorded
+                this.say(answer.reason ? answer.message : this.text.not_sent, 'danger');
+                if (answer.reason !== 'payment') await this.reload(); // stale prices, promos, limit, units or stock
+                return;
             }
-            if (response.ok) {
-                this.pending = null;
-                return this.complete(sale, answer);
-            }
-            if (response.status !== 422) return this.say(this.text.no_answer, 'danger');
-            this.pending = null; // refused: nothing was recorded
-            this.saleKey = null;
-            this.say(answer.reason ? answer.message : this.text.not_sent, 'danger');
-            if (answer.reason !== 'payment') await this.reload(); // stale prices, promos, limit, units or stock
+            if (result.signin) loop?.signin();
+            await this.refreshOutbox(); // its quantities hold stock back from the next sale
+            this.complete(sale, { number: record.receipt.number, receipt_url: null, offline: true });
+            loop?.wake();
         },
 
-        /** The Kasir gives up on a sale whose answer was lost, after confirming: the cart unlocks, the key is kept. */
-        giveUp() {
-            if (this.busy) return;
-            this.pending = null;
-            this.giveUpAsked = false;
-        },
-
-        // Everything shown and taken off stock comes from what was sent, never from the live cart.
-        complete({ request: body, lines, totals }, answer) {
+        // Everything shown comes from what was sent, never from the live cart.
+        receiptFor({ body, lines, totals }, number) {
             const tunai = body.payment.method === 'tunai';
+            return {
+                number,
+                sold_at: body.sold_at,
+                cashier: offlineCashier(this.catalog).name,
+                items: lines.map((l) => ({
+                    product_name: l.product.name, unit_name: l.unit.name, unit_factor: l.unit.factor, quantity: l.quantity,
+                    unit_price: l.unit.sell_price, item_discount: l.item_discount, promo_name: l.promo?.name ?? null,
+                })),
+                transaction_discount_amount: totals.transaction_discount_amount,
+                tax_amount: totals.tax_amount,
+                grand_total: body.client_total,
+                payment: { method: body.payment.method, amount_tendered: tunai ? body.payment.paid : body.client_total, change_amount: tunai ? body.payment.paid - body.client_total : 0 },
+            };
+        },
+
+        complete(sale, answer) {
+            const { body, lines } = sale;
             this.done = {
                 ...answer,
                 method: body.payment.method,
-                change: tunai ? body.payment.paid - body.client_total : 0,
-                receipt: {
-                    number: answer.number,
-                    sold_at: new Date(Date.now() + skew).toISOString(),
-                    cashier: this.catalog.user.name,
-                    items: lines.map((l) => ({
-                        product_name: l.product.name, unit_name: l.unit.name, unit_factor: l.unit.factor, quantity: l.quantity,
-                        unit_price: l.unit.sell_price, item_discount: l.item_discount, promo_name: l.promo?.name ?? null,
-                    })),
-                    transaction_discount_amount: totals.transaction_discount_amount,
-                    tax_amount: totals.tax_amount,
-                    grand_total: body.client_total,
-                    payment: { method: body.payment.method, amount_tendered: tunai ? body.payment.paid : body.client_total, change_amount: tunai ? body.payment.paid - body.client_total : 0 },
-                },
+                change: body.payment.method === 'tunai' ? body.payment.paid - body.client_total : 0,
+                receipt: this.receiptFor(sale, answer.number),
             };
-            // The catalog stock is what the till caps quantities by; take this sale off it until the next load.
-            for (const l of lines) l.product.stock_on_hand -= l.base_quantity;
+            // A queued sale is held back as unsent (OFF-5) and comes off stock when it is sent; an online sale does now.
+            if (!answer.offline) this.takeOffStock(lines.map((l) => ({ product_id: l.product.id, base_quantity: l.base_quantity })));
             cart.clear();
             this.changed();
             this.view = 'done';
-            this.giveUpAsked = false;
         },
 
-        /** After price_mismatch or promo_changed: fetch the catalog again and re-price the cart, which stays as it was. */
-        async reload() {
+        /**
+         * Fetch the catalog again, keep it on the device and re-price the cart, which stays as it was: after a refusal,
+         * and quietly whenever online (OFF-11).
+         */
+        async reload(quiet = false) {
             try {
-                const html = await (await fetch(this.urls.till, { headers: { Accept: 'text/html' } })).text();
-                this.load(json(new DOMParser().parseFromString(html, 'text/html'), 'till-catalog'));
+                const res = await fetch(this.urls.snapshot, { headers: { Accept: 'application/json' } });
+                if (!res.ok) throw new Error(res.status);
+                const snapshot = await res.json();
+                const fetchedAt = Date.now();
+                if (db) await saveSnapshot(db, snapshot).catch(() => {});
+                this.load(snapshot, fetchedAt);
             } catch {
-                this.say(this.text.no_connection, 'danger');
+                if (!quiet) this.say(this.text.no_connection, 'danger');
             }
         },
 
         // RCPT-1, M3-7(d): Bluetooth first; cancelled or unsupported opens the print dialog of the receipt page.
         print() {
             printReceipt(receiptLines(this.done.receipt, this.catalog.shop), () => {
+                if (!this.done.receipt_url) return this.say(this.text.print_offline, 'warning'); // no receipt page until it syncs
                 const url = `${this.done.receipt_url}?print=1`;
                 if (!window.open(url, '_blank')) window.location.assign(url);
             });

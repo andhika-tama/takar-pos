@@ -1,7 +1,10 @@
 {{-- The grouped page list, shared by the sidebar (1024 px and up) and the Lainnya sheet on phones. Groups follow DESIGN.md. --}}
 <p class="px-6 pt-6 pb-2 text-body-sm text-fg-muted">{{ __('Sales') }}</p>
-<x-nav-link :href="route('sales.index')" :active="request()->routeIs('sales.*')" class="flex h-12 items-center gap-3 px-6">
+<x-nav-link :href="route('sales.index')" :active="request()->routeIs('sales.*') && ! request()->routeIs('sales.rejected')" class="flex h-12 items-center gap-3 px-6">
     <x-icon.receipt class="size-6" />{{ __('Sales list') }}
+</x-nav-link>
+<x-nav-link :href="route('sales.rejected')" :active="request()->routeIs('sales.rejected')" class="flex h-12 items-center gap-3 px-6">
+    <x-icon.triangle-alert class="size-6" />{{ __('Rejected sales') }}
 </x-nav-link>
 <x-nav-link :href="route('closing')" :active="request()->routeIs('closing')" class="flex h-12 items-center gap-3 px-6">
     <x-icon.wallet class="size-6" />{{ __('Day closing') }}
@@ -19,6 +22,9 @@
 </x-nav-link>
 <x-nav-link :href="route('stock.adjustments')" :active="request()->routeIs('stock.adjustments')" class="flex h-12 items-center gap-3 px-6">
     <x-icon.arrow-up-down class="size-6" />{{ __('Adjustments') }}
+</x-nav-link>
+<x-nav-link :href="route('stock.gaps')" :active="request()->routeIs('stock.gaps')" class="flex h-12 items-center gap-3 px-6">
+    <x-icon.triangle-alert class="size-6" />{{ __('Stock gaps') }}
 </x-nav-link>
 <x-nav-link :href="route('stock.movements')" :active="request()->routeIs('stock.movements')" class="flex h-12 items-center gap-3 px-6">
     <x-icon.history class="size-6" />{{ __('Stock history') }}

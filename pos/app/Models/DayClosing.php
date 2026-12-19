@@ -60,10 +60,7 @@ class DayClosing extends Model
      */
     public function totals(): array
     {
-        $timeZone = ShopSetting::current()->time_zone;
-        $day = CarbonImmutable::createFromFormat('!Y-m-d', $this->business_date->toDateString(), $timeZone);
-        // With the offset, so the DB session zone cannot shift the boundary.
-        $range = [$day->toIso8601String(), $day->addDay()->toIso8601String()];
+        $range = $this->dayRange();
         $closedAt = $this->closed_at->toIso8601String();
 
         $sales = DB::selectOne("SELECT COUNT(*) FILTER (WHERE NOT v.voided) AS sales,
@@ -86,6 +83,30 @@ class DayClosing extends Model
             'refunds' => (int) $corrections->refunds,
             'omzet' => (int) $sales->net - (int) $corrections->net,
         ];
+    }
+
+    /**
+     * OFF-4, plan D23: Tunai sales of this business date made before the count was locked that reached the server after it
+     * (offline sales synced late), even if voided later (that refund belongs to the void's own date). The stored count and expected cash never change; the screen adds these to the expected cash.
+     *
+     * @return array{count: int, total: int}
+     */
+    public function lateTunai(): array
+    {
+        $late = DB::selectOne("SELECT COUNT(*) AS count, COALESCE(SUM(s.grand_total), 0) AS total
+            FROM sales s JOIN payments p ON p.sale_id = s.id
+            WHERE p.method = 'tunai' AND s.sold_at >= ? AND s.sold_at < ? AND s.sold_at <= ? AND s.received_at > ?",
+            [...$this->dayRange(), $this->closed_at->toIso8601String(), $this->closed_at->toIso8601String()]);
+
+        return ['count' => (int) $late->count, 'total' => (int) $late->total];
+    }
+
+    /** @return array{0: string, 1: string} the business date's start and end in the shop zone, with the offset so the DB session zone cannot shift them */
+    private function dayRange(): array
+    {
+        $day = CarbonImmutable::createFromFormat('!Y-m-d', $this->business_date->toDateString(), ShopSetting::current()->time_zone);
+
+        return [$day->toIso8601String(), $day->addDay()->toIso8601String()];
     }
 
     /**

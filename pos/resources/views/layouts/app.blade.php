@@ -22,11 +22,12 @@
             @include('partials.nav-groups')
         </nav>
 
-        <form method="POST" action="{{ route('logout') }}" class="border-t border-line">
+        <form method="POST" action="{{ route('logout') }}" data-unsent-guard="{{ __('Cannot sign out: :count sales not sent yet.') }}" class="border-t border-line">
             @csrf
             <button type="submit" class="flex h-12 w-full items-center gap-3 px-6 text-body-sm text-fg-muted">
                 <x-icon.log-out class="size-6" />{{ __('Sign out') }}
             </button>
+            <x-unsent-refusal class="px-6 pb-3" />
         </form>
     </aside>
 
@@ -75,11 +76,12 @@
             <nav aria-label="{{ __('More') }}">
                 @include('partials.nav-groups')
             </nav>
-            <form method="POST" action="{{ route('logout') }}" class="mt-4 border-t border-line">
+            <form method="POST" action="{{ route('logout') }}" data-unsent-guard="{{ __('Cannot sign out: :count sales not sent yet.') }}" class="mt-4 border-t border-line">
                 @csrf
                 <button type="submit" class="flex h-12 w-full items-center gap-3 px-6 text-body-sm text-fg-muted">
                     <x-icon.log-out class="size-6" />{{ __('Sign out') }}
                 </button>
+                <x-unsent-refusal class="px-6 pb-3" />
             </form>
         </div>
     </div>

@@ -13,6 +13,8 @@ const LABEL = {
     short: 'Kurang',
     over: 'Lebih',
     notEntered: 'Belum diisi',
+    stockGaps: 'Selisih stok belum ditutup',
+    rejected: 'Penjualan offline ditolak',
 };
 
 /** 08…, +62… or 62…, with or without spaces and dashes, becomes 628…; anything else is null. Mirrors WhatsAppNumber::normalize(). */
@@ -45,5 +47,8 @@ export function closingSummaryText(closing) {
         `${LABEL.qris}: ${rupiah(closing.qris_pos_total)}`,
         `${LABEL.cashVariance}: ${difference(closing.cash_variance)}`,
         `${LABEL.qrisDifference}: ${difference(closing.qris_difference)}`,
+        // Ruling M4-14: only when there is something for the Owner to follow up.
+        ...(closing.stock_gaps > 0 ? [`${LABEL.stockGaps}: ${closing.stock_gaps}`] : []),
+        ...(closing.rejected_syncs > 0 ? [`${LABEL.rejected}: ${closing.rejected_syncs}`] : []),
     ].join('\n');
 }

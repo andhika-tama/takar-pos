@@ -1,6 +1,7 @@
 // The till cart (SELL-2, PROMO-5..PROMO-7, UNIT-3). Lines are keyed by product_unit_id; money is integer rupiah.
 // Every change is checked against the whole cart and refused (left undone) when it breaks a rule. Methods return
 // null when the change was made, or the reason it was refused: stock, quantity, promo, discount_limit, invalid_discount.
+import { promoAt } from './offlineRules.js';
 import { price } from './pricing.js';
 
 const baseUnit = (product) => product.units.find((u) => u.factor === 1) ?? product.units[0];
@@ -47,17 +48,14 @@ export function percentText(bp) {
  * @param {number} options.discountLimitBp  the Owner's manual discount limit (PROMO-7)
  * @param {boolean} options.owner  the Owner is exempt from the limit
  * @param {() => Date} options.now  the moment of sale decides which promo is in force
+ * @param {(product) => number} options.available  base units that may be sold of a product (OFF-5); default its stock
  */
-export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, owner = false, now = () => new Date() } = {}) {
-    let promoById = new Map(promos.map((p) => [p.id, p]));
+export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, owner = false, now = () => new Date(), available = (p) => p.stock_on_hand } = {}) {
+    let allPromos = promos;
     let lines = []; // {product, unit, quantity, manual_discount}
     let tx = null;
 
-    // The first of the product's promos (in resolution order) with starts_at <= now < ends_at.
-    function promoFor(product, at = now().getTime()) {
-        return product.promo_ids.map((id) => promoById.get(id))
-            .find((p) => p && Date.parse(p.starts_at) <= at && at < Date.parse(p.ends_at)) ?? null;
-    }
+    const promoFor = (product, at = now().getTime()) => promoAt(product, { promos: allPromos }, at);
 
     // A promo line ignores its manual discount (PROMO-5); the promo replaces it in pricing. A discount that no longer
     // fits what it applies to (a promo started, a re-sync lowered a price) is left out and flagged, never thrown.
@@ -88,13 +86,13 @@ export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, ow
             txInvalid = true;
             result = price(kept, null, taxBp);
         }
-        return { result, inForce, lineInvalid, txInvalid, invalid: txInvalid || lineInvalid.includes(true) };
+        return { result, inForce, lineInvalid, txInvalid, invalid: txInvalid || lineInvalid.includes(true), at };
     }
 
     function attempt(nextLines, nextTx) {
         const taken = new Map();
         for (const l of nextLines) taken.set(l.product.id, (taken.get(l.product.id) ?? 0) + l.quantity * l.unit.factor);
-        if (nextLines.some((l) => taken.get(l.product.id) > l.product.stock_on_hand)) return 'stock';
+        if (nextLines.some((l) => taken.get(l.product.id) > available(l.product))) return 'stock';
 
         // A change may leave stranded discounts as they are (or clear them) but never add one, so a Kasir can always get out.
         const strays = (q) => q.lineInvalid.filter(Boolean).length + (q.txInvalid ? 1 : 0);
@@ -176,7 +174,7 @@ export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, ow
 
         /** After the catalog is reloaded: point the lines at the fresh products and units; a unit no longer sold drops out. */
         rebase(products, options = {}) {
-            if (options.promos) promoById = new Map(options.promos.map((p) => [p.id, p]));
+            if (options.promos) allPromos = options.promos;
             taxBp = options.taxBp ?? taxBp;
             discountLimitBp = options.discountLimitBp ?? discountLimitBp;
             lines = lines.flatMap((l) => {
@@ -196,7 +194,7 @@ export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, ow
             return totalsOf(priced(lines, tx));
         },
 
-        /** Exactly the POST /pos/checkout body, with the lines and totals it was priced from (one pricing, one moment). */
+        /** The POST /pos/checkout body, with the lines and totals it was priced from and the moment `at` (ms) it was priced at. */
         checkout(key, payment) {
             const p = priced(lines, tx);
             if (p.invalid) throw new Error('invalid_discount');
@@ -206,6 +204,7 @@ export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, ow
                     lines: lines.map((l, i) => ({
                         product_unit_id: l.unit.id,
                         quantity: l.quantity,
+                        unit_price: l.unit.sell_price, // OFF-2: the price the till priced with; sync checks it, checkout ignores it
                         promo_id: p.inForce[i]?.id ?? null, // the promo the till saw (null: none)
                         manual_discount: p.inForce[i] ? null : l.manual_discount,
                     })),
@@ -215,6 +214,7 @@ export function createCart({ promos = [], taxBp = 0, discountLimitBp = 10000, ow
                 },
                 lines: view(p),
                 totals: totalsOf(p),
+                at: p.at,
             };
         },
 

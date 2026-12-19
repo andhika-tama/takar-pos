@@ -45,7 +45,7 @@
                         </td>
                         <td class="hidden px-4 lg:table-cell">{{ $sale->cashier->name }}</td>
                         <td class="hidden px-4 lg:table-cell">{{ $sale->payment->method === 'qris' ? __('QRIS') : __('Cash') }}</td>
-                        <td class="hidden px-4 text-fg-muted lg:table-cell">—</td> {{-- Task 32 fills the device --}}
+                        <td class="hidden px-4 lg:table-cell {{ $sale->device ? '' : 'text-fg-muted' }}">{{ $sale->device?->label ?? '—' }}</td>
                         <td class="col-span-2 flex flex-wrap gap-1 lg:table-cell lg:px-4">
                             @if ($sale->is_voided)
                                 <span class="inline-flex items-center gap-1 rounded-sm bg-danger-subtle px-2 py-0.5 text-body-sm text-danger">
@@ -56,6 +56,7 @@
                                     <x-icon.triangle-alert class="size-4" />{{ __('Has returns') }}
                                 </span>
                             @endif
+                            @include('livewire.sales.offline-marks', ['sale' => $sale, 'deviceClass' => 'lg:hidden'])
                         </td>
                         <td class="hidden px-4 text-right tabular-nums lg:table-cell">{{ rupiah($sale->grand_total) }}</td>
                     </tr>

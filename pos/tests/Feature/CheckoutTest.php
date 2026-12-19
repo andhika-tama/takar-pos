@@ -143,6 +143,7 @@ class CheckoutTest extends TestCase
         $this->assertSame('TRX-'.str_pad((string) $sale->id, 6, '0', STR_PAD_LEFT), $sale->number);
         $this->assertSame($this->kasir->id, $sale->cashier_id);
         $this->assertNull($sale->device_id);
+        $this->assertNull($sale->device_sold_at);
         $this->assertFalse($sale->clock_flagged);
         $this->assertNotNull($sale->sold_at);
         $this->assertTrue($sale->sold_at->equalTo($sale->received_at));

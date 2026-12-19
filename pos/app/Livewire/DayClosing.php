@@ -5,7 +5,9 @@ namespace App\Livewire;
 use App\Actions\CloseDay;
 use App\Actions\ReopenDay;
 use App\Models\DayClosing as Closing;
+use App\Models\RejectedSync;
 use App\Models\ShopSetting;
+use App\Models\StockGap;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -136,6 +138,10 @@ class DayClosing extends Component
             'closing' => $closing,
             // Only once the count is locked: before that nothing about the day's money leaves the server (CLOSE-2).
             'totals' => $closing?->totals(),
+            'late' => $closing?->lateTunai(),
+            // Ruling M4-14: unresolved offline problems, whole-shop counts, shown only when above zero.
+            'gaps' => $closing ? StockGap::openCount() : 0,
+            'rejected' => $closing ? RejectedSync::openCount() : 0,
             'ownerWhatsapp' => $settings->owner_whatsapp,
             'today' => $this->today(),
             'timeZone' => $settings->time_zone,
