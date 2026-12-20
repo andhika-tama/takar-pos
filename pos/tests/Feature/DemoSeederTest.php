@@ -99,6 +99,31 @@ class DemoSeederTest extends TestCase
         $this->assertGreaterThan($weekday(2), $weekday(6));
     }
 
+    public function test_every_seeding_year_has_one_lebaran_in_the_window(): void
+    {
+        $seeder = new DemoSeeder;
+        $zone = new \ReflectionProperty($seeder, 'zone');
+        $zone->setValue($seeder, 'Asia/Jakarta');
+        $season = new \ReflectionMethod($seeder, 'season');
+
+        foreach (range(2025, 2035) as $year) {
+            $today = CarbonImmutable::parse("$year-06-01", 'Asia/Jakarta');
+            $start = $today->subDays(371);
+
+            $inWindow = array_filter(
+                DemoSeeder::lebarans(),
+                fn (string $d) => ($l = CarbonImmutable::parse($d, 'Asia/Jakarta')) >= $start && $l < $today,
+            );
+            $this->assertCount(1, $inWindow, "Lebaran dates in the window before 1 June $year");
+
+            $ramadan = false;
+            for ($i = 0; $i < 371; $i++) {
+                $ramadan = $ramadan || $season->invoke($seeder, $start->addDays($i))[1];
+            }
+            $this->assertTrue($ramadan, "Ramadan in the window before 1 June $year");
+        }
+    }
+
     public function test_it_refuses_a_database_that_has_sales(): void
     {
         $owner = User::factory()->owner()->create();
