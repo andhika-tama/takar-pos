@@ -39,10 +39,10 @@ class DemoSeeder extends Seeder
 {
     private const RANDOM_SEED = 20261220;
 
-    /** 53 weeks: every weekday 53 times, and always one Lebaran. */
+    /** 53 weeks: every weekday 53 times, and a Lebaran in every window (see lebarans()). */
     private const DAYS = 371;
 
-    /** Lebaran (Idul Fitri) dates; Ramadan is the 30 days before. */
+    /** Known Lebaran (Idul Fitri) dates; Ramadan is the 30 days before. */
     private const LEBARAN = ['2025-03-31', '2026-03-20', '2027-03-10', '2028-02-27', '2029-02-14'];
 
     /** ISO weekday => relative traffic: weekends sell more. */
@@ -507,10 +507,26 @@ class DemoSeeder extends Seeder
         }
     }
 
+    /**
+     * The known dates, then one per year to 2040 stepped 354 days on from the last.
+     * Approximate: a lunar year is about 354.4 days. Fine for synthetic demo data.
+     *
+     * @return list<string>
+     */
+    public static function lebarans(): array
+    {
+        $dates = self::LEBARAN;
+        for ($date = CarbonImmutable::parse(end($dates)); count($dates) < 17; ) {
+            $dates[] = ($date = $date->addDays(354))->toDateString();
+        }
+
+        return $dates;
+    }
+
     /** @return array{float, bool} traffic factor, and whether it is Ramadan (some products sell far more) */
     private function season(CarbonImmutable $day): array
     {
-        foreach (self::LEBARAN as $lebaran) {
+        foreach (self::lebarans() as $lebaran) {
             $days = (int) CarbonImmutable::parse($lebaran, $this->zone)->diffInDays($day, false); // negative before Lebaran
             if ($days >= 0 && $days <= 1) {
                 return [0.4, false]; // Lebaran itself: most people are home or away (mudik)

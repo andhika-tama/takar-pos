@@ -2,17 +2,26 @@
 
 namespace Tests\Feature;
 
+use App\Enums\Role;
 use App\Livewire\Dashboard;
+use App\Livewire\DayClosing;
 use App\Livewire\Products;
 use App\Livewire\Promos;
+use App\Livewire\Restock;
+use App\Livewire\Sales\Index;
 use App\Livewire\Sales\Show;
+use App\Livewire\Settings;
 use App\Models\Product;
 use App\Models\Promo;
 use App\Models\StockMovement;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Tests\Concerns\SellsProducts;
+use Tests\Feature\Fixtures\TypedProps;
 use Tests\TestCase;
 
 /** Crafted Livewire input ends in a validation error or a no-op, never a 500. */
@@ -87,5 +96,61 @@ class InputHardeningTest extends TestCase
 
         $form->call('returnItems')->call('performReturn');
         $this->assertSame(1, $sale->corrections()->count());
+    }
+
+    public function test_null_for_a_typed_property_keeps_the_page_working(): void
+    {
+        $product = Product::factory()->create();
+        $product->baseUnit()->update(['sell_price' => 500]);
+        StockMovement::record($product, 10, 'adjustment', $this->owner, 'Stok awal');
+        $sale = $this->sell($this->owner, [[$product->baseUnit()->refresh(), 1]]);
+
+        foreach ([
+            [Index::class, [], 'from', ''],
+            [Show::class, ['sale' => $sale], 'reason', ''],
+            [Show::class, ['sale' => $sale], 'quantities', []],
+            [DayClosing::class, [], 'note', ''],
+            [Settings::class, [], 'business_name', ''],
+            [Promos::class, [], 'name', ''],
+        ] as [$component, $params, $prop, $empty]) {
+            Livewire::actingAs($this->owner)->test($component, $params)
+                ->set($prop, null)->call('$refresh')->assertOk()->assertSet($prop, $empty);
+        }
+    }
+
+    /** A fresh process is a fresh boot, as in every PHP-FPM request: the hook must attach before Livewire boots its hook registry. */
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_null_on_a_fresh_boot_keeps_the_page_working(): void
+    {
+        Livewire::actingAs($this->owner)->test(Index::class)->set('from', null)->call('$refresh')->assertOk()->assertSet('from', '');
+    }
+
+    public function test_nullable_and_untyped_properties_still_take_null(): void
+    {
+        Livewire::actingAs($this->owner)->test(Restock::class)->set('queuedAt', '2026-12-20')->set('queuedAt', null)->assertSet('queuedAt', null);
+        Livewire::actingAs($this->owner)->test(Products::class)->set('search', null)->assertSet('search', null);
+    }
+
+    public function test_products_unit_sell_price_holds_no_array(): void
+    {
+        Livewire::actingAs($this->owner)->test(Products::class)->call('create')->set('units.0.sell_price', ['x'])->assertOk();
+    }
+
+    /** @return array<string, array{0: string, 1: mixed}> */
+    public static function typedKinds(): array
+    {
+        return ['int' => ['count', 7], 'float' => ['ratio', 1.5], 'bool' => ['flag', false], 'string' => ['text', ''], 'array' => ['list', []], 'enum' => ['role', Role::Owner]];
+    }
+
+    #[DataProvider('typedKinds')]
+    public function test_null_restores_every_typed_property_kind(string $prop, mixed $expected): void
+    {
+        Livewire::test(TypedProps::class)->set($prop, null)->call('$refresh')->assertOk()->assertSet($prop, $expected);
+    }
+
+    public function test_empty_string_restores_an_int_property(): void
+    {
+        Livewire::test(TypedProps::class)->set('count', '')->call('$refresh')->assertOk()->assertSet('count', 7);
     }
 }

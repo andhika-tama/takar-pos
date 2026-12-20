@@ -12,12 +12,13 @@ const receipt = {
     payment: { method: 'tunai', amount_tendered: 10000, change_amount: 2000 },
 };
 const NUMBER = '0812-3456-7890';
+const fenced = (lines) => '```\n' + lines.join('\n') + '\n```';
 
 test('the WhatsApp text is the printed lines, unsent marker included', () => {
     for (const unsent of [false, true]) {
         const link = receiptShare(receiptLines(receipt, shop, { unsent }), NUMBER).url;
         const text = decodeURIComponent(new URL(link).searchParams.get('text'));
-        assert.equal(text, receiptLines(receipt, shop, { unsent }).join('\n'));
+        assert.equal(text, fenced(receiptLines(receipt, shop, { unsent })));
         assert.equal(text.includes('belum terkirim'), unsent);
     }
 });
@@ -55,8 +56,17 @@ test('share() sends the till\'s shareLines: it fails if unsent is dropped', () =
         opened.length = 0;
         t.share();
         const text = decodeURIComponent(new URL(opened[0]).searchParams.get('text'));
-        assert.equal(text, t.shareLines().join('\n'));
+        assert.equal(text, fenced(t.shareLines()));
         assert.equal(text.includes('belum terkirim'), offline);
     }
     delete globalThis.window; delete globalThis.document;
+});
+
+test('the text is the printed lines in a monospace block', () => {
+    const lines = ['Toko  1', 'Teh   8.000'];
+    for (const number of ['', NUMBER]) {
+        const text = decodeURIComponent(new URL(receiptShare(lines, number).url).searchParams.get('text'));
+        assert.equal(text, fenced(lines));
+        assert.equal(text.slice(4, -4), lines.join('\n'));
+    }
 });

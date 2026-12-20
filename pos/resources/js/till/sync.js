@@ -143,6 +143,7 @@ export function startSyncLoop({
         resume() {
             failures = 0; // the count belongs to the session that just ended
             if (state === 'signin') set('idle');
+            else onChange(state, 0); // the till learns the reset now
             return wake();
         },
         /** A checkout got 401/419: the session is gone, so stop until the Kasir signs in again. */
