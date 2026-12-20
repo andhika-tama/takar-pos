@@ -244,13 +244,30 @@ class DashboardTest extends TestCase
 
         $kpis = Livewire::actingAs($this->owner)->test(Dashboard::class)->viewData('kpis');
 
-        $this->assertSame([[3000, 2000, 50], [4000, 8000, -50], [12000, 0, null]], array_map(fn (array $k) => [$k['amount'], $k['previous'], $k['change']], $kpis));
+        $this->assertSame([[3000, 2000, 50], [4000, 8000, -50], [12000, 0, null]], array_map(fn (array $k) => [$k['amount'], $k['previous'], $k['change']], array_slice($kpis, 0, 3)));
         $this->assertSame([
             __(':percent% from the same day last week', ['percent' => 50]),
             __(':percent% from last week', ['percent' => 50]),
             __('No sales last month to compare with'),
-        ], array_column($kpis, 'comparison'));
-        $this->assertSame(['up', 'down', null], array_column($kpis, 'trend'));
+        ], array_column(array_slice($kpis, 0, 3), 'comparison'));
+        $this->assertSame(['up', 'down', null], array_column(array_slice($kpis, 0, 3), 'trend'));
+    }
+
+    public function test_dashboard_shows_todays_transaction_count(): void
+    {
+        $this->at('2026-12-06 10:00'); // the same weekday last week
+        $this->sellGula(1);
+        $this->at('2026-12-13 09:00');
+        $this->sellGula(1);
+        $this->sellGula(1);
+        app(CorrectSale::class)->void($this->sellGula(1), 'Salah input', $this->owner);
+        $this->at('2026-12-13 12:00');
+
+        $kpi = Livewire::actingAs($this->owner)->test(Dashboard::class)->viewData('kpis')[3];
+
+        $this->assertSame([2, 1, 100, false], [$kpi['amount'], $kpi['previous'], $kpi['change'], $kpi['money']]);
+        $this->actingAs($this->owner)->get('/')
+            ->assertSeeInOrder([__('Transactions today'), '2', __(':percent% from the same day last week', ['percent' => 100])]);
     }
 
     public function test_percent_change_is_whole_percent_half_up_and_null_without_a_previous_value(): void

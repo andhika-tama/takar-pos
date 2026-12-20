@@ -18,12 +18,12 @@
             <h2 id="kpi-title" class="text-title">{{ __('Omzet') }}</h2>
             <p class="text-body-sm text-fg-muted">{{ __('Figures are net of voids and returns and exclude tax.') }}</p>
         </div>
-        {{-- Money KPIs take the full width on phones; 3 in a row from 1024 px. --}}
-        <dl class="grid gap-3 lg:grid-cols-3">
+        {{-- Every tile takes the full width on phones (the one count has no short partner to share a row with); 4 in a row from 1024 px. --}}
+        <dl class="grid gap-3 lg:grid-cols-4">
             @foreach ($kpis as $kpi)
                 <div wire:key="kpi-{{ $loop->index }}" class="rounded-lg bg-surface p-4">
                     <dt class="text-body-sm text-fg-muted">{{ $kpi['label'] }}</dt>
-                    <dd class="text-money-lg tabular-nums">{{ rupiah($kpi['amount']) }}</dd>
+                    <dd class="text-money-lg tabular-nums">{{ $kpi['money'] ? rupiah($kpi['amount']) : angka($kpi['amount']) }}</dd>
                     {{-- The comparison is never green or red (DESIGN.md KPI tile). --}}
                     <dd class="flex items-center gap-1 text-body-sm text-fg tabular-nums">
                         @if ($kpi['trend'] === 'up')
