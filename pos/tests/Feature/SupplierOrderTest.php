@@ -1,0 +1,254 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Actions\CreateSupplierOrders;
+use App\Actions\MarkOrderOrdered;
+use App\Actions\ReceiveStock;
+use App\Livewire\Products;
+use App\Livewire\Restock;
+use App\Livewire\SupplierOrders;
+use App\Livewire\Suppliers;
+use App\Models\ForecastResult;
+use App\Models\ForecastRun;
+use App\Models\Product;
+use App\Models\ProductUnit;
+use App\Models\Supplier;
+use App\Models\SupplierOrder;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+/** ORD-1, ORD-3, UNIT-4: supplier orders from restock advice. */
+class SupplierOrderTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private ForecastRun $run;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->owner = User::factory()->owner()->create();
+        $this->run = ForecastRun::create(['status' => 'succeeded', 'started_at' => now()->subMinute(), 'finished_at' => now()]);
+    }
+
+    /** A product with a dus (factor 24) as its purchase unit, and a latest suggestion in base units. */
+    private function suggested(?Supplier $supplier, int $suggested, int $factor = 24, string $name = 'Produk'): Product
+    {
+        $product = Product::factory()->create(['name' => $name, 'supplier_id' => $supplier?->id]);
+        if ($factor > 1) {
+            $unit = ProductUnit::factory()->for($product)->create(['name' => 'dus', 'factor' => $factor]);
+            $product->forceFill(['purchase_unit_id' => $unit->id])->save();
+        }
+        $result = new ForecastResult([
+            'status' => 'ok', 'demand_class' => 'smooth', 'method' => 'SBA',
+            'forecast' => [1, 1, 1, 1], 'baseline' => [1, 1, 1, 1], 'suggested_quantity' => $suggested, 'on_hand_snapshot' => 0,
+            'on_order_snapshot' => 0, 'pack_size_snapshot' => $factor, 'purchase_unit_name' => $factor > 1 ? 'dus' : 'pcs', 'base_unit_name' => 'pcs',
+        ]);
+        $result->forecast_run_id = $this->run->id;
+        $result->product_id = $product->id;
+        $result->save();
+
+        return $product;
+    }
+
+    private function create(array $products): Collection
+    {
+        return app(CreateSupplierOrders::class)->handle(array_map(fn (Product $p) => $p->id, $products), $this->owner);
+    }
+
+    public function test_six_products_across_two_suppliers_make_two_drafts(): void
+    {
+        $a = Supplier::factory()->create();
+        $b = Supplier::factory()->create();
+        $products = [
+            $this->suggested($a, 48), $this->suggested($a, 24), $this->suggested($a, 10),
+            $this->suggested($b, 24), $this->suggested($b, 72), $this->suggested($b, 5),
+        ];
+
+        $orders = $this->create($products);
+
+        $this->assertCount(2, $orders);
+        $this->assertSame([3, 3], $orders->map(fn ($o) => $o->items()->count())->all());
+        $this->assertSame(['draft', 'draft'], $orders->pluck('status')->all());
+        $this->assertSame($this->owner->id, $orders[0]->created_by);
+    }
+
+    public function test_quantity_rounds_up_to_whole_purchase_units(): void
+    {
+        $product = $this->suggested(Supplier::factory()->create(), 48);
+        $odd = $this->suggested($product->supplier, 49);
+        $base = $this->suggested($product->supplier, 7, factor: 1);
+
+        $order = $this->create([$product, $odd, $base])->first();
+
+        $this->assertSame([2, 3, 7], $order->items->sortBy('product_unit_id')->pluck('quantity')->values()->all());
+    }
+
+    public function test_quantity_is_at_least_the_supplier_minimum_order(): void
+    {
+        $product = $this->suggested(Supplier::factory()->create(['min_order_qty' => 5]), 48);
+
+        $this->assertSame(5, $this->create([$product])->first()->items->first()->quantity);
+    }
+
+    public function test_products_without_supplier_or_suggestion_or_already_on_a_draft_are_left_out(): void
+    {
+        $supplier = Supplier::factory()->create();
+        $orphan = $this->suggested(null, 48);
+        $none = $this->suggested($supplier, 0);
+        $ok = $this->suggested($supplier, 24);
+
+        $first = $this->create([$orphan, $none, $ok]);
+        $again = $this->create([$ok]);
+
+        $this->assertCount(1, $first);
+        $this->assertSame(1, SupplierOrder::count());
+        $this->assertSame(1, $first->first()->items()->count());
+        $this->assertCount(0, $again);
+    }
+
+    public function test_marking_ordered_raises_on_order_by_quantity_times_factor_and_is_final(): void
+    {
+        $product = $this->suggested(Supplier::factory()->create(), 48);
+        $order = $this->create([$product])->first();
+
+        $this->actingAs($this->owner);
+        app(MarkOrderOrdered::class)->handle($order);
+
+        $this->assertSame(48, $product->fresh()->on_order);
+        $this->assertSame('ordered', $order->fresh()->status);
+        $audit = DB::table('audit_entries')->where('action', 'supplier_order.ordered')->get();
+        $this->assertCount(1, $audit);
+        $this->assertSame([SupplierOrder::class, $order->id, $this->owner->id], [$audit[0]->subject_type, $audit[0]->subject_id, $audit[0]->user_id]);
+        $this->assertSame('ordered', json_decode($audit[0]->after, true)['status']);
+
+        try {
+            app(MarkOrderOrdered::class)->handle($order);
+            $this->fail('A second mark must be refused.');
+        } catch (ValidationException) {
+        }
+        $this->assertSame(48, $product->fresh()->on_order);
+    }
+
+    public function test_a_purchase_receipt_lowers_on_order(): void
+    {
+        $product = $this->suggested(Supplier::factory()->create(), 48);
+        app(MarkOrderOrdered::class)->handle($this->create([$product])->first());
+
+        app(ReceiveStock::class)->handle($product->supplier, [['product_unit_id' => $product->purchaseUnit()->id, 'quantity' => 1, 'unit_cost' => 24000]], $this->owner);
+
+        $this->assertSame(24, $product->fresh()->on_order);
+    }
+
+    public function test_the_owner_edits_a_draft_in_whole_units_of_at_least_the_minimum(): void
+    {
+        $supplier = Supplier::factory()->create(['min_order_qty' => 2, 'whatsapp' => '6281234567890']);
+        $product = $this->suggested($supplier, 48);
+        $item = $this->create([$product])->first()->items->first();
+
+        Livewire::actingAs($this->owner)->test(SupplierOrders::class)
+            ->assertSee($supplier->name)->assertSee('6281234567890')
+            ->call('setQuantity', $item->id, 1)->assertHasErrors('quantity')
+            ->call('setQuantity', $item->id, '2.5')->assertHasErrors('quantity')
+            ->call('setQuantity', $item->id, 4)->assertHasNoErrors();
+
+        $this->assertSame(4, $item->fresh()->quantity);
+    }
+
+    public function test_the_order_page_offers_kirim_wa_with_a_number_and_salin_as_primary_without(): void
+    {
+        $with = Supplier::factory()->create(['name' => 'A Supplier', 'whatsapp' => '6281234567890']);
+        $without = Supplier::factory()->create(['name' => 'B Supplier', 'whatsapp' => null]);
+        $order = $this->create([$this->suggested($with, 24, name: 'Indomie Goreng'), $this->suggested($without, 24)])->first();
+        $item = $order->items->first();
+
+        Livewire::actingAs($this->owner)->test(SupplierOrders::class)
+            ->assertSee('data-wa-order', false)->assertSee('data-wa-number="6281234567890"', false)
+            ->assertSee('data-copy-order', false)->assertSee('Indomie Goreng')->assertSee('Kirim WA')
+            ->assertSee('&quot;quantity&quot;:1', false)
+            ->call('setQuantity', $item->id, 3)->assertSee('&quot;quantity&quot;:3', false)->assertDontSee('&quot;quantity&quot;:1,', false)
+            ->call('confirmOrdered', $order->id)->call('cancel')->assertSee('&quot;quantity&quot;:3', false)
+            ->call('select', $without->id)
+            ->assertDontSee('data-wa-order', false)->assertSee('data-copy-order', false)->assertSee('bg-primary text-on-primary active:bg-primary-strong', false);
+    }
+
+    public function test_an_ordered_order_cannot_be_edited_or_discarded(): void
+    {
+        $order = $this->create([$this->suggested(Supplier::factory()->create(), 48)])->first();
+        $item = $order->items->first();
+        app(MarkOrderOrdered::class)->handle($order);
+
+        Livewire::actingAs($this->owner)->test(SupplierOrders::class)->call('setQuantity', $item->id, 9)->assertNotFound();
+        Livewire::actingAs($this->owner)->test(SupplierOrders::class)->call('discard', $order->id)->assertNotFound();
+
+        $this->assertSame(2, $item->fresh()->quantity);
+        $this->assertSame(1, SupplierOrder::count());
+    }
+
+    public function test_the_owner_marks_ordered_through_the_confirm_sheet_and_can_discard_a_draft(): void
+    {
+        $a = $this->suggested(Supplier::factory()->create(), 24);
+        $b = $this->suggested(Supplier::factory()->create(), 24);
+        [$orderA, $orderB] = $this->create([$a, $b])->all();
+
+        Livewire::actingAs($this->owner)->test(SupplierOrders::class)
+            ->call('confirmOrdered', $orderA->id)->assertSee('Tandai sudah dipesan')
+            ->call('markOrdered', $orderA->id)
+            ->call('confirmDiscard', $orderB->id)->call('discard', $orderB->id);
+
+        $this->assertSame(24, $a->fresh()->on_order); // 1 dus of 24
+        $this->assertSame(0, $b->fresh()->on_order);
+        $this->assertNull(SupplierOrder::find($orderB->id));
+    }
+
+    public function test_the_restock_page_creates_orders_from_ticked_rows_and_disables_rows_without_supplier(): void
+    {
+        $supplier = Supplier::factory()->create();
+        $ok = $this->suggested($supplier, 48, name: 'Ada Supplier');
+        $orphan = $this->suggested(null, 48, name: 'Tanpa Supplier');
+
+        Livewire::actingAs($this->owner)->test(Restock::class)
+            ->assertSee('Belum ada supplier')
+            ->set('selected', [$ok->id, $orphan->id])
+            ->call('createOrders')->assertRedirect(route('restock.orders'));
+
+        $this->assertSame(1, SupplierOrder::count());
+        $this->assertSame(1, DB::table('supplier_order_items')->count());
+    }
+
+    public function test_a_product_on_an_order_is_deactivated_not_deleted_and_a_supplier_with_orders_is_kept(): void
+    {
+        $supplier = Supplier::factory()->create();
+        $product = $this->suggested($supplier, 48);
+        $this->create([$product]);
+
+        Livewire::actingAs($this->owner)->test(Products::class)->call('remove', $product->id)->assertHasNoErrors();
+        $this->assertNotNull($product->fresh()->deactivated_at);
+
+        $empty = Supplier::factory()->create();
+        SupplierOrder::create(['supplier_id' => $empty->id, 'status' => 'ordered', 'created_by' => $this->owner->id]);
+        Livewire::actingAs($this->owner)->test(Suppliers::class)->call('delete', $empty->id)->assertHasErrors('delete');
+        $this->assertNotNull(Supplier::find($empty->id));
+    }
+
+    public function test_a_kasir_cannot_reach_or_use_any_of_it(): void
+    {
+        $kasir = User::factory()->kasir()->create();
+        $order = $this->create([$this->suggested(Supplier::factory()->create(), 48)])->first();
+
+        $this->actingAs($kasir)->get('/restock/orders')->assertForbidden();
+        Livewire::actingAs($kasir)->test(Restock::class)->assertForbidden();
+        $this->actingAs($kasir);
+        Livewire::test(SupplierOrders::class)->assertForbidden();
+        $this->assertSame('draft', $order->fresh()->status);
+    }
+}

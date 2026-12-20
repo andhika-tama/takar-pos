@@ -16,3 +16,6 @@ docs/
 
 #Graphify
 graphify-out/
+
+# Root compose settings (SITE_ADDRESS, DEMO_PASSWORD, ...)
+/.env

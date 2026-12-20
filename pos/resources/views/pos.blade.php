@@ -1,14 +1,529 @@
-{{-- Placeholder until the till page (Task 21). --}}
-<x-layouts::guest :title="__('Sell')">
-    <p class="text-headline font-extrabold text-primary">{{ config('app.name') }}</p>
-    <h1 class="mt-6 text-title">{{ __('Sell') }}</h1>
-    <p class="mt-2 text-body text-fg-muted">{{ __('The till screen is being prepared.') }}</p>
-
-    <p class="mt-6 text-label">{{ auth()->user()->name }}</p>
-    <form method="POST" action="{{ route('logout') }}" class="mt-2">
-        @csrf
-        <button type="submit" class="flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">
-            <x-icon.log-out class="size-5" />{{ __('Sign out') }}
+{{--
+    The till (SELL-10, SELL-11, PAY-2, PAY-3, PROMO-5..PROMO-7). Under 640 px: one-column product list with a cart bar, and
+    the cart, payment and finished sale as their own views. From 640 px: product tiles left, the cart or payment pane right.
+    resources/js/till/app.js drives it; the catalog and every message it shows are embedded at the bottom.
+--}}
+<!doctype html>
+<html lang="id">
+<head>
+    @include('partials.head', ['title' => __('Sell')])
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    @livewireStyles
+</head>
+<body class="bg-canvas font-sans text-body text-fg antialiased">
+<div x-data="till" data-checkout-url="{{ route('pos.checkout') }}" data-snapshot-url="{{ route('api.till.snapshot') }}"
+    data-sync-url="{{ route('api.sync.sales') }}" data-devices-url="{{ route('api.devices.store') }}" class="flex h-dvh flex-col">
+    <header class="z-10 flex h-11 shrink-0 items-center justify-between gap-2 border-b border-line bg-surface pl-2">
+        {{-- OFF-11: one sync state, highest priority first (DESIGN.md App bar and sync status); the unsent count is always in it. --}}
+        <button type="button" popovertarget="till-status" class="flex h-11 min-w-0 items-center px-2 text-body-sm">
+            <span role="status" aria-atomic="true" class="flex min-w-0 items-center">
+                <span x-show="status.kind === 'online'" class="flex items-center gap-2 text-fg-muted"><span class="size-2.5 rounded-full bg-success"></span><span x-text="status.text">{{ __('Online') }}</span></span>
+                <span x-show="status.kind !== 'online'" x-cloak
+                    :class="{ 'bg-danger-subtle text-danger': status.kind === 'danger', 'bg-warning-subtle text-warning': status.kind === 'warning', 'bg-surface-muted text-fg': status.kind === 'neutral' }"
+                    class="inline-flex min-w-0 items-center gap-1 rounded-sm px-2 py-0.5">
+                    <x-icon.triangle-alert x-show="status.icon === 'insecure'" class="size-4 shrink-0" />
+                    <x-icon.lock x-show="status.icon === 'signin'" class="size-4 shrink-0" />
+                    <x-icon.circle-x x-show="status.icon === 'rejected'" class="size-4 shrink-0" />
+                    <x-icon.clock x-show="status.icon === 'stale'" class="size-4 shrink-0" />
+                    <x-icon.wifi-off x-show="status.icon === 'offline'" class="size-4 shrink-0" />
+                    <x-icon.refresh-cw x-show="status.icon === 'sending'" class="size-4 shrink-0 motion-safe:animate-spin" />
+                    <span class="truncate" x-text="status.text"></span>
+                </span>
+            </span>
         </button>
-    </form>
-</x-layouts::guest>
+        @if (config('takar.demo'))
+            {{-- DEMO-2: next to the status, outside its live region; it never changes. --}}
+            <span data-demo-badge class="mr-auto shrink-0 whitespace-nowrap rounded-sm bg-surface-muted px-2 py-0.5 text-body-sm text-fg">{{ __('Demo') }}</span>
+        @endif
+        <div class="flex shrink-0 items-center">
+            <span class="text-body-sm">{{ auth()->user()->name }}</span>
+            <button type="button" popovertarget="till-menu" aria-label="{{ __('Menu') }}" class="grid size-11 place-items-center">
+                <x-icon.menu class="size-6" />
+            </button>
+        </div>
+    </header>
+
+    {{-- One toast at a time, under the app bar: the bottom belongs to the cart bar. --}}
+    <div class="pointer-events-none fixed inset-x-2 top-13 z-50">
+        <div x-show="toast" x-cloak :role="toast?.kind === 'success' ? 'status' : 'alert'"
+            :class="{ 'bg-success-subtle text-success': toast?.kind === 'success', 'bg-danger-subtle text-danger': toast?.kind === 'danger', 'bg-warning-subtle text-warning': toast?.kind === 'warning' }"
+            class="pointer-events-auto flex items-center gap-2 rounded-md p-3 text-body">
+            <x-icon.circle-check x-show="toast?.kind === 'success'" class="size-5 shrink-0" />
+            <x-icon.circle-x x-show="toast?.kind === 'danger'" class="size-5 shrink-0" />
+            <x-icon.triangle-alert x-show="toast?.kind === 'warning'" class="size-5 shrink-0" />
+            <span class="flex-1" x-text="toast?.text"></span>
+            <button type="button" x-show="toast?.undo" @click="toast.undo()" class="h-11 px-3 text-label underline-offset-4 hover:underline">{{ __('Undo') }}</button>
+        </div>
+    </div>
+
+    <div class="flex min-h-0 flex-1">
+        <section :class="view === 'sell' ? 'flex' : 'hidden sm:flex'" class="min-w-0 flex-1 flex-col" aria-label="{{ __('Products') }}">
+            <div class="flex h-16 shrink-0 items-center gap-2 px-2">
+                <label class="relative block min-w-0 flex-1">
+                    <span class="sr-only">{{ __('Search or scan products') }}</span>
+                    <x-icon.search class="pointer-events-none absolute top-3.5 left-3 size-5 text-fg-muted" />
+                    <input type="search" x-model="query" placeholder="{{ __('Search or scan products') }}" autocomplete="off"
+                        class="h-12 w-full rounded-md border border-line-strong bg-surface pr-3 pl-10 text-body">
+                </label>
+                {{-- SCAN-4: hidden where the browser has no BarcodeDetector. --}}
+                <button type="button" x-show="cameraOk" x-cloak @click="openCamera()" aria-label="{{ __('Scan with camera') }}"
+                    class="grid size-12 shrink-0 place-items-center rounded-md border border-line-strong bg-surface active:bg-surface-muted">
+                    <x-icon.camera class="size-6" />
+                </button>
+            </div>
+
+            <div class="flex h-13 shrink-0 items-center gap-2 overflow-x-auto px-2" role="group" aria-label="{{ __('Categories') }}">
+                <button type="button" @click="category = null" :aria-pressed="category === null"
+                    :class="category === null ? 'border-2 border-primary bg-primary-subtle text-primary-strong' : 'border border-line-strong bg-surface'"
+                    class="h-11 shrink-0 rounded-md px-3 text-label">{{ __('All') }}</button>
+                @foreach ($catalog['categories'] as $category)
+                    <button type="button" @click="category = {{ $category['id'] }}" :aria-pressed="category === {{ $category['id'] }}"
+                        :class="category === {{ $category['id'] }} ? 'border-2 border-primary bg-primary-subtle text-primary-strong' : 'border border-line-strong bg-surface'"
+                        class="h-11 shrink-0 rounded-md px-3 text-label">{{ $category['name'] }}</button>
+                @endforeach
+            </div>
+
+            <div class="min-h-0 flex-1 overflow-y-auto">
+                <ul data-product-list class="flex flex-col divide-y divide-line sm:grid sm:grid-tiles sm:gap-2 sm:divide-y-0 sm:p-2">
+                    <template x-for="product in products" :key="product.id">
+                        <li :class="product.stock_on_hand > 0 ? 'bg-surface' : 'bg-surface-muted text-fg-muted'"
+                            class="flex min-h-16 items-center gap-2 px-4 py-2 sm:flex-col sm:items-stretch sm:rounded-lg sm:border sm:border-line-strong sm:p-3">
+                            {{-- Tapping the body adds the base unit; an empty product explains itself in a toast. --}}
+                            <button type="button" @click="addUnit(product.units[0].id)" class="flex min-h-12 min-w-0 flex-1 flex-col items-start justify-center gap-1 text-left">
+                                <span class="line-clamp-2 text-label" x-text="product.name"></span>
+                                <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                    <span class="text-money-sm tabular-nums" x-text="rupiah(unitPrice(product).price)"></span>
+                                    <s x-show="unitPrice(product).promo" class="text-body-sm text-fg-muted tabular-nums" x-text="rupiah(unitPrice(product).normal)"></s>
+                                    <span class="text-body-sm text-fg-muted tabular-nums">{{ __('Stock') }} <span x-text="angka(product.stock_on_hand) + ' ' + baseName(product)"></span></span>
+                                    <span x-show="unitPrice(product).promo" class="inline-flex items-center gap-1 rounded-sm bg-surface-muted px-2 py-0.5 text-body-sm text-fg"><x-icon.tag class="size-4" />{{ __('Promo') }}</span>
+                                    <span x-show="product.stock_on_hand > 0 && product.stock_on_hand <= product.low_stock_threshold" class="inline-flex items-center gap-1 rounded-sm bg-warning-subtle px-2 py-0.5 text-body-sm text-warning"><x-icon.triangle-alert class="size-4" />{{ __('Low stock') }}</span>
+                                    <span x-show="product.stock_on_hand <= 0" class="inline-flex items-center gap-1 rounded-sm bg-danger-subtle px-2 py-0.5 text-body-sm text-danger"><x-icon.circle-x class="size-4" />{{ __('Out of stock') }}</span>
+                                </span>
+                            </button>
+                            <div x-show="unitChoices(product).length" class="flex shrink-0 flex-wrap justify-end gap-2 sm:justify-start">
+                                <template x-for="unit in unitChoices(product)" :key="unit.id">
+                                    <button type="button" @click="addUnit(unit.id)" x-text="unit.name"
+                                        class="h-11 min-w-11 rounded-md border border-line-strong bg-surface px-3 text-label text-fg active:bg-surface-muted"></button>
+                                </template>
+                            </div>
+                        </li>
+                    </template>
+                </ul>
+                <p x-show="!products.length" x-cloak class="p-4 text-body text-fg-muted">{{ __('No products match.') }}</p>
+            </div>
+
+            {{-- Cart bar, phones only. --}}
+            <div x-show="totals.count > 0" x-cloak class="shrink-0 border-t border-line bg-surface pb-safe shadow-sheet sm:hidden">
+                <div class="flex h-16 items-center justify-between gap-2 px-2">
+                    <button type="button" @click="view = 'cart'" class="flex h-11 items-center gap-1 px-2 text-label">
+                        <span role="status" aria-atomic="true"><span class="tabular-nums" x-text="totals.count"></span> {{ __('items') }}</span>
+                        <x-icon.chevron-up class="size-5" />
+                    </button>
+                    <button type="button" @click="pay()" class="h-14 rounded-md bg-primary px-4 text-label-lg text-on-primary active:bg-primary-strong">
+                        {{ __('Pay') }} <span class="tabular-nums" x-text="rupiah(totals.grand_total)"></span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <aside :class="view === 'sell' ? 'hidden sm:flex' : 'flex'" class="min-h-0 w-full flex-col bg-surface sm:w-80 sm:shrink-0 sm:border-l sm:border-line lg:w-90">
+            {{-- Keranjang: its own view on phones, the right pane from 640 px. --}}
+            <div x-show="view === 'sell' || view === 'cart'" class="flex min-h-0 flex-1 flex-col">
+                <div class="flex h-11 shrink-0 items-center gap-1 border-b border-line px-2">
+                    <button type="button" @click="view = 'sell'" aria-label="{{ __('Back') }}" class="grid size-11 place-items-center sm:hidden">
+                        <x-icon.arrow-left class="size-6" />
+                    </button>
+                    <h2 class="px-2 text-label">{{ __('Cart') }} · <span class="tabular-nums" x-text="totals.count"></span> {{ __('items') }}</h2>
+                </div>
+
+                <div class="min-h-0 flex-1 overflow-y-auto">
+                    <p x-show="!lines.length" class="p-4 text-body text-fg-muted">{{ __('The cart is empty. Tap a product to add it.') }}</p>
+                    <ul class="divide-y divide-line">
+                        <template x-for="line in lines" :key="line.unit.id">
+                            <li class="px-4 py-2">
+                                <div class="flex items-start justify-between gap-2">
+                                    <span class="line-clamp-2 text-label" x-text="line.product.name"></span>
+                                    <span class="text-money-sm tabular-nums" x-text="rupiah(line.line_value)"></span>
+                                </div>
+                                <p class="text-body-sm text-fg-muted tabular-nums"
+                                    x-text="line.quantity + ' ' + line.unit.name + (line.unit.factor > 1 ? ' (' + line.base_quantity + ' ' + baseName(line.product) + ')' : '') + ' × ' + angka(line.unit_price)"></p>
+                                {{-- TIER-1: the grosir badge and the struck normal line value, like a promo tile. --}}
+                                <p x-show="line.price_source === 'tier'" class="flex items-center gap-2 text-body-sm">
+                                    <span class="inline-flex items-center gap-1 rounded-sm bg-surface-muted px-2 py-0.5 text-body-sm text-fg"><x-icon.tags class="size-4" />{{ __('Grosir') }}</span>
+                                    <s class="text-fg-muted tabular-nums" x-text="rupiah(line.unit.sell_price * line.quantity)"></s>
+                                </p>
+                                <p x-show="line.promo" class="flex items-center justify-between gap-2 text-body-sm">
+                                    <span class="flex items-center gap-1"><x-icon.tag class="size-4" /><span x-text="line.promo?.name"></span></span>
+                                    <span class="flex items-center gap-1 tabular-nums"><x-icon.lock class="size-4" /><span x-text="'−' + rupiah(line.item_discount)"></span></span>
+                                </p>
+                                <p x-show="line.manual_discount" class="flex items-center justify-between gap-2 text-body-sm">
+                                    <span>{{ __('Discount') }}</span>
+                                    <span class="tabular-nums" x-text="'−' + rupiah(line.item_discount)"></span>
+                                </p>
+                                <p x-show="line.discount_invalid" class="flex items-center gap-1 text-body-sm text-danger"><x-icon.circle-x class="size-4 shrink-0" />{{ __('The discount is more than the amount it applies to.') }}</p>
+                                <div class="mt-1 flex items-center justify-between gap-2">
+                                    <div class="flex items-center gap-2">
+                                        <button type="button" @click="step(line, -1)" aria-label="{{ __('Decrease quantity') }}" class="grid size-11 place-items-center rounded-md border border-line-strong bg-surface active:bg-surface-muted">
+                                            <x-icon.minus class="size-5" />
+                                        </button>
+                                        <span class="min-w-8 text-center text-money-md tabular-nums" x-text="line.quantity"></span>
+                                        <button type="button" @click="step(line, 1)" aria-label="{{ __('Increase quantity') }}" class="grid size-11 place-items-center rounded-md border border-line-strong bg-surface active:bg-surface-muted">
+                                            <x-icon.plus class="size-5" />
+                                        </button>
+                                    </div>
+                                    <button type="button" x-show="!line.promo && editing !== line.unit.id" @click="openDiscount(line.unit.id, line.manual_discount)"
+                                        class="h-11 px-3 text-label text-primary underline-offset-4 hover:underline">{{ __('Discount') }}</button>
+                                </div>
+                                <template x-if="editing === line.unit.id && !line.promo">
+                                    @include('partials.till-discount')
+                                </template>
+                            </li>
+                        </template>
+                    </ul>
+
+                    <div x-show="lines.length" class="border-t border-line px-4 py-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <button type="button" x-show="editing !== 'tx'" @click="openDiscount('tx', txDiscount)"
+                                class="h-11 text-label text-primary underline-offset-4 hover:underline">{{ __('Transaction discount') }}</button>
+                            <span x-show="totals.transaction_discount_amount > 0" class="text-body-sm tabular-nums" x-text="'−' + rupiah(totals.transaction_discount_amount)"></span>
+                        </div>
+                        <p x-show="totals.tx_invalid" class="flex items-center gap-1 text-body-sm text-danger"><x-icon.circle-x class="size-4 shrink-0" />{{ __('The discount is more than the amount it applies to.') }}</p>
+                        <template x-if="editing === 'tx'">
+                            @include('partials.till-discount')
+                        </template>
+                    </div>
+                </div>
+
+                <div x-show="lines.length" class="shrink-0 border-t border-line bg-surface pb-safe shadow-sheet">
+                    <div class="flex flex-col gap-1 p-3">
+                        <p x-show="totals.invalid" class="text-body-sm text-danger">{{ __('A discount no longer fits its price. Fix the marked discount first.') }}</p>
+                        <p x-show="totals.tax_amount > 0" class="flex justify-between text-body-sm text-fg-muted">
+                            <span>{{ __('Tax') }}</span><span class="tabular-nums" x-text="rupiah(totals.tax_amount)"></span>
+                        </p>
+                        <p class="flex items-center justify-between">
+                            <span class="text-label">{{ __('Total') }}</span>
+                            <span class="text-money-lg tabular-nums" aria-live="polite" x-text="rupiah(totals.grand_total)"></span>
+                        </p>
+                        <button type="button" @click="pay()" class="h-14 w-full rounded-md bg-primary text-label-lg text-on-primary active:bg-primary-strong">{{ __('Pay') }}</button>
+                    </div>
+                </div>
+            </div>
+
+            {{-- Pembayaran (PAY-2, PAY-3). Height at 360 × 560: Tunai 480 px, keypad 544 px, QRIS about 490 px, all without scrolling. --}}
+            <div x-show="view === 'pay'" x-cloak class="flex min-h-0 flex-1 flex-col">
+                <div class="flex h-11 shrink-0 items-center gap-1 border-b border-line px-2">
+                    <button type="button" @click="back()" :aria-disabled="locked.toString()" aria-label="{{ __('Back') }}" class="grid size-11 place-items-center">
+                        <x-icon.arrow-left class="size-6" />
+                    </button>
+                    <h2 class="px-2 text-label">{{ __('Payment') }}</h2>
+                </div>
+
+                <div class="min-h-0 flex-1 overflow-y-auto">
+                    <p x-show="totals.invalid" x-cloak class="m-4 flex gap-2 rounded-md bg-danger-subtle p-3 text-body text-danger" role="alert">
+                        <x-icon.circle-x class="size-5 shrink-0" />{{ __('A discount no longer fits its price. Fix the marked discount first.') }}
+                    </p>
+                    <fieldset :disabled="locked" class="contents">
+                    <p x-show="method === 'tunai'" :class="keypad ? 'h-10' : 'h-14'" class="flex items-center justify-between px-4">
+                        <span class="text-label">{{ __('Total') }}</span>
+                        <span :class="keypad ? 'text-money-md' : 'text-money-lg'" class="tabular-nums" aria-live="polite" x-text="rupiah(totals.grand_total)"></span>
+                    </p>
+
+                    <div x-show="!keypad" class="grid grid-cols-2 px-4 py-1.5" role="group" aria-label="{{ __('Payment method') }}">
+                        <button type="button" @click="method = 'tunai'" :aria-pressed="method === 'tunai'" :class="method === 'tunai' ? 'bg-primary text-on-primary' : 'bg-surface text-fg'"
+                            class="flex h-12 items-center justify-center gap-2 rounded-l-md border border-line-strong text-label"><x-icon.banknote class="size-5" />{{ __('Cash') }}</button>
+                        <button type="button" @click="method = 'qris'" :aria-pressed="method === 'qris'" :class="method === 'qris' ? 'bg-primary text-on-primary' : 'bg-surface text-fg'"
+                            class="flex h-12 items-center justify-center gap-2 rounded-r-md border border-l-0 border-line-strong text-label"><x-icon.qr-code class="size-5" />{{ __('QRIS') }}</button>
+                    </div>
+
+                    <template x-if="method === 'tunai' && !keypad">
+                        <div>
+                            <p class="h-5 px-4 text-body-sm text-fg-muted">{{ __('Cash received') }}</p>
+                            <div class="grid grid-cols-3 gap-2 px-4 py-2">
+                                <template x-for="(amount, i) in suggestions" :key="amount">
+                                    <button type="button" @click="paid = amount" :aria-pressed="paid === amount"
+                                        :class="paid === amount ? 'border-2 border-primary bg-primary-subtle text-primary-strong' : 'border border-line-strong bg-surface text-fg'"
+                                        class="h-12 rounded-md px-1 text-label tabular-nums" x-text="i === 0 ? text.exact : rupiah(amount)"></button>
+                                </template>
+                                <button type="button" @click="keypad = true; keyed = ''; paid = null"
+                                    class="h-12 rounded-md border border-line-strong bg-surface px-1 text-label text-fg active:bg-surface-muted">{{ __('Other amount') }}</button>
+                            </div>
+                        </div>
+                    </template>
+
+                    <template x-if="method === 'tunai' && keypad">
+                        <div>
+                            <label class="flex h-14 items-center justify-between gap-2 px-4">
+                                <span class="text-label">{{ __('Cash received') }}</span>
+                                <input type="text" readonly inputmode="none" :value="rupiah(paid ?? 0)"
+                                    class="h-12 w-40 rounded-md border border-line-strong bg-surface px-3 text-right text-money-md tabular-nums">
+                            </label>
+                            <div class="grid grid-cols-3 gap-2 px-4 py-1">
+                                <template x-for="key in ['1', '2', '3', '4', '5', '6', '7', '8', '9', '000', '0']" :key="key">
+                                    <button type="button" @click="press(key)" x-text="key"
+                                        class="h-12 rounded-md border border-line-strong bg-surface text-money-md tabular-nums active:bg-surface-muted"></button>
+                                </template>
+                                <button type="button" @click="press('back')" aria-label="{{ __('Delete') }}"
+                                    class="grid h-12 place-items-center rounded-md border border-line-strong bg-surface active:bg-surface-muted"><x-icon.delete class="size-5" /></button>
+                            </div>
+                        </div>
+                    </template>
+
+                    <p x-show="method === 'tunai'" class="flex h-14 items-center justify-between gap-2 px-4" aria-live="polite">
+                        <span class="text-label">{{ __('Change given') }}</span>
+                        <span x-show="!short" :class="changeClass(change)" class="tabular-nums" x-text="rupiah(change)"></span>
+                        <span x-show="short" class="text-money-md text-warning tabular-nums" x-text="short"></span>
+                    </p>
+
+                    <template x-if="method === 'qris'">
+                        <div class="flex flex-col gap-2 px-4 pb-2">
+                            <p class="py-2 text-center text-money-xl tabular-nums" x-text="rupiah(totals.grand_total)"></p>
+                            <p class="flex gap-2 rounded-md bg-warning-subtle p-3 text-body text-warning">
+                                <x-icon.triangle-alert class="size-5 shrink-0" />
+                                <span>{{ __('Check the money-in notification on the shop phone.') }} <strong>{{ __('Do not accept a screenshot as proof of payment.') }}</strong></span>
+                            </p>
+                            <button type="button" x-show="!showReference" @click="showReference = true"
+                                class="h-11 self-start text-label text-primary underline-offset-4 hover:underline">{{ __('Add a reference (optional)') }}</button>
+                            <label x-show="showReference" class="flex flex-col gap-1">
+                                <span class="text-label">{{ __('Reference or last 4 digits') }}</span>
+                                <input type="text" x-model="reference" maxlength="32" autocomplete="off" class="h-12 rounded-md border border-line-strong bg-surface px-3 text-body">
+                            </label>
+                            <label class="flex h-12 items-center gap-3">
+                                <input type="checkbox" x-model="confirmed" class="size-6 accent-primary">
+                                <span class="text-label">{{ __('The money is in the bank app') }}</span>
+                            </label>
+                        </div>
+                    </template>
+                    </fieldset>
+                </div>
+
+                <div class="shrink-0 border-t border-line bg-surface pb-safe shadow-sheet">
+                    <div class="flex min-h-20 flex-col justify-center gap-1 px-4 py-2">
+                        <p x-show="blocked && !busy" x-cloak id="finish-reason" x-text="blocked" class="text-center text-body-sm text-fg-muted"></p>
+                        <button type="button" @click="finish()" :aria-disabled="(blocked !== null || busy).toString()" aria-describedby="finish-reason"
+                            :class="blocked || busy ? 'bg-surface-muted text-fg-muted' : 'bg-primary text-on-primary active:bg-primary-strong'"
+                            class="flex h-14 w-full items-center justify-center gap-2 rounded-md text-label-lg">
+                            <span x-show="!busy">{{ __('Finish') }}</span>
+                            <span x-show="busy" class="flex items-center gap-2"><x-icon.refresh-cw class="size-5 motion-safe:animate-spin" />{{ __('Sending…') }}</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            {{-- Transaksi berhasil. --}}
+            <div x-show="view === 'done'" x-cloak class="flex min-h-0 flex-1 flex-col">
+                <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 overflow-y-auto p-4 text-center">
+                    <p class="flex items-center gap-2 text-title text-success"><x-icon.circle-check class="size-6" />{{ __('Sale complete') }}</p>
+                    <template x-if="done?.method === 'tunai'">
+                        <div>
+                            <p class="text-label">{{ __('Change given') }}</p>
+                            <p :class="changeClass(done.change)" class="tabular-nums" x-text="rupiah(done.change)"></p>
+                        </div>
+                    </template>
+                    <p class="text-label tabular-nums" x-text="done?.number"></p>
+                    <span x-show="done?.offline" x-cloak class="inline-flex items-center gap-1 rounded-sm bg-warning-subtle px-2 py-0.5 text-body-sm text-warning"><x-icon.clock class="size-4" />{{ __('Not sent yet') }}</span>
+                    <div class="mt-2 flex flex-wrap justify-center gap-2">
+                        <button type="button" @click="print()" class="flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">
+                            <x-icon.printer class="size-5" />{{ __('Print receipt') }}
+                        </button>
+                        <button type="button" popovertarget="till-share" class="flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">
+                            <x-icon.send class="size-5" />{{ __('Send WA') }}
+                        </button>
+                    </div>
+                </div>
+                <div class="shrink-0 border-t border-line bg-surface pb-safe shadow-sheet">
+                    <div class="flex h-20 items-center px-4">
+                        <button type="button" @click="newSale()" class="h-14 w-full rounded-md bg-primary text-label-lg text-on-primary active:bg-primary-strong">{{ __('New sale') }}</button>
+                    </div>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    {{-- SCAN-4: the camera, full screen. Not a <dialog> or popover, so scans through it follow the till's own rules. --}}
+    <div x-show="cameraOn" x-cloak x-trap.noscroll="cameraOn" @keydown.escape.window="closeCamera()" role="dialog" aria-modal="true" aria-label="{{ __('Scan with camera') }}"
+        class="fixed inset-0 z-40 flex flex-col bg-surface">
+        <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-line pl-4">
+            <h2 class="text-label">{{ __('Scan with camera') }}</h2>
+            <button type="button" @click="closeCamera()" aria-label="{{ __('Close camera') }}" class="grid size-11 place-items-center">
+                <x-icon.x class="size-6" />
+            </button>
+        </div>
+        <video x-ref="cameraVideo" muted playsinline class="min-h-0 w-full flex-1 bg-surface-muted object-contain"></video>
+        <p class="shrink-0 p-4 pb-safe text-center text-body text-fg-muted">{{ __('Point the camera at a barcode.') }}</p>
+    </div>
+
+    {{-- OFF-9, OFF-11: the sales on this device, opened from the status in the app bar. At most 2 notices (DESIGN.md). --}}
+    <div id="till-status" popover role="dialog" aria-modal="true" aria-labelledby="till-status-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'; open && refreshOutbox()" x-trap.noscroll="open"
+        class="inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto rounded-t-lg border-0 bg-surface p-0 pb-safe text-fg shadow-sheet backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-lg">
+        <div class="flex items-center justify-between gap-2 px-4 pt-4">
+            <h2 id="till-status-title" class="text-title">{{ __('Sales on this device') }}</h2>
+            <button type="button" popovertarget="till-status" popovertargetaction="hide" aria-label="{{ __('Close') }}" class="grid size-11 place-items-center rounded-md">
+                <x-icon.x class="size-6" />
+            </button>
+        </div>
+        <div class="flex flex-col gap-3 p-4">
+            <p x-show="!window.isSecureContext" x-cloak role="alert" class="flex gap-2 rounded-md bg-danger-subtle p-3 text-body text-danger">
+                <x-icon.triangle-alert class="size-5 shrink-0" />{{ __('This page is not open over HTTPS, so offline selling, the camera scanner and Bluetooth printing are off. Open the till with an https:// address.') }}
+            </p>
+            <div x-show="syncState === 'signin'" x-cloak role="alert" class="flex flex-col gap-1 rounded-md bg-danger-subtle p-3 text-body text-danger">
+                <p class="flex gap-2"><x-icon.lock class="size-5 shrink-0" />{{ __('The session has ended. Sign in again so the sales can be sent.') }}</p>
+                <a href="{{ route('login') }}" class="flex h-11 items-center self-start text-label underline underline-offset-4">{{ __('Sign in again') }}</a>
+            </div>
+            <p x-show="!persisted" x-cloak class="flex gap-2 rounded-md bg-warning-subtle p-3 text-body text-warning">
+                <x-icon.triangle-alert class="size-5 shrink-0" />{{ __('The browser did not allow lasting storage. Unsent sales can be lost when the phone runs short of space.') }}
+            </p>
+
+            <dl class="divide-y divide-line">
+                <div class="flex min-h-12 items-center justify-between gap-2">
+                    <dt class="text-label">{{ __('Not sent yet') }}</dt><dd class="text-money-sm tabular-nums" x-text="counts.unsent"></dd>
+                </div>
+                <div class="flex min-h-12 items-center justify-between gap-2">
+                    <dt class="text-label">{{ __('Rejected') }}</dt><dd :class="counts.rejected ? 'text-danger' : ''" class="text-money-sm tabular-nums" x-text="counts.rejected"></dd>
+                </div>
+                <div class="flex min-h-12 flex-wrap items-center justify-between gap-x-2 py-2">
+                    <dt class="text-label">{{ __('Product data') }}</dt><dd class="text-body-sm tabular-nums" x-text="when(catalog.generated_at)"></dd>
+                    <dd x-show="staleHours" x-cloak class="flex w-full items-center gap-1 text-body-sm text-warning"><x-icon.clock class="size-4 shrink-0" />{{ __('More than 24 hours old: prices and stock may have changed. Selling is still allowed.') }}</dd>
+                </div>
+            </dl>
+
+            <section x-show="rejectedList.length" x-cloak aria-labelledby="rejected-title">
+                <h3 id="rejected-title" class="text-label">{{ __('Rejected') }}</h3>
+                <ul class="divide-y divide-line">
+                    <template x-for="sale in rejectedList" :key="sale.key">
+                        <li class="flex min-h-14 flex-col justify-center py-2">
+                            <p class="flex justify-between gap-2"><span class="text-label tabular-nums" x-text="receiptNumber(sale.key)"></span><span class="text-money-sm tabular-nums" x-text="rupiah(sale.body.client_total)"></span></p>
+                            <p class="text-body-sm text-fg-muted tabular-nums" x-text="when(sale.created_at)"></p>
+                            <p class="flex gap-1 text-body-sm text-danger"><x-icon.circle-x class="mt-0.5 size-4 shrink-0" /><span x-text="text['rejected_' + sale.reason] ?? text.rejected_invalid_payload"></span></p>
+                            {{-- Confirmed in place: the row is already inside a sheet, so no second sheet opens over it. --}}
+                            <button type="button" x-show="dismissing !== sale.key" @click="dismissing = sale.key; $nextTick(() => $el.nextElementSibling.querySelector('button').focus())"
+                                class="flex h-12 items-center gap-2 self-start text-label text-primary underline-offset-4 hover:underline">
+                                <x-icon.x class="size-5" />{{ __('Remove from this device') }}
+                            </button>
+                            <div x-show="dismissing === sale.key" x-cloak role="group" :aria-label="receiptNumber(sale.key)" class="mt-1 flex flex-col gap-2 rounded-md bg-danger-subtle p-3">
+                                <p class="text-body text-danger">{{ __('Remove this sale from this device? It stays rejected and is not counted in reports.') }}</p>
+                                <div class="flex gap-2">
+                                    <button type="button" @click="dismissing = null" class="h-12 flex-1 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">{{ __('Cancel') }}</button>
+                                    <button type="button" @click="dismissRejected(sale.key)" class="h-12 flex-1 rounded-md bg-danger px-4 text-label text-on-primary">{{ __('Delete') }}</button>
+                                </div>
+                            </div>
+                        </li>
+                    </template>
+                </ul>
+            </section>
+
+            <section x-show="unsentList.length" x-cloak aria-labelledby="unsent-title">
+                <h3 id="unsent-title" class="text-label">{{ __('Not sent yet') }}</h3>
+                <ul class="divide-y divide-line">
+                    <template x-for="sale in unsentList" :key="sale.key">
+                        <li class="flex min-h-14 items-center justify-between gap-2 py-2">
+                            <span class="flex flex-col"><span class="text-label tabular-nums" x-text="receiptNumber(sale.key)"></span><span class="text-body-sm text-fg-muted tabular-nums" x-text="when(sale.created_at)"></span></span>
+                            <span class="text-money-sm tabular-nums" x-text="rupiah(sale.body.client_total)"></span>
+                        </li>
+                    </template>
+                </ul>
+            </section>
+
+            <p class="text-body-sm text-fg-muted">{{ __('Do not clear the browser data: unsent sales are kept only on this device.') }}</p>
+        </div>
+    </div>
+
+    {{-- RCPT-4: the receipt as WhatsApp text. The number is optional, has no name or x-model, and is cleared when the sheet closes (PRIV-1). --}}
+    <div id="till-share" popover role="dialog" aria-modal="true" aria-labelledby="till-share-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'; open || clearShare()" x-trap.noscroll="open"
+        class="inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto rounded-t-lg border-0 bg-surface p-0 pb-safe text-fg shadow-sheet backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-lg">
+        <div class="flex items-center justify-between gap-2 px-4 pt-4">
+            <h2 id="till-share-title" class="text-title">{{ __('Send receipt by WhatsApp') }}</h2>
+            <button type="button" popovertarget="till-share" popovertargetaction="hide" aria-label="{{ __('Close') }}" class="grid size-11 place-items-center rounded-md">
+                <x-icon.x class="size-6" />
+            </button>
+        </div>
+        <div class="flex flex-col gap-3 p-4">
+            <label for="share-number" class="text-label">{{ __('Customer WhatsApp number (optional)') }}</label>
+            <input id="share-number" x-ref="shareNumber" type="tel" inputmode="tel" autocomplete="off" placeholder="0812…" @input="shareError = false" :aria-invalid="shareError.toString()" aria-describedby="share-hint"
+                class="h-12 w-full rounded-md border border-line-strong bg-surface px-3 text-body">
+            <p id="share-hint" :class="shareError ? 'text-danger' : 'text-fg-muted'" class="text-body-sm" role="status"
+                x-text="shareError ? text.share_invalid : text.share_hint"></p>
+            <button type="button" @click="share()" class="flex h-14 w-full items-center justify-center gap-2 rounded-md bg-primary text-label-lg text-on-primary active:bg-primary-strong">
+                <x-icon.send class="size-5" />{{ __('Send WA') }}
+            </button>
+        </div>
+    </div>
+
+    {{-- Menu: Tutup kasir and sign-out stay reachable from the till; the Owner also gets back to Beranda. --}}
+    <div id="till-menu" popover role="dialog" aria-modal="true" aria-labelledby="till-menu-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'" x-trap.noscroll="open"
+        class="inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto rounded-t-lg border-0 bg-surface p-0 pb-safe text-fg shadow-sheet backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-lg">
+        <div class="flex items-center justify-between gap-2 px-4 pt-4">
+            <h2 id="till-menu-title" class="text-title">{{ auth()->user()->name }}</h2>
+            <button type="button" popovertarget="till-menu" popovertargetaction="hide" aria-label="{{ __('Close') }}" class="grid size-11 place-items-center rounded-md">
+                <x-icon.x class="size-6" />
+            </button>
+        </div>
+        <nav aria-label="{{ __('Menu') }}" class="mt-2">
+            @can('owner')
+                <a href="{{ route('home') }}" @click="needsConnection($event, 'owner')" class="flex h-12 items-center gap-3 px-6 text-body-sm text-fg-muted"><x-icon.house class="size-6" />{{ __('Home') }}</a>
+            @endcan
+            <a href="{{ route('closing') }}" @click="needsConnection($event, 'closing')" class="flex h-12 items-center gap-3 px-6 text-body-sm text-fg-muted"><x-icon.wallet class="size-6" />{{ __('Day closing') }}</a>
+            {{-- SCAN-3: scan sounds, per device. The state is written out as well as shown by the icon. --}}
+            <button type="button" @click="toggleSound()" :aria-pressed="(!muted).toString()" class="flex h-12 w-full items-center gap-3 px-6 text-body-sm text-fg-muted">
+                <x-icon.volume-2 x-show="!muted" class="size-6" /><x-icon.volume-x x-show="muted" x-cloak class="size-6" />
+                <span class="flex-1 text-left">{{ __('Scan sound') }}</span>
+                <span x-text="muted ? text.sound_off : text.sound_on"></span>
+            </button>
+        </nav>
+        {{-- The unsent guard (capture phase) speaks first; with nothing unsent, offline sign-out is refused like other server actions. --}}
+        <form method="POST" action="{{ route('logout') }}" data-unsent-guard="{{ __('Cannot sign out: :count sales not sent yet.') }}" @submit="needsConnection($event, 'signout')" class="mt-2 border-t border-line">
+            @csrf
+            <button type="submit" class="flex h-12 w-full items-center gap-3 px-6 text-body-sm text-fg-muted">
+                <x-icon.log-out class="size-6" />{{ __('Sign out') }}
+            </button>
+            <x-unsent-refusal class="px-6 pb-3" />
+        </form>
+    </div>
+</div>
+
+<script type="application/json" id="till-catalog">@json($catalog)</script>
+@php
+    $tillText = [
+        'stock' => __('Not enough stock for :name.'),
+        'quantity' => __('Quantities are whole numbers.'),
+        'promo' => __('A promo item cannot get another discount.'),
+        'discount_limit' => __('The maximum discount is :percent.'),
+        'invalid_discount' => __('The discount is more than the amount it applies to.'),
+        'invalid_number' => __('Enter a number.'),
+        'short' => __('Short :amount'),
+        'qris_unconfirmed' => __('Tick that the money is in the bank app first.'),
+        'not_sent' => __('The sale was not saved. Try again.'),
+        'no_connection' => __('No connection to the server. The sale is still in the cart; try again.'),
+        'removed' => __('Removed'),
+        'exact' => __('Exact cash'),
+        'locked' => __('The sale is being sent. The cart cannot change now.'),
+        'fix_discount' => __('A discount no longer fits its price. Fix the marked discount first.'),
+        'scan_added' => __(':name · 1 :unit added'),
+        'scan_unknown' => __('Barcode :code is not registered'),
+        'scan_inactive' => __('Product is inactive'),
+        'scan_out_of_stock' => __('No stock left'),
+        'scan_dialog' => __('Close the open window first. The scan was ignored.'),
+        'scan_locked' => __('The cart cannot change now. The scan was ignored.'),
+        'camera_error' => __('The camera could not be opened. Check the camera permission.'),
+        'sound_on' => __('On'),
+        'sound_off' => __('Off'),
+        'online' => __('Online'),
+        'offline' => __('Offline'),
+        'status_unsent' => __(':count not sent yet'),
+        'status_sending' => __('Sending :count…'),
+        'status_retrying' => __(':count not sent, retrying…'),
+        'status_rejected' => __(':count rejected'),
+        'status_stale' => __('Data :hours hours old'),
+        'status_signin' => __('Sign in again'),
+        'status_insecure' => __('Offline off: open with https'),
+        'needs_connection' => __('This needs a connection. Try again when you are online.'),
+        'share_hint' => __('Leave it blank to choose the contact in WhatsApp. The number is not saved.'),
+        'share_invalid' => __('Enter a valid mobile number, for example 0812 3456 7890.'),
+        'print_offline' => __('Until it is sent, this sale prints over Bluetooth only.'),
+        // OFF-9: why the server rejected a sale, by its reason_code.
+        ...collect(\App\Http\Controllers\Api\SyncSalesController::MESSAGES)->mapWithKeys(fn ($message, $code) => ["rejected_$code" => __($message)])->all(),
+    ];
+@endphp
+<script type="application/json" id="till-text">@json($tillText)</script>
+@livewireScripts
+</body>
+</html>

@@ -1,0 +1,1230 @@
+[
+  {
+    "name": "no discounts",
+    "lines": [
+      {
+        "unit_price": 5000,
+        "quantity": 2,
+        "base_quantity": 2
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 10000,
+      "item_discount_total": 0,
+      "transaction_discount_amount": 0,
+      "net_total": 10000,
+      "tax_amount": 0,
+      "grand_total": 10000,
+      "lines": [
+        {
+          "unit_price": 5000,
+          "item_discount": 0,
+          "price_source": "normal",
+          "transaction_discount_share": 0,
+          "net_total": 10000,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "percent item discount",
+    "lines": [
+      {
+        "unit_price": 5000,
+        "quantity": 2,
+        "base_quantity": 2,
+        "manual_discount": {
+          "type": "percent",
+          "value": 1000
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 10000,
+      "item_discount_total": 1000,
+      "transaction_discount_amount": 0,
+      "net_total": 9000,
+      "tax_amount": 0,
+      "grand_total": 9000,
+      "lines": [
+        {
+          "unit_price": 5000,
+          "item_discount": 1000,
+          "price_source": "normal",
+          "transaction_discount_share": 0,
+          "net_total": 9000,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "percent rounds half up",
+    "lines": [
+      {
+        "unit_price": 15,
+        "quantity": 1,
+        "base_quantity": 1,
+        "manual_discount": {
+          "type": "percent",
+          "value": 1000
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 15,
+      "item_discount_total": 2,
+      "transaction_discount_amount": 0,
+      "net_total": 13,
+      "tax_amount": 0,
+      "grand_total": 13,
+      "lines": [
+        {
+          "unit_price": 15,
+          "item_discount": 2,
+          "price_source": "normal",
+          "transaction_discount_share": 0,
+          "net_total": 13,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "percent exact half rounds up",
+    "lines": [
+      {
+        "unit_price": 25,
+        "quantity": 1,
+        "base_quantity": 1,
+        "manual_discount": {
+          "type": "percent",
+          "value": 1000
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 25,
+      "item_discount_total": 3,
+      "transaction_discount_amount": 0,
+      "net_total": 22,
+      "tax_amount": 0,
+      "grand_total": 22,
+      "lines": [
+        {
+          "unit_price": 25,
+          "item_discount": 3,
+          "price_source": "normal",
+          "transaction_discount_share": 0,
+          "net_total": 22,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "percent on multi quantity line",
+    "lines": [
+      {
+        "unit_price": 333,
+        "quantity": 3,
+        "base_quantity": 3,
+        "manual_discount": {
+          "type": "percent",
+          "value": 1000
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 999,
+      "item_discount_total": 100,
+      "transaction_discount_amount": 0,
+      "net_total": 899,
+      "tax_amount": 0,
+      "grand_total": 899,
+      "lines": [
+        {
+          "unit_price": 333,
+          "item_discount": 100,
+          "price_source": "normal",
+          "transaction_discount_share": 0,
+          "net_total": 899,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "nominal item discount",
+    "lines": [
+      {
+        "unit_price": 5000,
+        "quantity": 2,
+        "base_quantity": 2,
+        "manual_discount": {
+          "type": "nominal",
+          "value": 1500
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 10000,
+      "item_discount_total": 1500,
+      "transaction_discount_amount": 0,
+      "net_total": 8500,
+      "tax_amount": 0,
+      "grand_total": 8500,
+      "lines": [
+        {
+          "unit_price": 5000,
+          "item_discount": 1500,
+          "price_source": "normal",
+          "transaction_discount_share": 0,
+          "net_total": 8500,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "nominal equal to line",
+    "lines": [
+      {
+        "unit_price": 5000,
+        "quantity": 1,
+        "base_quantity": 1,
+        "manual_discount": {
+          "type": "nominal",
+          "value": 5000
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 5000,
+      "item_discount_total": 5000,
+      "transaction_discount_amount": 0,
+      "net_total": 0,
+      "tax_amount": 0,
+      "grand_total": 0,
+      "lines": [
+        {
+          "unit_price": 5000,
+          "item_discount": 5000,
+          "price_source": "normal",
+          "transaction_discount_share": 0,
+          "net_total": 0,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "nominal larger than line refused",
+    "lines": [
+      {
+        "unit_price": 5000,
+        "quantity": 1,
+        "base_quantity": 1,
+        "manual_discount": {
+          "type": "nominal",
+          "value": 5001
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "error": "invalid_discount"
+  },
+  {
+    "name": "percent above 100 refused",
+    "lines": [
+      {
+        "unit_price": 5000,
+        "quantity": 1,
+        "base_quantity": 1,
+        "manual_discount": {
+          "type": "percent",
+          "value": 10001
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "error": "invalid_discount"
+  },
+  {
+    "name": "100 percent discount",
+    "lines": [
+      {
+        "unit_price": 3000,
+        "quantity": 3,
+        "base_quantity": 3,
+        "manual_discount": {
+          "type": "percent",
+          "value": 10000
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 1100,
+    "expected": {
+      "gross_total": 9000,
+      "item_discount_total": 9000,
+      "transaction_discount_amount": 0,
+      "net_total": 0,
+      "tax_amount": 0,
+      "grand_total": 0,
+      "lines": [
+        {
+          "unit_price": 3000,
+          "item_discount": 9000,
+          "price_source": "normal",
+          "transaction_discount_share": 0,
+          "net_total": 0,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "single unit at Rp1 with tax",
+    "lines": [
+      {
+        "unit_price": 1,
+        "quantity": 1,
+        "base_quantity": 1
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 1100,
+    "expected": {
+      "gross_total": 1,
+      "item_discount_total": 0,
+      "transaction_discount_amount": 0,
+      "net_total": 1,
+      "tax_amount": 0,
+      "grand_total": 1,
+      "lines": [
+        {
+          "unit_price": 1,
+          "item_discount": 0,
+          "price_source": "normal",
+          "transaction_discount_share": 0,
+          "net_total": 1,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "single unit at Rp1 half percent",
+    "lines": [
+      {
+        "unit_price": 1,
+        "quantity": 1,
+        "base_quantity": 1,
+        "manual_discount": {
+          "type": "percent",
+          "value": 5000
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 1,
+      "item_discount_total": 1,
+      "transaction_discount_amount": 0,
+      "net_total": 0,
+      "tax_amount": 0,
+      "grand_total": 0,
+      "lines": [
+        {
+          "unit_price": 1,
+          "item_discount": 1,
+          "price_source": "normal",
+          "transaction_discount_share": 0,
+          "net_total": 0,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "transaction percent over two lines",
+    "lines": [
+      {
+        "unit_price": 10000,
+        "quantity": 1,
+        "base_quantity": 1
+      },
+      {
+        "unit_price": 5000,
+        "quantity": 1,
+        "base_quantity": 1
+      }
+    ],
+    "transaction_discount": {
+      "type": "percent",
+      "value": 1000
+    },
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 15000,
+      "item_discount_total": 0,
+      "transaction_discount_amount": 1500,
+      "net_total": 13500,
+      "tax_amount": 0,
+      "grand_total": 13500,
+      "lines": [
+        {
+          "unit_price": 10000,
+          "item_discount": 0,
+          "price_source": "normal",
+          "transaction_discount_share": 1000,
+          "net_total": 9000,
+          "tax_share": 0
+        },
+        {
+          "unit_price": 5000,
+          "item_discount": 0,
+          "price_source": "normal",
+          "transaction_discount_share": 500,
+          "net_total": 4500,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "transaction nominal remainder on last line",
+    "lines": [
+      {
+        "unit_price": 1000,
+        "quantity": 1,
+        "base_quantity": 1
+      },
+      {
+        "unit_price": 1000,
+        "quantity": 1,
+        "base_quantity": 1
+      },
+      {
+        "unit_price": 1000,
+        "quantity": 1,
+        "base_quantity": 1
+      }
+    ],
+    "transaction_discount": {
+      "type": "nominal",
+      "value": 100
+    },
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 3000,
+      "item_discount_total": 0,
+      "transaction_discount_amount": 100,
+      "net_total": 2900,
+      "tax_amount": 0,
+      "grand_total": 2900,
+      "lines": [
+        {
+          "unit_price": 1000,
+          "item_discount": 0,
+          "price_source": "normal",
+          "transaction_discount_share": 33,
+          "net_total": 967,
+          "tax_share": 0
+        },
+        {
+          "unit_price": 1000,
+          "item_discount": 0,
+          "price_source": "normal",
+          "transaction_discount_share": 34,
+          "net_total": 966,
+          "tax_share": 0
+        },
+        {
+          "unit_price": 1000,
+          "item_discount": 0,
+          "price_source": "normal",
+          "transaction_discount_share": 33,
+          "net_total": 967,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "transaction nominal larger than subtotal refused",
+    "lines": [
+      {
+        "unit_price": 1000,
+        "quantity": 1,
+        "base_quantity": 1
+      }
+    ],
+    "transaction_discount": {
+      "type": "nominal",
+      "value": 1001
+    },
+    "tax_bp": 0,
+    "error": "invalid_discount"
+  },
+  {
+    "name": "transaction 100 percent",
+    "lines": [
+      {
+        "unit_price": 7000,
+        "quantity": 1,
+        "base_quantity": 1
+      },
+      {
+        "unit_price": 3000,
+        "quantity": 1,
+        "base_quantity": 1
+      }
+    ],
+    "transaction_discount": {
+      "type": "percent",
+      "value": 10000
+    },
+    "tax_bp": 1100,
+    "expected": {
+      "gross_total": 10000,
+      "item_discount_total": 0,
+      "transaction_discount_amount": 10000,
+      "net_total": 0,
+      "tax_amount": 0,
+      "grand_total": 0,
+      "lines": [
+        {
+          "unit_price": 7000,
+          "item_discount": 0,
+          "price_source": "normal",
+          "transaction_discount_share": 7000,
+          "net_total": 0,
+          "tax_share": 0
+        },
+        {
+          "unit_price": 3000,
+          "item_discount": 0,
+          "price_source": "normal",
+          "transaction_discount_share": 3000,
+          "net_total": 0,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "tax after item discount",
+    "lines": [
+      {
+        "unit_price": 10000,
+        "quantity": 1,
+        "base_quantity": 1,
+        "manual_discount": {
+          "type": "percent",
+          "value": 1000
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 1100,
+    "expected": {
+      "gross_total": 10000,
+      "item_discount_total": 1000,
+      "transaction_discount_amount": 0,
+      "net_total": 9000,
+      "tax_amount": 990,
+      "grand_total": 9990,
+      "lines": [
+        {
+          "unit_price": 10000,
+          "item_discount": 1000,
+          "price_source": "normal",
+          "transaction_discount_share": 0,
+          "net_total": 9000,
+          "tax_share": 990
+        }
+      ]
+    }
+  },
+  {
+    "name": "tax shares sum to total",
+    "lines": [
+      {
+        "unit_price": 5,
+        "quantity": 1,
+        "base_quantity": 1
+      },
+      {
+        "unit_price": 5,
+        "quantity": 1,
+        "base_quantity": 1
+      },
+      {
+        "unit_price": 5,
+        "quantity": 1,
+        "base_quantity": 1
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 1000,
+    "expected": {
+      "gross_total": 15,
+      "item_discount_total": 0,
+      "transaction_discount_amount": 0,
+      "net_total": 15,
+      "tax_amount": 2,
+      "grand_total": 17,
+      "lines": [
+        {
+          "unit_price": 5,
+          "item_discount": 0,
+          "price_source": "normal",
+          "transaction_discount_share": 0,
+          "net_total": 5,
+          "tax_share": 1
+        },
+        {
+          "unit_price": 5,
+          "item_discount": 0,
+          "price_source": "normal",
+          "transaction_discount_share": 0,
+          "net_total": 5,
+          "tax_share": 0
+        },
+        {
+          "unit_price": 5,
+          "item_discount": 0,
+          "price_source": "normal",
+          "transaction_discount_share": 0,
+          "net_total": 5,
+          "tax_share": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "promo percent",
+    "lines": [
+      {
+        "unit_price": 10000,
+        "quantity": 2,
+        "base_quantity": 2,
+        "promo": {
+          "type": "percent",
+          "value": 2000
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 20000,
+      "item_discount_total": 4000,
+      "transaction_discount_amount": 0,
+      "net_total": 16000,
+      "tax_amount": 0,
+      "grand_total": 16000,
+      "lines": [
+        {
+          "unit_price": 10000,
+          "item_discount": 4000,
+          "price_source": "promo",
+          "transaction_discount_share": 0,
+          "net_total": 16000,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "promo replaces manual discount",
+    "lines": [
+      {
+        "unit_price": 10000,
+        "quantity": 2,
+        "base_quantity": 2,
+        "manual_discount": {
+          "type": "percent",
+          "value": 5000
+        },
+        "promo": {
+          "type": "percent",
+          "value": 2000
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 20000,
+      "item_discount_total": 4000,
+      "transaction_discount_amount": 0,
+      "net_total": 16000,
+      "tax_amount": 0,
+      "grand_total": 16000,
+      "lines": [
+        {
+          "unit_price": 10000,
+          "item_discount": 4000,
+          "price_source": "promo",
+          "transaction_discount_share": 0,
+          "net_total": 16000,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "nominal promo on dus counted per base unit",
+    "lines": [
+      {
+        "unit_price": 60000,
+        "quantity": 1,
+        "base_quantity": 24,
+        "promo": {
+          "type": "nominal",
+          "value": 500
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 60000,
+      "item_discount_total": 12000,
+      "transaction_discount_amount": 0,
+      "net_total": 48000,
+      "tax_amount": 0,
+      "grand_total": 48000,
+      "lines": [
+        {
+          "unit_price": 60000,
+          "item_discount": 12000,
+          "price_source": "promo",
+          "transaction_discount_share": 0,
+          "net_total": 48000,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "nominal promo capped at line value",
+    "lines": [
+      {
+        "unit_price": 1000,
+        "quantity": 1,
+        "base_quantity": 1,
+        "promo": {
+          "type": "nominal",
+          "value": 1500
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 1000,
+      "item_discount_total": 1000,
+      "transaction_discount_amount": 0,
+      "net_total": 0,
+      "tax_amount": 0,
+      "grand_total": 0,
+      "lines": [
+        {
+          "unit_price": 1000,
+          "item_discount": 1000,
+          "price_source": "promo",
+          "transaction_discount_share": 0,
+          "net_total": 0,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "promo line with transaction discount",
+    "lines": [
+      {
+        "unit_price": 10000,
+        "quantity": 1,
+        "base_quantity": 1,
+        "promo": {
+          "type": "percent",
+          "value": 1000
+        }
+      },
+      {
+        "unit_price": 6000,
+        "quantity": 1,
+        "base_quantity": 1
+      }
+    ],
+    "transaction_discount": {
+      "type": "percent",
+      "value": 1000
+    },
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 16000,
+      "item_discount_total": 1000,
+      "transaction_discount_amount": 1500,
+      "net_total": 13500,
+      "tax_amount": 0,
+      "grand_total": 13500,
+      "lines": [
+        {
+          "unit_price": 10000,
+          "item_discount": 1000,
+          "price_source": "promo",
+          "transaction_discount_share": 900,
+          "net_total": 8100,
+          "tax_share": 0
+        },
+        {
+          "unit_price": 6000,
+          "item_discount": 0,
+          "price_source": "normal",
+          "transaction_discount_share": 600,
+          "net_total": 5400,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "manual and transaction discounts then tax",
+    "lines": [
+      {
+        "unit_price": 20000,
+        "quantity": 1,
+        "base_quantity": 1,
+        "manual_discount": {
+          "type": "nominal",
+          "value": 2000
+        }
+      },
+      {
+        "unit_price": 7000,
+        "quantity": 2,
+        "base_quantity": 2,
+        "manual_discount": {
+          "type": "percent",
+          "value": 1000
+        }
+      }
+    ],
+    "transaction_discount": {
+      "type": "percent",
+      "value": 500
+    },
+    "tax_bp": 1100,
+    "expected": {
+      "gross_total": 34000,
+      "item_discount_total": 3400,
+      "transaction_discount_amount": 1530,
+      "net_total": 29070,
+      "tax_amount": 3198,
+      "grand_total": 32268,
+      "lines": [
+        {
+          "unit_price": 20000,
+          "item_discount": 2000,
+          "price_source": "normal",
+          "transaction_discount_share": 900,
+          "net_total": 17100,
+          "tax_share": 1881
+        },
+        {
+          "unit_price": 7000,
+          "item_discount": 1400,
+          "price_source": "normal",
+          "transaction_discount_share": 630,
+          "net_total": 11970,
+          "tax_share": 1317
+        }
+      ]
+    }
+  },
+  {
+    "name": "large amount stays exact",
+    "lines": [
+      {
+        "unit_price": 1000000000,
+        "quantity": 3,
+        "base_quantity": 3
+      }
+    ],
+    "transaction_discount": {
+      "type": "percent",
+      "value": 3333
+    },
+    "tax_bp": 1100,
+    "expected": {
+      "gross_total": 3000000000,
+      "item_discount_total": 0,
+      "transaction_discount_amount": 999900000,
+      "net_total": 2000100000,
+      "tax_amount": 220011000,
+      "grand_total": 2220111000,
+      "lines": [
+        {
+          "unit_price": 1000000000,
+          "item_discount": 0,
+          "price_source": "normal",
+          "transaction_discount_share": 999900000,
+          "net_total": 2000100000,
+          "tax_share": 220011000
+        }
+      ]
+    }
+  },
+  {
+    "name": "grosir tier reached",
+    "lines": [
+      {
+        "unit_price": 3500,
+        "quantity": 6,
+        "base_quantity": 6,
+        "tiers": [
+          {
+            "min_qty": 6,
+            "unit_price": 3200
+          },
+          {
+            "min_qty": 12,
+            "unit_price": 3000
+          }
+        ]
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 19200,
+      "item_discount_total": 0,
+      "transaction_discount_amount": 0,
+      "net_total": 19200,
+      "tax_amount": 0,
+      "grand_total": 19200,
+      "lines": [
+        {
+          "unit_price": 3200,
+          "item_discount": 0,
+          "price_source": "tier",
+          "transaction_discount_share": 0,
+          "net_total": 19200,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "grosir tier not reached",
+    "lines": [
+      {
+        "unit_price": 3500,
+        "quantity": 5,
+        "base_quantity": 5,
+        "tiers": [
+          {
+            "min_qty": 6,
+            "unit_price": 3200
+          },
+          {
+            "min_qty": 12,
+            "unit_price": 3000
+          }
+        ]
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 17500,
+      "item_discount_total": 0,
+      "transaction_discount_amount": 0,
+      "net_total": 17500,
+      "tax_amount": 0,
+      "grand_total": 17500,
+      "lines": [
+        {
+          "unit_price": 3500,
+          "item_discount": 0,
+          "price_source": "normal",
+          "transaction_discount_share": 0,
+          "net_total": 17500,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "grosir highest tier reached applies",
+    "lines": [
+      {
+        "unit_price": 3500,
+        "quantity": 13,
+        "base_quantity": 13,
+        "tiers": [
+          {
+            "min_qty": 6,
+            "unit_price": 3200
+          },
+          {
+            "min_qty": 12,
+            "unit_price": 3000
+          }
+        ]
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 39000,
+      "item_discount_total": 0,
+      "transaction_discount_amount": 0,
+      "net_total": 39000,
+      "tax_amount": 0,
+      "grand_total": 39000,
+      "lines": [
+        {
+          "unit_price": 3000,
+          "item_discount": 0,
+          "price_source": "tier",
+          "transaction_discount_share": 0,
+          "net_total": 39000,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "grosir tier total below promo total takes the tier",
+    "lines": [
+      {
+        "unit_price": 3500,
+        "quantity": 6,
+        "base_quantity": 6,
+        "tiers": [
+          {
+            "min_qty": 6,
+            "unit_price": 3000
+          }
+        ],
+        "promo": {
+          "type": "percent",
+          "value": 1000
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 18000,
+      "item_discount_total": 0,
+      "transaction_discount_amount": 0,
+      "net_total": 18000,
+      "tax_amount": 0,
+      "grand_total": 18000,
+      "lines": [
+        {
+          "unit_price": 3000,
+          "item_discount": 0,
+          "price_source": "tier",
+          "transaction_discount_share": 0,
+          "net_total": 18000,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "grosir promo total below tier total takes the promo",
+    "lines": [
+      {
+        "unit_price": 3500,
+        "quantity": 6,
+        "base_quantity": 6,
+        "tiers": [
+          {
+            "min_qty": 6,
+            "unit_price": 3400
+          }
+        ],
+        "promo": {
+          "type": "percent",
+          "value": 1000
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 21000,
+      "item_discount_total": 2100,
+      "transaction_discount_amount": 0,
+      "net_total": 18900,
+      "tax_amount": 0,
+      "grand_total": 18900,
+      "lines": [
+        {
+          "unit_price": 3500,
+          "item_discount": 2100,
+          "price_source": "promo",
+          "transaction_discount_share": 0,
+          "net_total": 18900,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "grosir tier and promo tie takes the promo",
+    "lines": [
+      {
+        "unit_price": 1000,
+        "quantity": 10,
+        "base_quantity": 10,
+        "tiers": [
+          {
+            "min_qty": 10,
+            "unit_price": 900
+          }
+        ],
+        "promo": {
+          "type": "percent",
+          "value": 1000
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 10000,
+      "item_discount_total": 1000,
+      "transaction_discount_amount": 0,
+      "net_total": 9000,
+      "tax_amount": 0,
+      "grand_total": 9000,
+      "lines": [
+        {
+          "unit_price": 1000,
+          "item_discount": 1000,
+          "price_source": "promo",
+          "transaction_discount_share": 0,
+          "net_total": 9000,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "grosir manual discount applies after the tier price",
+    "lines": [
+      {
+        "unit_price": 3500,
+        "quantity": 6,
+        "base_quantity": 6,
+        "tiers": [
+          {
+            "min_qty": 6,
+            "unit_price": 3200
+          },
+          {
+            "min_qty": 12,
+            "unit_price": 3000
+          }
+        ],
+        "manual_discount": {
+          "type": "percent",
+          "value": 1000
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 19200,
+      "item_discount_total": 1920,
+      "transaction_discount_amount": 0,
+      "net_total": 17280,
+      "tax_amount": 0,
+      "grand_total": 17280,
+      "lines": [
+        {
+          "unit_price": 3200,
+          "item_discount": 1920,
+          "price_source": "tier",
+          "transaction_discount_share": 0,
+          "net_total": 17280,
+          "tax_share": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "grosir tier that beats the promo takes a manual discount",
+    "lines": [
+      {
+        "unit_price": 3500,
+        "quantity": 6,
+        "base_quantity": 6,
+        "tiers": [
+          {
+            "min_qty": 6,
+            "unit_price": 3000
+          }
+        ],
+        "promo": {
+          "type": "percent",
+          "value": 1000
+        },
+        "manual_discount": {
+          "type": "nominal",
+          "value": 1000
+        }
+      }
+    ],
+    "transaction_discount": null,
+    "tax_bp": 0,
+    "expected": {
+      "gross_total": 18000,
+      "item_discount_total": 1000,
+      "transaction_discount_amount": 0,
+      "net_total": 17000,
+      "tax_amount": 0,
+      "grand_total": 17000,
+      "lines": [
+        {
+          "unit_price": 3000,
+          "item_discount": 1000,
+          "price_source": "tier",
+          "transaction_discount_share": 0,
+          "net_total": 17000,
+          "tax_share": 0
+        }
+      ]
+    }
+  }
+]

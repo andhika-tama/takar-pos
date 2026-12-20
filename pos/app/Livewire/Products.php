@@ -1,0 +1,317 @@
+<?php
+
+namespace App\Livewire;
+
+use App\Livewire\Concerns\PicksProducts;
+use App\Models\Category;
+use App\Models\PriceChange;
+use App\Models\Product;
+use App\Models\ProductUnit;
+use App\Models\Supplier;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+use Livewire\Attributes\Locked;
+use Livewire\Component;
+use Livewire\WithPagination;
+
+/**
+ * CAT-1, CAT-2, CAT-4, UNIT-1, UNIT-3, UNIT-4: products with their units. Row 0 of $units is always the
+ * base unit (factor 1). Stock has no input here: it moves only through the ledger. CAT-6: the list is searched and
+ * paged on the server; a scan finds its product.
+ */
+class Products extends Component
+{
+    use PicksProducts, WithPagination;
+
+    private const MAX_PRICE = 1_000_000_000;
+
+    public const MAX_TIERS = 5;
+
+    public string $name = '';
+
+    public $category_id = '';
+
+    public $supplier_id = '';
+
+    public $cost_price = '';
+
+    public $low_stock_threshold = 0;
+
+    /** The purchase unit, picked by its factor (unique per product). */
+    public $purchase_factor = 1;
+
+    /** @var list<array{id: ?int, name: string, factor: int|string, sell_price: int|string, tiers: list<array{min_qty: int|string, unit_price: int|string}>, barcode: ?string}> */
+    public array $units = [];
+
+    #[Locked]
+    public bool $showForm = false;
+
+    #[Locked]
+    public ?int $editingId = null;
+
+    #[Locked]
+    public ?int $confirmingId = null;
+
+    public function boot(): void
+    {
+        Gate::authorize('owner');
+    }
+
+    public function updatingSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function scanned(string $code): void
+    {
+        $this->resetPage();
+        $this->scannedUnit($code);
+    }
+
+    public function create(): void
+    {
+        $this->cancel();
+        $this->units = [$this->newUnit('pcs', 1)];
+        $this->showForm = true;
+    }
+
+    public function edit(int $id): void
+    {
+        $product = Product::findOrFail($id);
+
+        $this->cancel();
+        $this->fill($product->only('name', 'category_id', 'cost_price', 'low_stock_threshold'));
+        $this->supplier_id = $product->supplier_id ?? '';
+        $this->units = $product->units()->whereNull('deactivated_at')->orderBy('factor')->get()
+            ->map(fn (ProductUnit $unit) => $unit->only('id', 'name', 'factor', 'sell_price', 'tiers', 'barcode'))->all();
+        $this->purchase_factor = $product->purchaseUnit()->factor;
+        $this->editingId = $product->id;
+        $this->showForm = true;
+    }
+
+    public function addUnit(): void
+    {
+        $this->units[] = $this->newUnit('', '');
+    }
+
+    /** TIER-1: a grosir price row on unit $index. */
+    public function addTier(int $index): void
+    {
+        if (isset($this->units[$index])) {
+            $this->units[$index]['tiers'][] = ['min_qty' => '', 'unit_price' => ''];
+        }
+    }
+
+    public function removeTier(int $index, int $tier): void
+    {
+        if (isset($this->units[$index]['tiers'][$tier])) {
+            array_splice($this->units[$index]['tiers'], $tier, 1);
+        }
+    }
+
+    /** The base unit (row 0) stays. A saved unit is deactivated on save, never deleted (it may be in sales). */
+    public function removeUnit(int $index): void
+    {
+        if ($index < 1 || ! isset($this->units[$index])) {
+            return;
+        }
+
+        if ((string) $this->units[$index]['factor'] === (string) $this->purchase_factor) {
+            $this->purchase_factor = 1;
+        }
+        array_splice($this->units, $index, 1);
+    }
+
+    /** Rows come from the client, and the form renders them on every update, so check their shape as they arrive. */
+    public function updatedUnits(): void
+    {
+        $this->normaliseUnits();
+    }
+
+    private function normaliseUnits(): void
+    {
+        $this->units = array_map(
+            // Arrays in the text fields would throw while rendering; barcode stays as sent so its 'string' rule names it.
+            fn (array $row) => array_map(fn ($v) => is_scalar($v) || $v === null ? $v : '', array_intersect_key($row, array_flip(['name', 'factor', 'sell_price'])))
+                + $row + ['id' => null, 'name' => '', 'factor' => '', 'sell_price' => '', 'tiers' => [], 'barcode' => ''],
+            array_values(array_filter($this->units, 'is_array')),
+        );
+    }
+
+    public function save(): void
+    {
+        // $units comes from the client: re-key it so row 0, the base unit, always gets the factor-1 rule, and each
+        // unit's tiers so each tier is checked against the one before it.
+        $this->normaliseUnits();
+        foreach ($this->units as $i => $row) {
+            $tiers = $row['tiers'] ?? [];
+            $this->units[$i]['tiers'] = is_array($tiers) ? array_values($tiers) : $tiers; // not an array: the rules refuse it
+        }
+        $product = $this->editingId ? Product::findOrFail($this->editingId) : new Product;
+        $this->matchUnits($product);
+        $data = $this->validate($this->rules($product), [
+            'units.*.tiers.max' => __('A unit has at most :max grosir prices.'),
+            'units.*.tiers.*.min_qty.gt' => __('Each grosir minimum quantity must be more than the one before.'),
+            'units.*.tiers.*.unit_price.lt' => __('A grosir price must be lower than the sell price and than the grosir price before.'),
+        ]);
+
+        DB::transaction(function () use ($product, $data) {
+            if ($product->exists) {
+                // Product row before its units, like checkout and receiving (lock rule on StockMovement).
+                Product::whereKey($product->id)->lock('for no key update')->first();
+            }
+            $product->fill([
+                ...Arr::only($data, ['name', 'category_id', 'cost_price', 'low_stock_threshold']),
+                'supplier_id' => $data['supplier_id'] ?: null,
+            ])->save();
+
+            $kept = [];
+            foreach ($this->units as $row) {
+                $unit = $row['id'] ? $product->units()->findOrFail($row['id']) : new ProductUnit(['product_id' => $product->id]);
+                $unit->fill([
+                    'name' => $row['name'],
+                    'factor' => (int) $row['factor'],
+                    'sell_price' => (int) $row['sell_price'],
+                    'tiers' => array_map(fn ($tier) => ['min_qty' => (int) $tier['min_qty'], 'unit_price' => (int) $tier['unit_price']], $row['tiers']),
+                    'barcode' => $row['barcode'],
+                ])->forceFill(['deactivated_at' => null])->save();
+                $kept[$unit->factor] = $unit->id;
+            }
+
+            // One by one, so each deactivation reaches the audit log. The base unit is never deactivated.
+            $product->units()->whereNotIn('id', $kept)->where('factor', '<>', 1)->whereNull('deactivated_at')->get()
+                ->each(fn (ProductUnit $unit) => $unit->forceFill(['deactivated_at' => now()])->save());
+            $purchase = (int) $data['purchase_factor'];
+            $product->update(['purchase_unit_id' => $purchase === 1 ? null : $kept[$purchase]]);
+        });
+
+        $this->cancel();
+    }
+
+    /** Closes the form; the list keeps its search and page. */
+    public function cancel(): void
+    {
+        $this->resetExcept('search', 'paginators');
+        $this->resetValidation();
+    }
+
+    public function confirmRemove(int $id): void
+    {
+        $this->confirmingId = Product::findOrFail($id)->id;
+    }
+
+    /** CAT-4: deactivate a product with history, delete one without. The button says which. */
+    public function remove(int $id): void
+    {
+        $product = Product::findOrFail($id);
+        $this->cancel();
+
+        if ($product->hasHistory()) {
+            $product->forceFill(['deactivated_at' => now()])->save();
+
+            return;
+        }
+
+        DB::transaction(function () use ($product) {
+            $product->update(['purchase_unit_id' => null]);
+            PriceChange::whereIn('product_unit_id', $product->units()->select('id'))->delete();
+            $product->units()->delete();
+            $product->delete();
+        });
+
+        // The last row of the last page is gone: show the new last page, not an empty one.
+        $last = Product::search((string) $this->search)->paginate(25)->lastPage();
+        if ($this->getPage() > $last) {
+            $this->setPage($last);
+        }
+    }
+
+    public function activate(int $id): void
+    {
+        Product::findOrFail($id)->forceFill(['deactivated_at' => null])->save();
+    }
+
+    public function render(): View
+    {
+        return view('livewire.products', [
+            'products' => Product::with('category:id,name')
+                ->withExists(['stockMovements as has_moves', 'saleItems as has_sales', 'supplierOrderItems as has_orders'])
+                ->with(['units' => fn ($query) => $query->whereNull('deactivated_at')->orderBy('factor')])
+                ->search((string) $this->search)->orderBy('name')->paginate(25),
+            'categories' => Category::orderBy('name')->get(),
+            'suppliers' => Supplier::orderBy('name')->get(),
+            'confirming' => $this->confirmingId ? Product::findOrFail($this->confirmingId) : null,
+        ])->title(__('Products'));
+    }
+
+    /**
+     * Ties each form row to a unit of this product, by trusted ids only: row 0 to the base unit, other rows
+     * to their own unit, and a new row to a removed unit with the same factor (adding dus back revives it).
+     * Also trims barcodes (empty becomes null).
+     */
+    private function matchUnits(Product $product): void
+    {
+        $units = $product->exists ? $product->units()->get() : collect();
+        $claimed = [];
+
+        foreach ($this->units as $i => $row) {
+            $id = $i === 0
+                ? $units->firstWhere('factor', 1)?->id
+                : $units->first(fn (ProductUnit $unit) => $unit->id === (int) ($row['id'] ?? 0) && $unit->factor !== 1)?->id;
+            $this->units[$i]['id'] = in_array($id, $claimed, true) ? null : $id;
+            $claimed[] = $this->units[$i]['id'];
+        }
+
+        foreach ($this->units as $i => $row) {
+            if ($row['id'] === null && $i > 0) {
+                $match = $units->first(fn (ProductUnit $unit) => $unit->factor === (int) $row['factor'] && ! in_array($unit->id, $claimed, true));
+                $this->units[$i]['id'] = $match?->id;
+                $claimed[] = $match?->id;
+            }
+            // Not a string: left as sent, so the rules refuse it.
+            $this->units[$i]['barcode'] = is_string($row['barcode']) ? (trim($row['barcode']) ?: null) : $row['barcode'];
+        }
+    }
+
+    private function rules(Product $product): array
+    {
+        $rules = [
+            'name' => ['required', 'string', 'max:255'],
+            'category_id' => ['required', 'integer', 'exists:categories,id'],
+            'supplier_id' => ['nullable', 'integer', 'exists:suppliers,id'],
+            'cost_price' => ['required', 'integer', 'min:0', 'max:'.self::MAX_PRICE],
+            'low_stock_threshold' => ['required', 'integer', 'min:0', 'max:1000000'],
+            'purchase_factor' => ['required', Rule::in(array_column($this->units, 'factor'))],
+            'units' => ['required', 'array', 'min:1'],
+        ];
+
+        foreach ($this->units as $i => $row) {
+            $rules["units.$i.name"] = ['required', 'string', 'max:20'];
+            $rules["units.$i.factor"] = $i === 0
+                ? ['required', 'in:1']
+                : ['required', 'integer', 'min:2', 'max:100000',
+                    Rule::unique('product_units', 'factor')->where('product_id', $product->id)->ignore($row['id'])];
+            $rules["units.$i.sell_price"] = ['required', 'integer', 'min:0', 'max:'.self::MAX_PRICE];
+            $rules["units.$i.barcode"] = ['nullable', 'string', 'max:32', Rule::unique('product_units', 'barcode')->ignore($row['id'])];
+
+            // TIER-1: at most 5, min_qty strictly rising from 2, unit_price strictly falling and below the sell price.
+            $rules["units.$i.tiers"] = ['array', 'max:'.self::MAX_TIERS];
+            foreach (is_array($row['tiers']) ? array_keys($row['tiers']) : [] as $j) {
+                $rules["units.$i.tiers.$j"] = ['array:min_qty,unit_price'];
+                $rules["units.$i.tiers.$j.min_qty"] = ['required', 'integer', 'min:2', 'max:100000', ...($j > 0 ? ['gt:units.'.$i.'.tiers.'.($j - 1).'.min_qty'] : [])];
+                $rules["units.$i.tiers.$j.unit_price"] = ['required', 'integer', 'min:1', "lt:units.$i.sell_price", ...($j > 0 ? ['lt:units.'.$i.'.tiers.'.($j - 1).'.unit_price'] : [])];
+            }
+        }
+
+        // After the per-row rules: an explicit key listed later would replace these merged wildcard rules.
+        return [...$rules, 'units.*.factor' => ['distinct'], 'units.*.barcode' => ['nullable', 'distinct']];
+    }
+
+    private function newUnit(string $name, int|string $factor): array
+    {
+        return ['id' => null, 'name' => $name, 'factor' => $factor, 'sell_price' => '', 'tiers' => [], 'barcode' => ''];
+    }
+}

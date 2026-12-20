@@ -10,9 +10,15 @@ x-pos: &pos
     APP_ENV: ${APP_ENV:-production}
     APP_DEBUG: ${APP_DEBUG:-false}
     APP_URL: https://${SITE_ADDRESS:-localhost}
+    # DEMO-1: TAKAR_DEMO=true seeds the synthetic demo shop into an empty database and labels every screen.
+    TAKAR_DEMO: ${TAKAR_DEMO:-false}
+    DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+    DEMO_SALES: ${DEMO_SALES:-}
     PHP_OPCACHE_ENABLE: "1"
   volumes:
     - appenv:/var/www/html/storage/app/env
+    # OPS-3: nightly takar:backup dumps, outside the database volume. Shared by every POS container.
+    - backups:/var/www/html/storage/backups
 
 services:
   # No published port: the host may already run its own PostgreSQL.
@@ -132,5 +138,6 @@ services:
 
 volumes:
   appenv:
+  backups:
   dbdata:
   caddydata:

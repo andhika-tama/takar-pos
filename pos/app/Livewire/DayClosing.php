@@ -1,0 +1,150 @@
+<?php
+
+namespace App\Livewire;
+
+use App\Actions\CloseDay;
+use App\Actions\ReopenDay;
+use App\Models\DayClosing as Closing;
+use App\Models\RejectedSync;
+use App\Models\ShopSetting;
+use App\Models\StockGap;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+use Livewire\Component;
+
+/**
+ * CLOSE-1..CLOSE-5, RPT-3: tutup kasir for Owner and Kasir. Blind: until the count is locked, no public property and
+ * nothing rendered holds the expected cash or the day's totals. The Kasir closes today only; the Owner may pick a date.
+ */
+class DayClosing extends Component
+{
+    public string $business_date = '';
+
+    public $opening_float = 0;
+
+    public $counted_cash = '';
+
+    public string $note = '';
+
+    public $qris_merchant_total = '';
+
+    public bool $confirming = false;
+
+    public bool $reopening = false;
+
+    public string $reopen_reason = '';
+
+    public function mount(): void
+    {
+        $this->business_date = $this->today();
+        $this->opening_float = ShopSetting::current()->default_opening_float;
+    }
+
+    public function updatedBusinessDate(): void
+    {
+        $this->resetErrorBag();
+        $this->confirming = $this->reopening = false;
+        // A count typed for one date must not be locked against another.
+        $this->counted_cash = $this->qris_merchant_total = $this->note = '';
+    }
+
+    public function confirm(): void
+    {
+        $this->validateCount();
+        $this->confirming = true;
+    }
+
+    public function cancel(): void
+    {
+        $this->confirming = $this->reopening = false;
+    }
+
+    public function close(): void
+    {
+        $this->confirming = false;
+        $data = $this->validateCount();
+
+        app(CloseDay::class)->handle(CarbonImmutable::parse($this->date()), (int) $data['opening_float'], (int) $data['counted_cash'],
+            $data['note'], auth()->user(), filled($data['qris_merchant_total']) ? (int) $data['qris_merchant_total'] : null);
+    }
+
+    public function saveMerchantQris(): void
+    {
+        Gate::authorize('owner');
+        $data = $this->validate(['qris_merchant_total' => ['required', 'integer', 'min:0', 'max:1000000000']]);
+
+        $this->openClosing()->recordMerchantQris((int) $data['qris_merchant_total'], auth()->user());
+    }
+
+    public function confirmReopen(): void
+    {
+        Gate::authorize('owner');
+        $this->reopening = true;
+    }
+
+    public function reopen(): void
+    {
+        Gate::authorize('owner');
+        $this->resetErrorBag();
+        app(ReopenDay::class)->handle($this->openClosing(), $this->reopen_reason, auth()->user());
+        $this->reset('reopening', 'reopen_reason', 'counted_cash', 'note', 'qris_merchant_total');
+    }
+
+    /** @return array<string, mixed> */
+    private function validateCount(): array
+    {
+        return $this->validate([
+            'opening_float' => ['required', 'integer', 'min:0', 'max:1000000000'],
+            'counted_cash' => ['required', 'integer', 'min:0', 'max:1000000000'],
+            'note' => ['nullable', 'string', 'max:500'],
+            'qris_merchant_total' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
+        ]);
+    }
+
+    private function today(): string
+    {
+        return now(ShopSetting::current()->time_zone)->toDateString();
+    }
+
+    /** A Kasir's date is always today, whatever the browser sends. */
+    private function date(): string
+    {
+        return Gate::allows('owner') && CarbonImmutable::canBeCreatedFromFormat($this->business_date, 'Y-m-d')
+            ? $this->business_date : $this->today();
+    }
+
+    private function closing(): ?Closing
+    {
+        return Closing::with(['countedBy:id,name', 'qrisRecordedBy:id,name'])->where('business_date', $this->date())->whereNull('reopened_at')->first();
+    }
+
+    /** The open closing of the date, or a refusal when someone reopened it while this page was open. */
+    private function openClosing(): Closing
+    {
+        $this->reopening = false;
+
+        // business_date: its notice shows on either step, and the result step is gone once the closing is reopened.
+        return $this->closing() ?? throw ValidationException::withMessages(['business_date' => __('This closing is already reopened.')]);
+    }
+
+    public function render(): View
+    {
+        $closing = $this->closing();
+        $settings = ShopSetting::current();
+
+        return view('livewire.day-closing', [
+            'closing' => $closing,
+            // Only once the count is locked: before that nothing about the day's money leaves the server (CLOSE-2).
+            'totals' => $closing?->totals(),
+            'late' => $closing?->lateTunai(),
+            // Ruling M4-14: unresolved offline problems, whole-shop counts, shown only when above zero.
+            'gaps' => $closing ? StockGap::openCount() : 0,
+            'rejected' => $closing ? RejectedSync::openCount() : 0,
+            'ownerWhatsapp' => $settings->owner_whatsapp,
+            'today' => $this->today(),
+            'timeZone' => $settings->time_zone,
+        ])->title(__('Day closing'))->layout(Gate::allows('owner') ? 'layouts::app' : 'layouts::guest');
+    }
+}

@@ -1,0 +1,545 @@
+// The till page (Alpine, bundled with Livewire): products, cart, payment and the finished sale. GET /pos embeds the
+// catalog (#till-catalog) and the translated messages (#till-text); no Indonesian is written here.
+import { createCart, cashSuggestions, parseDiscount, percentText, unitChoices } from './cart.js';
+import { filterProducts } from './search.js';
+import { angka, rupiah } from './money.js';
+import { receiptLines } from './receipt.js';
+import { receiptShare } from '../share/receiptShare.js';
+import { printReceipt } from '../print/escpos.js';
+import { createDetector, resolveScan } from '../scan/detector.js';
+import { cameraSupported, startCamera } from '../scan/camera.js';
+import { createSound } from '../scan/sound.js';
+import { openTillDb } from './db.js';
+import { createOutbox } from './outbox.js';
+import { availableBaseQty, offlineCashier, requiresConnection } from './offlineRules.js';
+import { loadSnapshot, requestPersistence, saveSnapshot } from './snapshot.js';
+import { receiptNumber, staleHours, startSyncLoop, submitSale } from './sync.js';
+
+const json = (doc, id) => JSON.parse(doc.getElementById(id).textContent);
+
+// randomUUID needs a secure context; a shop till on plain http gets the same v4 UUID from getRandomValues.
+const uuid = () => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
+
+/** SELL-10: the change figure steps down from money-xl to money-lg above Rp999.999, so it fits beside its label at 360 px. */
+export const changeClass = (amount) => (rupiah(amount).length > 9 ? 'text-money-lg' : 'text-money-xl');
+
+/** @param {{outbox?: object, loop?: object, deviceId?: string}} deps  set by start() in the browser, passed in by tests */
+export function till(deps = {}) {
+    let cart = null;
+    let skew = 0; // server clock minus device clock, from a snapshot fetched this page session (Ruling M4-11); else 0
+    let unsent = new Map(); // product id -> base quantity in this device's unsent sales; they hold stock back (OFF-5)
+    let toastTimer = null;
+    let stopCamera = null;
+    let db = null;
+    let { outbox = null, loop = null, deviceId = null } = deps;
+
+    return {
+        catalog: null,
+        text: {},
+        urls: {}, // data-*-url on the root element
+        rev: 0, // the cart lives outside Alpine; this counter tells the view it changed
+        view: 'sell', // sell | cart | pay | done (sell and cart share the screen from 640 px)
+        category: null,
+        query: '',
+        online: navigator.onLine,
+        toast: null, // {text, kind, undo?}
+        editing: null, // unit id or 'tx' while a discount editor is open
+        discType: 'percent',
+        discText: '',
+        discError: '',
+        method: 'tunai',
+        paid: null,
+        keypad: false,
+        keyed: '',
+        confirmed: false,
+        showReference: false,
+        reference: '',
+        busy: false, // a checkout request is in flight
+        saleKey: null,
+        counts: { unsent: 0, rejected: 0 }, // the device outbox (OFF-11)
+        unsentList: [],
+        rejectedList: [],
+        dismissing: null, // the key of the rejected sale whose removal is being confirmed
+        syncFailures: 0,
+        syncState: 'idle', // idle | sending | retrying | signin (the sync loop)
+        persisted: true, // false: the browser refused persistent storage (D16)
+        done: null,
+        shareError: false, // the typed WhatsApp number is read from its field when sent and never kept (PRIV-1)
+        sound: null,
+        muted: false, // scan sounds off on this device
+        cameraOk: false, // SCAN-4: the browser can scan with the camera
+        cameraOn: false, // the camera overlay is open
+
+        init() {
+            this.text = json(document, 'till-text');
+            const data = this.$el.dataset;
+            this.urls = { checkout: data.checkoutUrl, snapshot: data.snapshotUrl, sync: data.syncUrl, devices: data.devicesUrl, csrf: document.querySelector('meta[name="csrf-token"]').content };
+            const embedded = json(document, 'till-catalog');
+            this.load(embedded);
+            window.addEventListener('online', () => {
+                this.online = true;
+                this.connect();
+            });
+            window.addEventListener('offline', () => (this.online = false));
+            setInterval(() => { // a promo may start or end, and another tab may send or queue sales, while the page is open
+                this.rev++;
+                this.refreshOutbox();
+            }, 30000);
+            setInterval(() => this.online && this.reload(true), 300000); // OFF-11: refresh the data every 5 minutes online
+            this.start(embedded);
+            this.sound = createSound();
+            this.muted = this.sound.muted;
+            // An open menu or sheet (popover) or a native dialog (SCAN-3). The done view is not locked: a scan starts the next sale.
+            createDetector({ onScan: (code) => this.scan(code, this.dialogOpen()) });
+            cameraSupported().then((ok) => (this.cameraOk = ok));
+            // Paying or leaving the sell view ends scanning; a read from the done view (tablets) starts the next sale and keeps it.
+            this.$watch('view', (view) => view !== 'sell' && view !== 'done' && this.closeCamera());
+        },
+
+        dialogOpen: () => !!document.querySelector('dialog[open], :popover-open'),
+
+        /** SCAN-4: the camera feeds the same scan() as the keyboard scanner; its own overlay is not a dialog for SCAN-3. */
+        openCamera() {
+            if (this.refuseLocked()) return;
+            this.cameraOn = true;
+            this.$nextTick(() => {
+                if (!this.cameraOn || stopCamera) return; // closed meanwhile, or already running: no second stream
+                stopCamera = startCamera(this.$refs.cameraVideo, (code) => this.scan(code, this.dialogOpen()), {
+                    onError: () => {
+                        this.closeCamera();
+                        this.say(this.text.camera_error, 'danger');
+                    },
+                });
+            });
+        },
+
+        closeCamera() {
+            stopCamera?.();
+            stopCamera = null;
+            this.cameraOn = false;
+        },
+
+        /** fetchedAt: the device time a snapshot was fetched in this page session; only then does the skew change. */
+        load(catalog, fetchedAt = null) {
+            if (fetchedAt !== null) skew = Date.parse(catalog.generated_at) - fetchedAt;
+            const options = { promos: catalog.promos, taxBp: catalog.tax.enabled ? catalog.tax.rate_bp : 0, discountLimitBp: catalog.discount_limit_bp };
+            if (cart) cart.rebase(catalog.products, options);
+            else cart = createCart({ ...options, available: (p) => availableBaseQty(p, this.catalog, unsent.get(p.id) ?? 0), owner: catalog.user.role === 'owner', now: () => new Date(Date.now() + skew) });
+            this.catalog = catalog;
+            this.changed();
+        },
+
+        /**
+         * Opens the device store: the newer of the embedded catalog and the saved snapshot (Ruling M4-8), the outbox and
+         * its sync loop, the device id (made once per browser) and the persistent-storage request (D16).
+         */
+        async start(embedded) {
+            deviceId = localStorage.getItem('takar-device-id');
+            if (!deviceId) localStorage.setItem('takar-device-id', (deviceId = uuid()));
+            requestPersistence().then((ok) => (this.persisted = ok), () => (this.persisted = false));
+            if (this.online) this.post(this.urls.devices, { id: deviceId }).catch(() => {}); // retried on the next load
+            try {
+                db = await openTillDb();
+                const saved = await loadSnapshot(db);
+                if (saved && Date.parse(saved.generated_at) > Date.parse(embedded.generated_at)) this.load(saved);
+                else await saveSnapshot(db, embedded);
+                outbox = createOutbox(db);
+                this.refreshOutbox();
+            } catch {
+                return; // no IndexedDB: online selling only; a sale without an answer is reported as not saved
+            }
+            loop = startSyncLoop({
+                fetch: (...args) => fetch(...args), outbox, url: this.urls.sync, csrf: () => this.urls.csrf,
+                onChange: (state, failures) => {
+                    this.syncState = state;
+                    this.syncFailures = failures;
+                    this.refreshOutbox();
+                },
+                onSent: (sale) => this.takeOffStock(sale.products), // the snapshot predates it; until the next one, it is gone
+                onDrained: () => this.reload(true),
+            });
+            this.connect();
+        },
+
+        /** Online again (or at start): fresh data and the waiting sales sent. */
+        connect() {
+            if (!this.online) return;
+            this.reload(true);
+            loop?.wake();
+        },
+
+        async refreshOutbox() {
+            if (!outbox) return;
+            [this.counts, this.unsentList, this.rejectedList, unsent] = await Promise.all([outbox.counts(), outbox.unsent(), outbox.rejected(), outbox.unsentQtyByProduct()]);
+            this.rev++;
+        },
+
+        /** OFF-9: the Kasir clears a rejected sale off this device; the server keeps its own record. */
+        async dismissRejected(key) {
+            await outbox?.dismissRejected(key);
+            this.dismissing = null;
+            await this.refreshOutbox();
+        },
+
+        takeOffStock(products) {
+            for (const { product_id: id, base_quantity: qty } of products) {
+                const product = this.catalog.products.find((p) => p.id === id);
+                if (product) product.stock_on_hand -= qty;
+            }
+            this.rev++;
+        },
+
+        /** OFF-7: a link that needs the server is refused while offline. */
+        needsConnection(event, action) {
+            if (this.online || !requiresConnection(action)) return;
+            event.preventDefault();
+            this.say(this.text.needs_connection, 'warning');
+        },
+
+        post(url, body) {
+            return fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': this.urls.csrf },
+                body: JSON.stringify(body),
+                signal: AbortSignal.timeout(20000),
+            });
+        },
+
+        get staleHours() {
+            this.rev;
+            return staleHours(this.catalog.generated_at, Date.now() + skew);
+        },
+
+        /** OFF-11, DESIGN.md "App bar and sync status": one state, highest priority first; the unsent count is always in it. */
+        get status() {
+            const { unsent, rejected } = this.counts;
+            const t = this.text;
+            const tail = unsent ? ` · ${t.status_unsent.replace(':count', unsent)}` : '';
+            if (globalThis.isSecureContext === false) return { kind: 'danger', icon: 'insecure', text: t.status_insecure + tail }; // D15: no service worker or Web Lock
+            if (this.syncState === 'signin') return { kind: 'danger', icon: 'signin', text: t.status_signin + tail };
+            if (rejected) return { kind: 'danger', icon: 'rejected', text: t.status_rejected.replace(':count', rejected) + tail };
+            if (this.staleHours) return { kind: 'warning', icon: 'stale', text: t.status_stale.replace(':hours', this.staleHours) + tail };
+            if (!this.online) return { kind: 'warning', icon: 'offline', text: t.offline + tail };
+            if (unsent && this.syncFailures >= 3 && this.syncState !== 'idle') return { kind: 'warning', icon: 'sending', text: t.status_retrying.replace(':count', unsent) };
+            if (unsent) return { kind: 'neutral', icon: 'sending', text: t.status_sending.replace(':count', unsent) };
+            return { kind: 'online', icon: null, text: t.online };
+        },
+
+        /** A sale's time on the shop clock, for the outbox lists. */
+        when(iso) {
+            return new Date(iso).toLocaleString('id-ID', { timeZone: this.catalog.shop.time_zone, dateStyle: 'short', timeStyle: 'short' });
+        },
+
+        changed() {
+            this.rev++;
+            this.saleKey = null; // a changed cart is a new sale attempt
+        },
+
+        rupiah,
+        receiptNumber,
+        angka,
+        unitChoices,
+        changeClass,
+
+        /** While a sale is in flight, the cart and payment are frozen. */
+        get locked() {
+            return this.busy;
+        },
+
+        refuseLocked() {
+            if (!this.locked) return false;
+            this.say(this.text.locked, 'warning');
+            return true;
+        },
+
+        get products() {
+            return filterProducts(this.catalog.products, { query: this.query, categoryId: this.category });
+        },
+        get lines() {
+            this.rev;
+            return cart.lines();
+        },
+        get totals() {
+            this.rev;
+            return cart.totals();
+        },
+        get txDiscount() {
+            this.rev;
+            return cart.txDiscount();
+        },
+        unitPrice(product, unit) {
+            this.rev;
+            return cart.unitPrice(product, unit ?? product.units[0]);
+        },
+        baseName: (product) => product.units[0].name,
+
+        say(text, kind = 'success', undo = null) {
+            clearTimeout(toastTimer);
+            this.toast = { text, kind, undo };
+            toastTimer = setTimeout(() => (this.toast = null), kind === 'success' && !undo ? 2000 : 4000);
+        },
+
+        refusal(code, product) {
+            if (code === 'stock') return this.text.stock.replace(':name', () => product?.name ?? '');
+            if (code === 'discount_limit') return this.text.discount_limit.replace(':percent', () => percentText(this.catalog.discount_limit_bp));
+            return this.text[code] ?? this.text.invalid_discount;
+        },
+
+        /** One function that adds a unit by id: product taps and unit buttons use it, and so will the scanner (Task 22). */
+        addUnit(unitId) {
+            const product = this.catalog.products.find((p) => p.units.some((u) => u.id === unitId));
+            if (!product) return 'unknown';
+            if (this.refuseLocked()) return 'locked';
+            const code = cart.add(product, product.units.find((u) => u.id === unitId));
+            if (code) {
+                this.say(this.refusal(code, product), 'danger');
+                return code;
+            }
+            this.changed();
+            if (this.view === 'done') this.newSale(); // tablets: a tap on a tile starts the next sale
+            return null;
+        },
+
+        /** SCAN-1..3: a scanned barcode adds its unit, or leaves the cart as it was and says why. */
+        scan(barcode, dialogOpen = false) {
+            const fail = (text, kind) => {
+                this.say(text, kind);
+                this.sound?.error();
+            };
+            if (dialogOpen) return fail(this.text.scan_dialog, 'warning');
+            if (this.locked || this.view === 'pay') return fail(this.text.scan_locked, 'warning');
+            const held = {};
+            for (const l of cart.lines()) held[l.product.id] = (held[l.product.id] ?? 0) + l.base_quantity;
+            const found = resolveScan(barcode, this.catalog, held);
+            if (found.error) return fail(this.text[`scan_${found.error}`].replace(':code', () => barcode), 'danger');
+            if (this.addUnit(found.unit.id)) return this.sound?.error(); // addUnit has said why
+            this.say(this.text.scan_added.replace(':name', () => found.product.name).replace(':unit', () => found.unit.name), 'success');
+            this.sound?.success();
+        },
+
+        toggleSound() {
+            this.sound.setMuted(!this.muted);
+            this.muted = this.sound.muted;
+        },
+
+        step(line, by) {
+            if (this.refuseLocked()) return;
+            const code = cart.setQty(line.unit.id, line.quantity + by);
+            if (code) return this.say(this.refusal(code, line.product), 'danger');
+            this.changed();
+            if (line.quantity + by === 0) {
+                const { product, unit, manual_discount: discount } = line;
+                this.say(this.text.removed, 'success', () => {
+                    if (this.refuseLocked()) return;
+                    if (!cart.add(product, unit) && discount) cart.setItemDiscount(unit.id, discount);
+                    this.changed();
+                    this.toast = null;
+                });
+                if (!this.lines.length && this.view === 'cart') this.view = 'sell';
+            }
+        },
+
+        openDiscount(target, current) {
+            if (this.refuseLocked()) return;
+            this.editing = target;
+            this.discType = current?.type ?? 'percent';
+            this.discText = current ? (current.type === 'percent' ? percentText(current.value).replace('%', '') : String(current.value)) : '';
+            this.discError = '';
+        },
+
+        applyDiscount(clear = false) {
+            if (this.refuseLocked()) return;
+            const d = clear ? null : parseDiscount(this.discType, this.discText);
+            if (!clear && !d) return (this.discError = this.text.invalid_number);
+            const code = this.editing === 'tx' ? cart.setTxDiscount(d) : cart.setItemDiscount(this.editing, d);
+            if (code) return (this.discError = this.refusal(code));
+            this.changed();
+            this.editing = null;
+        },
+
+        pay() {
+            if (this.refuseLocked()) return;
+            this.view = 'pay';
+            this.method = 'tunai';
+            this.paid = null;
+            this.keypad = false;
+            this.keyed = '';
+            this.confirmed = false;
+            this.showReference = false;
+            this.reference = '';
+        },
+
+        get suggestions() {
+            return cashSuggestions(this.totals.grand_total);
+        },
+
+        press(key) {
+            if (this.locked) return;
+            if (key === 'back') this.keyed = this.keyed.slice(0, -1);
+            else if ((this.keyed + key).length <= 12) this.keyed = (this.keyed + key).replace(/^0+/, '');
+            this.paid = this.keyed === '' ? null : Number(this.keyed);
+        },
+
+        get change() {
+            return (this.paid ?? 0) - this.totals.grand_total;
+        },
+
+        /** Kurang Rp…, while Tunai received is below the total (PAY-2); null once it covers it. */
+        get short() {
+            return this.paid !== null && this.change >= 0 ? null : this.text.short.replace(':amount', () => rupiah(Math.max(-this.change, 0)));
+        },
+
+        /** Why Selesaikan cannot be tapped yet, or null (PAY-2, PAY-3). */
+        get blocked() {
+            if (this.totals.invalid) return this.text.fix_discount;
+            if (this.method === 'qris') return this.confirmed ? null : this.text.qris_unconfirmed;
+            return this.short;
+        },
+
+        back() {
+            if (this.refuseLocked()) return;
+            if (this.keypad) this.keypad = false;
+            else this.view = 'cart';
+        },
+
+        async finish() {
+            if (this.busy) return;
+            if (this.blocked) return this.say(this.blocked, 'warning');
+            this.busy = true;
+            try {
+                let sale;
+                try {
+                    sale = this.prepare();
+                } catch {
+                    return this.say(this.text.fix_discount, 'danger'); // pricing refused the cart: nothing was sent
+                }
+                await this.send(sale);
+            } catch {
+                this.say(this.text.not_sent, 'danger');
+            } finally {
+                this.busy = false;
+            }
+        },
+
+        /** One body for both routes (Ruling M4-4): the checkout body plus what the sync needs. */
+        prepare() {
+            this.saleKey ??= uuid();
+            const payment = this.method === 'tunai'
+                ? { method: 'tunai', paid: this.paid }
+                : { method: 'qris', confirmed: true, reference: this.reference.trim() || null };
+            const { request, lines, totals, at } = cart.checkout(this.saleKey, payment);
+            const body = { ...request, device_id: deviceId, sold_at: new Date(at).toISOString(), cashier_id: offlineCashier(this.catalog).id };
+            return { body, lines, totals };
+        },
+
+        // Ruling M4-9: a sale without a definite answer (2xx or 422) goes to the outbox under the same key and body and
+        // completes here; the server records its key once, whichever way it arrives.
+        async send(sale) {
+            const key = sale.body.checkout_key;
+            const record = {
+                key, body: sale.body, receipt: this.receiptFor(sale, receiptNumber(key)),
+                products: sale.lines.map((l) => ({ product_id: l.product.id, base_quantity: l.base_quantity })),
+            };
+            const result = await submitSale(record, { fetch: (...args) => fetch(...args), outbox, url: this.urls.checkout, csrf: this.urls.csrf, online: this.online });
+            if (result.status === 'sent') return this.complete(sale, result.answer);
+            if (result.status === 'failed') return this.say(this.text.not_sent, 'danger'); // the cart keeps its key
+            if (result.status === 'refused') {
+                const answer = result.answer;
+                this.saleKey = null; // refused: nothing was recorded
+                this.say(answer.reason ? answer.message : this.text.not_sent, 'danger');
+                if (answer.reason !== 'payment') await this.reload(); // stale prices, promos, limit, units or stock
+                return;
+            }
+            if (result.signin) loop?.signin();
+            await this.refreshOutbox(); // its quantities hold stock back from the next sale
+            this.complete(sale, { number: record.receipt.number, receipt_url: null, offline: true });
+            loop?.wake();
+        },
+
+        // Everything shown comes from what was sent, never from the live cart.
+        receiptFor({ body, lines, totals }, number) {
+            const tunai = body.payment.method === 'tunai';
+            return {
+                number,
+                sold_at: body.sold_at,
+                cashier: offlineCashier(this.catalog).name,
+                items: lines.map((l) => ({
+                    product_name: l.product.name, unit_name: l.unit.name, unit_factor: l.unit.factor, quantity: l.quantity,
+                    unit_price: l.unit_price, item_discount: l.item_discount, promo_name: l.promo?.name ?? null,
+                })),
+                transaction_discount_amount: totals.transaction_discount_amount,
+                tax_amount: totals.tax_amount,
+                grand_total: body.client_total,
+                payment: { method: body.payment.method, amount_tendered: tunai ? body.payment.paid : body.client_total, change_amount: tunai ? body.payment.paid - body.client_total : 0 },
+            };
+        },
+
+        complete(sale, answer) {
+            const { body, lines } = sale;
+            this.done = {
+                ...answer,
+                method: body.payment.method,
+                change: body.payment.method === 'tunai' ? body.payment.paid - body.client_total : 0,
+                receipt: this.receiptFor(sale, answer.number),
+            };
+            // A queued sale is held back as unsent (OFF-5) and comes off stock when it is sent; an online sale does now.
+            if (!answer.offline) this.takeOffStock(lines.map((l) => ({ product_id: l.product.id, base_quantity: l.base_quantity })));
+            cart.clear();
+            this.changed();
+            this.view = 'done';
+        },
+
+        /**
+         * Fetch the catalog again, keep it on the device and re-price the cart, which stays as it was: after a refusal,
+         * and quietly whenever online (OFF-11).
+         */
+        async reload(quiet = false) {
+            try {
+                const res = await fetch(this.urls.snapshot, { headers: { Accept: 'application/json' } });
+                if (!res.ok) throw new Error(res.status);
+                const snapshot = await res.json();
+                const fetchedAt = Date.now();
+                if (db) await saveSnapshot(db, snapshot).catch(() => {});
+                this.load(snapshot, fetchedAt);
+            } catch {
+                if (!quiet) this.say(this.text.no_connection, 'danger');
+            }
+        },
+
+        // RCPT-1, M3-7(d): Bluetooth first; cancelled or unsupported opens the print dialog of the receipt page.
+        // The lines print and WhatsApp share (RCPT-2, RCPT-4): an offline sale says "belum terkirim" on both.
+        shareLines() {
+            return receiptLines(this.done.receipt, this.catalog.shop, { unsent: !!this.done.offline });
+        },
+
+        print() {
+            printReceipt(this.shareLines(), () => {
+                if (!this.done.receipt_url) return this.say(this.text.print_offline, 'warning'); // no receipt page until it syncs
+                const url = `${this.done.receipt_url}?print=1`;
+                if (!window.open(url, '_blank')) window.location.assign(url);
+            });
+        },
+
+        /** RCPT-4: opens WhatsApp with the receipt text. Works offline: it is only a link the Kasir taps. */
+        share() {
+            const { url, error } = receiptShare(this.shareLines(), this.$refs.shareNumber.value);
+            this.shareError = !!error;
+            if (error) return;
+            const w = window.open(url, '_blank');
+            if (w) w.opener = null;
+            else window.location.assign(url);
+            document.getElementById('till-share')?.hidePopover();
+        },
+
+        clearShare() {
+            this.$refs.shareNumber.value = '';
+            this.shareError = false;
+        },
+
+        newSale() {
+            this.done = null;
+            this.view = 'sell';
+            this.query = '';
+        },
+    };
+}

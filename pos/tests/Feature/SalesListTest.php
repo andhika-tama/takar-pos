@@ -1,0 +1,267 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Actions\CorrectSale;
+use App\Livewire\Sales\Index;
+use App\Livewire\Sales\Show;
+use App\Models\Product;
+use App\Models\Sale;
+use App\Models\ShopSetting;
+use App\Models\StockMovement;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
+use Tests\Concerns\SellsProducts;
+use Tests\TestCase;
+
+/** SELL-7, REV-1, COR-1..COR-3: the Owner's sales list and sale detail, with the void and return forms. */
+class SalesListTest extends TestCase
+{
+    use RefreshDatabase, SellsProducts;
+
+    private User $owner;
+
+    private User $kasir;
+
+    private Product $product;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->owner = User::factory()->owner()->create();
+        $this->kasir = User::factory()->kasir()->create(['name' => 'Budi Kasir']);
+        $this->product = Product::factory()->create(['name' => 'Gula Pasir']);
+        $this->product->baseUnit()->update(['sell_price' => 1000]);
+        StockMovement::record($this->product, 20, 'adjustment', $this->owner, 'Stok awal');
+    }
+
+    private function sale(?User $cashier = null, int $quantity = 3): Sale
+    {
+        return $this->sell($cashier ?? $this->kasir, [[$this->product->baseUnit()->refresh(), $quantity]]);
+    }
+
+    public function test_only_the_owner_reaches_the_list_and_the_detail(): void
+    {
+        $sale = $this->sale();
+
+        $this->actingAs($this->kasir)->get('/sales')->assertForbidden();
+        $this->get("/sales/{$sale->id}")->assertForbidden();
+        $this->get("/sales/{$sale->id}/receipt")->assertOk();
+
+        $this->actingAs($this->owner)->get('/sales')->assertOk()->assertSee($sale->number);
+        $this->get("/sales/{$sale->id}")->assertOk()->assertSee($sale->number);
+    }
+
+    public function test_livewire_actions_refuse_a_kasir(): void
+    {
+        $sale = $this->sale();
+        $owner = Livewire::actingAs($this->owner)->test(Show::class, ['sale' => $sale]);
+
+        Livewire::actingAs($this->kasir)->test(Show::class, ['sale' => $sale])->assertForbidden();
+        foreach (['confirmVoid', 'cancel', 'void', 'returnItems'] as $action) {
+            $component = Livewire::actingAs($this->owner)->test(Show::class, ['sale' => $sale]);
+            $this->actingAs($this->kasir);
+            $component->call($action)->assertForbidden();
+        }
+        $this->assertSame(0, $sale->corrections()->count());
+        $owner->assertOk();
+    }
+
+    public function test_list_shows_newest_first_with_status_and_an_empty_device_column(): void
+    {
+        $old = $this->sale();
+        $voided = $this->sale();
+        $returned = $this->sale();
+        app(CorrectSale::class)->void($voided, 'Salah input', $this->owner);
+        app(CorrectSale::class)->return($returned, [['sale_item_id' => $returned->items->first()->id, 'quantity' => 1]], 'Rusak', $this->owner);
+
+        Livewire::actingAs($this->owner)->test(Index::class)
+            ->assertSeeInOrder([$returned->number, $voided->number, $old->number])
+            ->assertSee('Budi Kasir')
+            ->assertSee('Perangkat')
+            ->assertSee('Dibatalkan')
+            ->assertSee('Ada retur')
+            ->assertSee(rupiah(3000));
+    }
+
+    public function test_list_filters_by_cashier_and_date(): void
+    {
+        $other = User::factory()->kasir()->create(['name' => 'Sinta Kasir']);
+        $budi = $this->sale();
+        $sinta = $this->sale($other);
+        $lastWeek = $this->sale();
+        DB::statement('ALTER TABLE sales DISABLE TRIGGER USER');
+        DB::table('sales')->where('id', $lastWeek->id)->update(['sold_at' => now()->subDays(10)]);
+        DB::statement('ALTER TABLE sales ENABLE TRIGGER USER');
+
+        $list = Livewire::actingAs($this->owner)->test(Index::class)
+            ->assertSee($budi->number)->assertSee($sinta->number)->assertDontSee($lastWeek->number);
+
+        $list->set('cashier', $other->id)->assertSee($sinta->number)->assertDontSee($budi->number);
+        $list->set('cashier', '')->set('from', now('Asia/Jakarta')->subDays(11)->toDateString())
+            ->assertSee($lastWeek->number)->assertSee($budi->number);
+        $list->set('to', now('Asia/Jakarta')->subDays(5)->toDateString())
+            ->assertSee($lastWeek->number)->assertDontSee($budi->number);
+    }
+
+    public function test_detail_shows_the_sale_and_its_corrections(): void
+    {
+        $sale = $this->sale();
+        app(CorrectSale::class)->return($sale, [['sale_item_id' => $sale->items->first()->id, 'quantity' => 1]], 'Kemasan rusak', $this->owner);
+
+        Livewire::actingAs($this->owner)->test(Show::class, ['sale' => $sale])
+            ->assertSee($sale->number)->assertSee('Budi Kasir')->assertSee('Gula Pasir')
+            ->assertSee(rupiah(3000))->assertSee('Tunai')
+            ->assertSee('Kemasan rusak')->assertSee('Retur')->assertSee(rupiah(1000))
+            ->assertSee(route('sales.receipt', $sale), false)
+            ->assertDontSee('confirmVoid'); // a sale with a return cannot be voided (COR-2)
+    }
+
+    public function test_void_asks_for_a_reason_then_confirms_and_restores_stock(): void
+    {
+        $sale = $this->sale();
+        $this->assertSame(17, $this->product->refresh()->stock_on_hand);
+
+        $show = Livewire::actingAs($this->owner)->test(Show::class, ['sale' => $sale])
+            ->call('confirmVoid')->assertHasErrors(['reason'])->assertSet('confirmingVoid', false)
+            ->set('reason', 'Salah input')->call('confirmVoid')->assertSet('confirmingVoid', true)
+            ->call('void')->assertHasNoErrors()->assertSet('confirmingVoid', false)
+            ->assertSee('Dibatalkan')->assertDontSee('wire:click="confirmVoid"', false);
+
+        $correction = $sale->corrections()->sole();
+        $this->assertSame('void', $correction->type);
+        $this->assertSame($this->owner->id, $correction->owner_id);
+        $this->assertSame(20, $this->product->refresh()->stock_on_hand);
+        $show->assertSee('Salah input');
+    }
+
+    public function test_return_asks_for_a_confirmation_that_lists_lines_and_refund_before_anything_is_written(): void
+    {
+        $sale = $this->sale();
+        $line = $sale->items->first();
+
+        $show = Livewire::actingAs($this->owner)->test(Show::class, ['sale' => $sale])
+            ->call('returnItems')->assertHasErrors(['reason'])
+            ->set('reason', 'Rusak')->call('returnItems')->assertHasErrors(['items'])->assertSet('confirmingReturn', false) // all quantities are zero
+            ->set("quantities.{$line->id}", '4')->call('returnItems')->assertHasErrors(['items'])->assertSet('confirmingReturn', false) // more than sold
+            ->set("quantities.{$line->id}", 'abc')->call('returnItems')->assertHasErrors(['items'])->assertSee('bilangan bulat')->assertSet('confirmingReturn', false)
+            ->set("quantities.{$line->id}", '2')->call('returnItems')->assertHasNoErrors()->assertSet('confirmingReturn', true)
+            ->assertSee('Gula Pasir')->assertSee(rupiah(2000));
+
+        $this->assertSame(0, $sale->corrections()->count()); // nothing written yet
+        $this->assertSame(17, $this->product->refresh()->stock_on_hand);
+
+        $show->call('cancel')->assertSet('confirmingReturn', false)->assertSet('reason', 'Rusak');
+        $this->assertSame(0, $sale->corrections()->count());
+
+        $show->call('returnItems')->call('performReturn')->assertHasNoErrors()->assertSet('confirmingReturn', false);
+        $correction = $sale->corrections()->sole();
+        $this->assertSame('return', $correction->type);
+        $this->assertSame(2000, $correction->refund_total);
+        $this->assertSame(19, $this->product->refresh()->stock_on_hand);
+        $show->assertSet('reason', '')->assertSet("quantities.{$line->id}", '');
+
+        // Only one left to return now.
+        $show->set("quantities.{$line->id}", '2')->set('reason', 'Lagi')->call('returnItems')->assertHasErrors(['items']);
+        $this->assertSame(1, $sale->corrections()->count());
+    }
+
+    public function test_the_return_preview_uses_the_same_half_up_refund_as_the_correction(): void
+    {
+        $product = Product::factory()->create();
+        $product->baseUnit()->update(['sell_price' => 1001]);
+        StockMovement::record($product, 5, 'adjustment', $this->owner, 'Stok awal');
+        $sale = $this->sell($this->kasir, [[$product->baseUnit()->refresh(), 3, ['type' => 'nominal', 'value' => 1000]]]); // net 2003 over 3
+        $line = $sale->items->first();
+
+        $show = Livewire::actingAs($this->owner)->test(Show::class, ['sale' => $sale])
+            ->set('reason', 'Rusak')->set("quantities.{$line->id}", '1')->call('returnItems')
+            ->assertSee(rupiah(668)); // 2003 / 3 = 667.67, half-up 668
+        $show->call('performReturn');
+        $this->assertSame(668, $sale->corrections()->sole()->refund_total);
+    }
+
+    public function test_the_void_and_return_entry_buttons_are_secondary_and_the_danger_button_is_in_the_sheet(): void
+    {
+        $sale = $this->sale();
+
+        $html = Livewire::actingAs($this->owner)->test(Show::class, ['sale' => $sale])->html();
+        $this->assertStringNotContainsString('bg-danger', $html);
+        $this->assertStringNotContainsString('bg-primary', $html);
+
+        $html = Livewire::actingAs($this->owner)->test(Show::class, ['sale' => $sale])
+            ->set('reason', 'Rusak')->set('quantities.'.$sale->items->first()->id, '1')->call('returnItems')->html();
+        $this->assertStringContainsString('bg-danger', $html);
+    }
+
+    public function test_a_voided_sale_cannot_be_corrected_again_and_the_message_shows(): void
+    {
+        $sale = $this->sale();
+        $line = $sale->items->first();
+        app(CorrectSale::class)->void($sale, 'Salah input', $this->owner);
+
+        Livewire::actingAs($this->owner)->test(Show::class, ['sale' => $sale])
+            ->set('reason', 'Lagi')->set("quantities.{$line->id}", '1')->call('returnItems')
+            ->assertHasErrors(['sale']);
+        $this->assertSame(1, $sale->corrections()->count());
+    }
+
+    private function soldAt(Sale $sale, string $utc): void
+    {
+        DB::statement('ALTER TABLE sales DISABLE TRIGGER USER');
+        DB::table('sales')->where('id', $sale->id)->update(['sold_at' => $utc.'+00']);
+        DB::statement('ALTER TABLE sales ENABLE TRIGGER USER');
+    }
+
+    public function test_table_cells_at_desktop_match_the_headers(): void
+    {
+        $this->sale();
+        $html = Livewire::actingAs($this->owner)->test(Index::class)->html();
+        $headers = substr_count(explode('</thead>', $html)[0], '<th ');
+        $row = explode('</tr>', explode('<tbody', $html)[1])[0];
+        preg_match_all('/<td\b([^>]*)>/', $row, $cells);
+        $visible = array_filter($cells[1], fn ($attrs) => ! str_contains($attrs, 'lg:hidden'));
+
+        $this->assertSame($headers, count($visible));
+    }
+
+    public function test_an_empty_or_unreadable_date_leaves_that_end_open(): void
+    {
+        $sale = $this->sale();
+        $this->soldAt($sale, '2020-01-05 03:00:00');
+
+        Livewire::actingAs($this->owner)->test(Index::class)
+            ->set('from', '')->assertOk()->assertSee($sale->number)
+            ->set('from', 'garbage')->assertOk()->assertSee($sale->number)
+            ->set('to', 'garbage')->assertOk();
+    }
+
+    public function test_day_boundaries_follow_the_shop_time_zone(): void
+    {
+        $late = $this->sale();
+        $early = $this->sale();
+        // Asia/Jakarta is UTC+7: 16:30 UTC is 23:30 on the 10th, 17:30 UTC is 00:30 on the 11th.
+        $this->soldAt($late, '2026-03-10 16:30:00');
+        $this->soldAt($early, '2026-03-10 17:30:00');
+
+        Livewire::actingAs($this->owner)->test(Index::class)
+            ->set('from', '2026-03-10')->set('to', '2026-03-10')
+            ->assertSee($late->number)->assertDontSee($early->number)
+            ->set('from', '2026-03-11')->set('to', '2026-03-11')
+            ->assertSee($early->number)->assertDontSee($late->number);
+    }
+
+    public function test_day_boundaries_use_the_shop_zone_not_the_app_zone(): void
+    {
+        ShopSetting::current()->update(['time_zone' => 'Asia/Makassar']); // UTC+8, the app runs on Asia/Jakarta
+        $sale = $this->sale();
+        $this->soldAt($sale, '2026-03-10 16:30:00'); // 00:30 on the 11th in Makassar, 23:30 on the 10th in Jakarta
+
+        Livewire::actingAs($this->owner)->test(Index::class)
+            ->set('from', '2026-03-11')->set('to', '2026-03-11')->assertSee($sale->number)
+            ->set('from', '2026-03-10')->set('to', '2026-03-10')->assertDontSee($sale->number);
+    }
+}

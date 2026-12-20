@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    // Only the RefreshForecasts job calls it (plan D14). The compose service listens on 8001 (forecast/Dockerfile).
+    'forecast' => [
+        'url' => env('FORECAST_URL', 'http://forecast:8001'),
+    ],
+
 ];

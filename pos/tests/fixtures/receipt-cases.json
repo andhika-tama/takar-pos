@@ -1,0 +1,130 @@
+{
+  "cases": [
+    {
+      "name": "base unit, dus with promo, tunai",
+      "shop": {
+        "business_name": "TOKO BU SARI",
+        "address": "Jl. Mawar 12, Cimahi",
+        "time_zone": "Asia/Jakarta"
+      },
+      "unsent": false,
+      "sale": {
+        "number": "TRX-000123",
+        "sold_at": "2026-11-08T07:05:00+00:00",
+        "cashier": "Rina",
+        "items": [
+          {
+            "product_name": "Indomie Goreng",
+            "unit_name": "pcs",
+            "unit_factor": 1,
+            "quantity": 2,
+            "unit_price": 3500,
+            "item_discount": 0,
+            "promo_name": null
+          },
+          {
+            "product_name": "Minyak Goreng 2 L",
+            "unit_name": "dus",
+            "unit_factor": 6,
+            "quantity": 1,
+            "unit_price": 198000,
+            "item_discount": 12000,
+            "promo_name": "Promo Gajian"
+          }
+        ],
+        "transaction_discount_amount": 0,
+        "tax_amount": 0,
+        "grand_total": 193000,
+        "payment": {
+          "method": "tunai",
+          "amount_tendered": 200000,
+          "change_amount": 7000
+        }
+      },
+      "lines": [
+        "          TOKO BU SARI",
+        "      Jl. Mawar 12, Cimahi",
+        "--------------------------------",
+        "08/11/2026 14.05      TRX-000123",
+        "Kasir: Rina",
+        "--------------------------------",
+        "Indomie Goreng",
+        "  2 pcs x 3.500            7.000",
+        "Minyak Goreng 2 L",
+        "  1 dus (6) x 198.000    198.000",
+        "Promo Gajian             -12.000",
+        "--------------------------------",
+        "TOTAL  Rp193.000",
+        "Tunai                    200.000",
+        "Kembalian                  7.000",
+        "--------------------------------",
+        "          Terima kasih"
+      ]
+    },
+    {
+      "name": "wrapping, renceng, discounts, tax, qris, unsent, next day in Jakarta",
+      "shop": {
+        "business_name": "Warung Pak Joko Sejahtera Abadi Makmur Jaya",
+        "address": "",
+        "time_zone": "Asia/Jakarta"
+      },
+      "unsent": true,
+      "sale": {
+        "number": null,
+        "sold_at": "2026-11-08T17:30:00+00:00",
+        "cashier": "Budi",
+        "items": [
+          {
+            "product_name": "Sabun Mandi Cair Lavender Refill 450 ml Kemasan Hemat",
+            "unit_name": "renceng",
+            "unit_factor": 10,
+            "quantity": 3,
+            "unit_price": 9000,
+            "item_discount": 2000,
+            "promo_name": null
+          },
+          {
+            "product_name": "Beras",
+            "unit_name": "sak",
+            "unit_factor": 25,
+            "quantity": 10,
+            "unit_price": 1500000,
+            "item_discount": 0,
+            "promo_name": null
+          }
+        ],
+        "transaction_discount_amount": 25000,
+        "tax_amount": 1650000,
+        "grand_total": 16650000,
+        "payment": {
+          "method": "qris",
+          "amount_tendered": 16650000,
+          "change_amount": 0
+        }
+      },
+      "lines": [
+        "Warung Pak Joko Sejahtera Abadi",
+        "          Makmur Jaya",
+        "--------------------------------",
+        "09/11/2026 00.30",
+        "Kasir: Budi",
+        "--------------------------------",
+        "Sabun Mandi Cair Lavender Refill",
+        "450 ml Kemasan Hemat",
+        "  3 renceng (10) x 9.000  27.000",
+        "Diskon                    -2.000",
+        "Beras",
+        "  10 sak (25) x 1.500.000",
+        "                      15.000.000",
+        "--------------------------------",
+        "Diskon transaksi         -25.000",
+        "Pajak                  1.650.000",
+        "TOTAL               Rp16.650.000",
+        "QRIS                  16.650.000",
+        "--------------------------------",
+        "          Terima kasih",
+        "         belum terkirim"
+      ]
+    }
+  ]
+}
