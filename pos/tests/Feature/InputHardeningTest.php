@@ -18,6 +18,8 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Tests\Concerns\SellsProducts;
 use Tests\Feature\Fixtures\TypedProps;
 use Tests\TestCase;
@@ -114,6 +116,14 @@ class InputHardeningTest extends TestCase
             Livewire::actingAs($this->owner)->test($component, $params)
                 ->set($prop, null)->call('$refresh')->assertOk()->assertSet($prop, $empty);
         }
+    }
+
+    /** A fresh process is a fresh boot, as in every PHP-FPM request: the hook must attach before Livewire boots its hook registry. */
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_null_on_a_fresh_boot_keeps_the_page_working(): void
+    {
+        Livewire::actingAs($this->owner)->test(Index::class)->set('from', null)->call('$refresh')->assertOk()->assertSet('from', '');
     }
 
     public function test_nullable_and_untyped_properties_still_take_null(): void

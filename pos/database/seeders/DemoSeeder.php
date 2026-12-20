@@ -516,7 +516,7 @@ class DemoSeeder extends Seeder
     public static function lebarans(): array
     {
         $dates = self::LEBARAN;
-        for ($date = CarbonImmutable::parse(end($dates)); count($dates) < 16; ) {
+        for ($date = CarbonImmutable::parse(end($dates)); count($dates) < 17; ) {
             $dates[] = ($date = $date->addDays(354))->toDateString();
         }
 

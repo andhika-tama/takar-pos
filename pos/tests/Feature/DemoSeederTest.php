@@ -106,7 +106,7 @@ class DemoSeederTest extends TestCase
         $zone->setValue($seeder, 'Asia/Jakarta');
         $season = new \ReflectionMethod($seeder, 'season');
 
-        foreach (range(2025, 2035) as $year) {
+        foreach (range(2025, 2041) as $year) {
             $today = CarbonImmutable::parse("$year-06-01", 'Asia/Jakarta');
             $start = $today->subDays(371);
 

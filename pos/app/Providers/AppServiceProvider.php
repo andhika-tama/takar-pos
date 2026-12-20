@@ -8,6 +8,7 @@ use App\Livewire\Hooks\KeepTypedProperties;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
+use Livewire\ComponentHookRegistry;
 use Livewire\Livewire;
 
 class AppServiceProvider extends ServiceProvider
@@ -17,7 +18,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Before Livewire's boot() walks its hook list (once per process): in boot() this never attaches on a fresh request.
+        // A crafted null must not unset a typed public property (a 500 on the next read).
+        ComponentHookRegistry::register(KeepTypedProperties::class);
     }
 
     /**
@@ -29,8 +32,5 @@ class AppServiceProvider extends ServiceProvider
 
         // Livewire re-applies the page route's auth and can: middleware on every action request; add ours.
         Livewire::addPersistentMiddleware([EnsureUserIsActive::class]);
-
-        // A crafted null must not unset a typed public property (a 500 on the next read).
-        Livewire::componentHook(KeepTypedProperties::class);
     }
 }
