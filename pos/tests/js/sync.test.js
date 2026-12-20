@@ -410,3 +410,20 @@ test('resume() clears the failure count from before the sign-in', async () => {
     await loop.resume();
     assert.deepEqual(seen[0], ['idle', 0]);
 });
+
+test('resume reports the reset failure count', async () => {
+    await outbox.add(sale('a'));
+    const { fetch } = server(() => ({ status: 500 }));
+    const seen = [];
+    let n = 0;
+    let release;
+    const { loop } = loopWith(fetch, {
+        onChange: (s, f) => seen.push([s, f]),
+        sleep: () => (++n < 3 ? Promise.resolve() : new Promise((resolve) => (release = resolve))), // 3 failures, then wait
+    });
+    loop.wake();
+    while (!seen.some(([, f]) => f === 3)) await new Promise((r) => setTimeout(r, 0));
+    seen.length = 0;
+    loop.resume(); // still 'retrying': nothing else tells the till the count is 0
+    assert.deepEqual(seen[0], ['retrying', 0]);
+});
