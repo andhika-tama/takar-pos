@@ -3,9 +3,13 @@
 namespace Tests\Feature;
 
 use App\Livewire\Dashboard;
+use App\Livewire\DayClosing;
 use App\Livewire\Products;
 use App\Livewire\Promos;
+use App\Livewire\Restock;
+use App\Livewire\Sales\Index;
 use App\Livewire\Sales\Show;
+use App\Livewire\Settings;
 use App\Models\Product;
 use App\Models\Promo;
 use App\Models\StockMovement;
@@ -87,5 +91,36 @@ class InputHardeningTest extends TestCase
 
         $form->call('returnItems')->call('performReturn');
         $this->assertSame(1, $sale->corrections()->count());
+    }
+
+    public function test_null_for_a_typed_property_keeps_the_page_working(): void
+    {
+        $product = Product::factory()->create();
+        $product->baseUnit()->update(['sell_price' => 500]);
+        StockMovement::record($product, 10, 'adjustment', $this->owner, 'Stok awal');
+        $sale = $this->sell($this->owner, [[$product->baseUnit()->refresh(), 1]]);
+
+        foreach ([
+            [Index::class, [], 'from', ''],
+            [Show::class, ['sale' => $sale], 'reason', ''],
+            [Show::class, ['sale' => $sale], 'quantities', []],
+            [DayClosing::class, [], 'note', ''],
+            [Settings::class, [], 'business_name', ''],
+            [Promos::class, [], 'name', ''],
+        ] as [$component, $params, $prop, $empty]) {
+            Livewire::actingAs($this->owner)->test($component, $params)
+                ->set($prop, null)->call('$refresh')->assertOk()->assertSet($prop, $empty);
+        }
+    }
+
+    public function test_nullable_and_untyped_properties_still_take_null(): void
+    {
+        Livewire::actingAs($this->owner)->test(Restock::class)->set('queuedAt', '2026-12-20')->set('queuedAt', null)->assertSet('queuedAt', null);
+        Livewire::actingAs($this->owner)->test(Products::class)->set('search', null)->assertSet('search', null);
+    }
+
+    public function test_products_unit_sell_price_holds_no_array(): void
+    {
+        Livewire::actingAs($this->owner)->test(Products::class)->call('create')->set('units.0.sell_price', ['x'])->assertOk();
     }
 }
