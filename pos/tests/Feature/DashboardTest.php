@@ -267,7 +267,8 @@ class DashboardTest extends TestCase
 
         $this->assertSame([2, 1, 100, false], [$kpi['amount'], $kpi['previous'], $kpi['change'], $kpi['money']]);
         $this->actingAs($this->owner)->get('/')
-            ->assertSeeInOrder([__('Transactions today'), '2', __(':percent% from the same day last week', ['percent' => 100])]);
+            ->assertSeeInOrder([__('Transactions today'), __(':percent% from the same day last week', ['percent' => 100])])
+            ->assertSee('tabular-nums">2</dd>', false); // the count's own value element, not any stray 2
     }
 
     public function test_percent_change_is_whole_percent_half_up_and_null_without_a_previous_value(): void

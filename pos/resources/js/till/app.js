@@ -220,7 +220,7 @@ export function till(deps = {}) {
             if (rejected) return { kind: 'danger', icon: 'rejected', text: t.status_rejected.replace(':count', rejected) + tail };
             if (this.staleHours) return { kind: 'warning', icon: 'stale', text: t.status_stale.replace(':hours', this.staleHours) + tail };
             if (!this.online) return { kind: 'warning', icon: 'offline', text: t.offline + tail };
-            if (unsent && this.syncState === 'retrying' && this.syncFailures >= 3) return { kind: 'warning', icon: 'sending', text: t.status_retrying.replace(':count', unsent) };
+            if (unsent && this.syncFailures >= 3 && this.syncState !== 'idle') return { kind: 'warning', icon: 'sending', text: t.status_retrying.replace(':count', unsent) };
             if (unsent) return { kind: 'neutral', icon: 'sending', text: t.status_sending.replace(':count', unsent) };
             return { kind: 'online', icon: null, text: t.online };
         },

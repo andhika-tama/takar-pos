@@ -18,8 +18,8 @@
             <h2 id="kpi-title" class="text-title">{{ __('Omzet') }}</h2>
             <p class="text-body-sm text-fg-muted">{{ __('Figures are net of voids and returns and exclude tax.') }}</p>
         </div>
-        {{-- Every tile takes the full width on phones (the one count has no short partner to share a row with); 4 in a row from 1024 px. --}}
-        <dl class="grid gap-3 lg:grid-cols-4">
+        {{-- Every tile takes the full width on phones (the one count has no short partner to share a row with); 2 per row from 1024 px, 4 from 1536 px (a quarter tile at 1024 px is 143 px, too narrow for "Rp1.500.000" at text-money-lg). --}}
+        <dl class="grid gap-3 lg:grid-cols-2 2xl:grid-cols-4">
             @foreach ($kpis as $kpi)
                 <div wire:key="kpi-{{ $loop->index }}" class="rounded-lg bg-surface p-4">
                     <dt class="text-body-sm text-fg-muted">{{ $kpi['label'] }}</dt>

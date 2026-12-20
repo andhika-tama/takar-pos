@@ -383,6 +383,30 @@ test('the till: a sync that failed 3 times in a row shows a warning, fewer keeps
     t.syncState = 'retrying';
     t.syncFailures = 1;
     assert.deepEqual([t.status.kind, t.status.text], ['neutral', 'status_sending']);
+    t.syncFailures = 2;
+    assert.deepEqual([t.status.kind, t.status.text], ['neutral', 'status_sending']); // boundary
     t.syncFailures = 3;
     assert.deepEqual([t.status.kind, t.status.text], ['warning', 'status_retrying']);
+    t.syncState = 'sending'; // an attempt in flight must not flip the warning back
+    assert.deepEqual([t.status.kind, t.status.text], ['warning', 'status_retrying']);
+    t.syncState = 'idle';
+    assert.equal(t.status.kind, 'neutral');
+});
+
+test('resume() clears the failure count from before the sign-in', async () => {
+    await outbox.add(sale('a'));
+    let status = 500;
+    const { fetch } = server(() => ({ status }));
+    const seen = [];
+    let n = 0;
+    const { loop } = loopWith(fetch, {
+        onChange: (s, f) => seen.push([s, f]),
+        sleep: async () => { if (++n === 2) status = 419; }, // two 5xx answers, then the session is gone
+    });
+    await loop.wake();
+    assert.deepEqual(loop.state, 'signin');
+    status = 201;
+    seen.length = 0;
+    await loop.resume();
+    assert.deepEqual(seen[0], ['idle', 0]);
 });

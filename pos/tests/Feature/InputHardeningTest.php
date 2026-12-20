@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Livewire\Dashboard;
 use App\Livewire\Products;
 use App\Livewire\Promos;
 use App\Livewire\Sales\Show;
@@ -31,6 +32,14 @@ class InputHardeningTest extends TestCase
     public function test_dashboard_ignores_an_array_grain(): void
     {
         $this->actingAs($this->owner)->get('/?grain[]=x')->assertOk();
+        Livewire::withQueryParams(['grain' => ['x']])->actingAs($this->owner)->test(Dashboard::class)->assertOk()->assertViewHas('grain', 'day');
+    }
+
+    public function test_products_unit_fields_hold_no_arrays(): void
+    {
+        $form = Livewire::actingAs($this->owner)->test(Products::class)->call('create');
+        $form->set('units.0.name', ['x'])->assertOk();
+        $form->set('units.1.factor', ['x'])->call('removeUnit', 1)->assertOk();
     }
 
     public function test_products_save_rejects_malformed_unit_rows(): void

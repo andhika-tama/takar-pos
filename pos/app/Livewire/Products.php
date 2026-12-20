@@ -134,7 +134,9 @@ class Products extends Component
     private function normaliseUnits(): void
     {
         $this->units = array_map(
-            fn (array $row) => $row + ['id' => null, 'name' => '', 'factor' => '', 'sell_price' => '', 'tiers' => [], 'barcode' => ''],
+            // Arrays in the text fields would throw while rendering; barcode stays as sent so its 'string' rule names it.
+            fn (array $row) => array_map(fn ($v) => is_scalar($v) || $v === null ? $v : '', array_intersect_key($row, array_flip(['name', 'factor', 'sell_price'])))
+                + $row + ['id' => null, 'name' => '', 'factor' => '', 'sell_price' => '', 'tiers' => [], 'barcode' => ''],
             array_values(array_filter($this->units, 'is_array')),
         );
     }

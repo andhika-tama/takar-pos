@@ -141,6 +141,7 @@ export function startSyncLoop({
         wake,
         /** After signing in again: send what waited. */
         resume() {
+            failures = 0; // the count belongs to the session that just ended
             if (state === 'signin') set('idle');
             return wake();
         },
