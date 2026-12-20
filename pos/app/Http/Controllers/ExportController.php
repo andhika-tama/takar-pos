@@ -41,7 +41,9 @@ class ExportController extends Controller
             ->orderBy('s.sold_at')->orderBy('i.id');
 
         return $this->download('penjualan-'.$from->toDateString().'-'.$to->toDateString().'.xlsx', function (SimpleExcelWriter $sheet) use ($lines, $zone) {
-            foreach ($lines->lazy() as $row) {
+            // One query: lazy() re-ran this sorted join per 1,000 rows (a demo year took 48 s instead of 14 s).
+            // shortcut: pdo_pgsql buffers the whole result in libpq, outside memory_limit; switch to keyset paging if multi-year exports are needed.
+            foreach ($lines->cursor() as $row) {
                 $at = CarbonImmutable::parse($row->sold_at)->setTimezone($zone);
                 $sheet->addRow([
                     __('Number') => 'TRX-'.str_pad((string) $row->sale_id, 6, '0', STR_PAD_LEFT),

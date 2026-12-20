@@ -31,6 +31,10 @@
                 </span>
             </span>
         </button>
+        @if (config('takar.demo'))
+            {{-- DEMO-2: next to the status, outside its live region; it never changes. --}}
+            <span data-demo-badge class="mr-auto shrink-0 whitespace-nowrap rounded-sm bg-surface-muted px-2 py-0.5 text-body-sm text-fg">{{ __('Demo') }}</span>
+        @endif
         <div class="flex shrink-0 items-center">
             <span class="text-body-sm">{{ auth()->user()->name }}</span>
             <button type="button" popovertarget="till-menu" aria-label="{{ __('Menu') }}" class="grid size-11 place-items-center">
@@ -54,13 +58,18 @@
 
     <div class="flex min-h-0 flex-1">
         <section :class="view === 'sell' ? 'flex' : 'hidden sm:flex'" class="min-w-0 flex-1 flex-col" aria-label="{{ __('Products') }}">
-            <div class="flex h-16 shrink-0 items-center px-2">
-                <label class="relative block w-full">
+            <div class="flex h-16 shrink-0 items-center gap-2 px-2">
+                <label class="relative block min-w-0 flex-1">
                     <span class="sr-only">{{ __('Search or scan products') }}</span>
                     <x-icon.search class="pointer-events-none absolute top-3.5 left-3 size-5 text-fg-muted" />
                     <input type="search" x-model="query" placeholder="{{ __('Search or scan products') }}" autocomplete="off"
                         class="h-12 w-full rounded-md border border-line-strong bg-surface pr-3 pl-10 text-body">
                 </label>
+                {{-- SCAN-4: hidden where the browser has no BarcodeDetector. --}}
+                <button type="button" x-show="cameraOk" x-cloak @click="openCamera()" aria-label="{{ __('Scan with camera') }}"
+                    class="grid size-12 shrink-0 place-items-center rounded-md border border-line-strong bg-surface active:bg-surface-muted">
+                    <x-icon.camera class="size-6" />
+                </button>
             </div>
 
             <div class="flex h-13 shrink-0 items-center gap-2 overflow-x-auto px-2" role="group" aria-label="{{ __('Categories') }}">
@@ -312,9 +321,14 @@
                     </template>
                     <p class="text-label tabular-nums" x-text="done?.number"></p>
                     <span x-show="done?.offline" x-cloak class="inline-flex items-center gap-1 rounded-sm bg-warning-subtle px-2 py-0.5 text-body-sm text-warning"><x-icon.clock class="size-4" />{{ __('Not sent yet') }}</span>
-                    <button type="button" @click="print()" class="mt-2 flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">
-                        <x-icon.printer class="size-5" />{{ __('Print receipt') }}
-                    </button>
+                    <div class="mt-2 flex flex-wrap justify-center gap-2">
+                        <button type="button" @click="print()" class="flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">
+                            <x-icon.printer class="size-5" />{{ __('Print receipt') }}
+                        </button>
+                        <button type="button" popovertarget="till-share" class="flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">
+                            <x-icon.send class="size-5" />{{ __('Send WA') }}
+                        </button>
+                    </div>
                 </div>
                 <div class="shrink-0 border-t border-line bg-surface pb-safe shadow-sheet">
                     <div class="flex h-20 items-center px-4">
@@ -323,6 +337,19 @@
                 </div>
             </div>
         </aside>
+    </div>
+
+    {{-- SCAN-4: the camera, full screen. Not a <dialog> or popover, so scans through it follow the till's own rules. --}}
+    <div x-show="cameraOn" x-cloak x-trap.noscroll="cameraOn" @keydown.escape.window="closeCamera()" role="dialog" aria-modal="true" aria-label="{{ __('Scan with camera') }}"
+        class="fixed inset-0 z-40 flex flex-col bg-surface">
+        <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-line pl-4">
+            <h2 class="text-label">{{ __('Scan with camera') }}</h2>
+            <button type="button" @click="closeCamera()" aria-label="{{ __('Close camera') }}" class="grid size-11 place-items-center">
+                <x-icon.x class="size-6" />
+            </button>
+        </div>
+        <video x-ref="cameraVideo" muted playsinline class="min-h-0 w-full flex-1 bg-surface-muted object-contain"></video>
+        <p class="shrink-0 p-4 pb-safe text-center text-body text-fg-muted">{{ __('Point the camera at a barcode.') }}</p>
     </div>
 
     {{-- OFF-9, OFF-11: the sales on this device, opened from the status in the app bar. At most 2 notices (DESIGN.md). --}}
@@ -400,6 +427,27 @@
         </div>
     </div>
 
+    {{-- RCPT-4: the receipt as WhatsApp text. The number is optional, has no name or x-model, and is cleared when the sheet closes (PRIV-1). --}}
+    <div id="till-share" popover role="dialog" aria-modal="true" aria-labelledby="till-share-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'; open || clearShare()" x-trap.noscroll="open"
+        class="inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto rounded-t-lg border-0 bg-surface p-0 pb-safe text-fg shadow-sheet backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-lg">
+        <div class="flex items-center justify-between gap-2 px-4 pt-4">
+            <h2 id="till-share-title" class="text-title">{{ __('Send receipt by WhatsApp') }}</h2>
+            <button type="button" popovertarget="till-share" popovertargetaction="hide" aria-label="{{ __('Close') }}" class="grid size-11 place-items-center rounded-md">
+                <x-icon.x class="size-6" />
+            </button>
+        </div>
+        <div class="flex flex-col gap-3 p-4">
+            <label for="share-number" class="text-label">{{ __('Customer WhatsApp number (optional)') }}</label>
+            <input id="share-number" x-ref="shareNumber" type="tel" inputmode="tel" autocomplete="off" placeholder="0812…" @input="shareError = false" :aria-invalid="shareError.toString()" aria-describedby="share-hint"
+                class="h-12 w-full rounded-md border border-line-strong bg-surface px-3 text-body">
+            <p id="share-hint" :class="shareError ? 'text-danger' : 'text-fg-muted'" class="text-body-sm" role="status"
+                x-text="shareError ? text.share_invalid : text.share_hint"></p>
+            <button type="button" @click="share()" class="flex h-14 w-full items-center justify-center gap-2 rounded-md bg-primary text-label-lg text-on-primary active:bg-primary-strong">
+                <x-icon.send class="size-5" />{{ __('Send WA') }}
+            </button>
+        </div>
+    </div>
+
     {{-- Menu: Tutup kasir and sign-out stay reachable from the till; the Owner also gets back to Beranda. --}}
     <div id="till-menu" popover role="dialog" aria-modal="true" aria-labelledby="till-menu-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'" x-trap.noscroll="open"
         class="inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto rounded-t-lg border-0 bg-surface p-0 pb-safe text-fg shadow-sheet backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-lg">
@@ -455,6 +503,7 @@
         'scan_out_of_stock' => __('No stock left'),
         'scan_dialog' => __('Close the open window first. The scan was ignored.'),
         'scan_locked' => __('The cart cannot change now. The scan was ignored.'),
+        'camera_error' => __('The camera could not be opened. Check the camera permission.'),
         'sound_on' => __('On'),
         'sound_off' => __('Off'),
         'online' => __('Online'),
@@ -466,6 +515,8 @@
         'status_signin' => __('Sign in again'),
         'status_insecure' => __('Offline off: open with https'),
         'needs_connection' => __('This needs a connection. Try again when you are online.'),
+        'share_hint' => __('Leave it blank to choose the contact in WhatsApp. The number is not saved.'),
+        'share_invalid' => __('Enter a valid mobile number, for example 0812 3456 7890.'),
         'print_offline' => __('Until it is sent, this sale prints over Bluetooth only.'),
         // OFF-9: why the server rejected a sale, by its reason_code.
         ...collect(\App\Http\Controllers\Api\SyncSalesController::MESSAGES)->mapWithKeys(fn ($message, $code) => ["rejected_$code" => __($message)])->all(),

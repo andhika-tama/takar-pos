@@ -4,8 +4,10 @@ import { createCart, cashSuggestions, parseDiscount, percentText, unitChoices } 
 import { filterProducts } from './search.js';
 import { angka, rupiah } from './money.js';
 import { receiptLines } from './receipt.js';
+import { receiptShare } from '../share/receiptShare.js';
 import { printReceipt } from '../print/escpos.js';
 import { createDetector, resolveScan } from '../scan/detector.js';
+import { cameraSupported, startCamera } from '../scan/camera.js';
 import { createSound } from '../scan/sound.js';
 import { openTillDb } from './db.js';
 import { createOutbox } from './outbox.js';
@@ -27,6 +29,7 @@ export function till(deps = {}) {
     let skew = 0; // server clock minus device clock, from a snapshot fetched this page session (Ruling M4-11); else 0
     let unsent = new Map(); // product id -> base quantity in this device's unsent sales; they hold stock back (OFF-5)
     let toastTimer = null;
+    let stopCamera = null;
     let db = null;
     let { outbox = null, loop = null, deviceId = null } = deps;
 
@@ -60,8 +63,11 @@ export function till(deps = {}) {
         syncState: 'idle', // idle | sending | retrying | signin (the sync loop)
         persisted: true, // false: the browser refused persistent storage (D16)
         done: null,
+        shareError: false, // the typed WhatsApp number is read from its field when sent and never kept (PRIV-1)
         sound: null,
         muted: false, // scan sounds off on this device
+        cameraOk: false, // SCAN-4: the browser can scan with the camera
+        cameraOn: false, // the camera overlay is open
 
         init() {
             this.text = json(document, 'till-text');
@@ -83,7 +89,33 @@ export function till(deps = {}) {
             this.sound = createSound();
             this.muted = this.sound.muted;
             // An open menu or sheet (popover) or a native dialog (SCAN-3). The done view is not locked: a scan starts the next sale.
-            createDetector({ onScan: (code) => this.scan(code, !!document.querySelector('dialog[open], :popover-open')) });
+            createDetector({ onScan: (code) => this.scan(code, this.dialogOpen()) });
+            cameraSupported().then((ok) => (this.cameraOk = ok));
+            // Paying or leaving the sell view ends scanning; a read from the done view (tablets) starts the next sale and keeps it.
+            this.$watch('view', (view) => view !== 'sell' && view !== 'done' && this.closeCamera());
+        },
+
+        dialogOpen: () => !!document.querySelector('dialog[open], :popover-open'),
+
+        /** SCAN-4: the camera feeds the same scan() as the keyboard scanner; its own overlay is not a dialog for SCAN-3. */
+        openCamera() {
+            if (this.refuseLocked()) return;
+            this.cameraOn = true;
+            this.$nextTick(() => {
+                if (!this.cameraOn || stopCamera) return; // closed meanwhile, or already running: no second stream
+                stopCamera = startCamera(this.$refs.cameraVideo, (code) => this.scan(code, this.dialogOpen()), {
+                    onError: () => {
+                        this.closeCamera();
+                        this.say(this.text.camera_error, 'danger');
+                    },
+                });
+            });
+        },
+
+        closeCamera() {
+            stopCamera?.();
+            stopCamera = null;
+            this.cameraOn = false;
         },
 
         /** fetchedAt: the device time a snapshot was fetched in this page session; only then does the skew change. */
@@ -472,12 +504,31 @@ export function till(deps = {}) {
         },
 
         // RCPT-1, M3-7(d): Bluetooth first; cancelled or unsupported opens the print dialog of the receipt page.
+        // The lines print and WhatsApp share (RCPT-2, RCPT-4): an offline sale says "belum terkirim" on both.
+        shareLines() {
+            return receiptLines(this.done.receipt, this.catalog.shop, { unsent: !!this.done.offline });
+        },
+
         print() {
-            printReceipt(receiptLines(this.done.receipt, this.catalog.shop), () => {
+            printReceipt(this.shareLines(), () => {
                 if (!this.done.receipt_url) return this.say(this.text.print_offline, 'warning'); // no receipt page until it syncs
                 const url = `${this.done.receipt_url}?print=1`;
                 if (!window.open(url, '_blank')) window.location.assign(url);
             });
+        },
+
+        /** RCPT-4: opens WhatsApp with the receipt text. Works offline: it is only a link the Kasir taps. */
+        share() {
+            const { url, error } = receiptShare(this.shareLines(), this.$refs.shareNumber.value);
+            this.shareError = !!error;
+            if (error) return;
+            if (!window.open(url, '_blank')) window.location.assign(url);
+            document.getElementById('till-share')?.hidePopover();
+        },
+
+        clearShare() {
+            this.$refs.shareNumber.value = '';
+            this.shareError = false;
         },
 
         newSale() {

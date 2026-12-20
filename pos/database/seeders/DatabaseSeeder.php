@@ -14,6 +14,11 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        // DEMO-1: a demo install seeds the synthetic shop once, into an empty database; it makes the Owner too.
+        if (config('takar.demo') && DemoSeeder::shopIsEmpty()) {
+            $this->call(DemoSeeder::class);
+        }
+
         if (User::where('role', Role::Owner)->exists()) {
             return;
         }
