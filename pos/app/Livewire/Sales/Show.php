@@ -92,10 +92,14 @@ class Show extends Component
 
     public function performReturn(): void
     {
+        // Only the confirm sheet (returnItems) may apply a return.
+        if (! $this->confirmingReturn) {
+            return;
+        }
         $this->confirmingReturn = false;
         $items = [];
         foreach ($this->quantities as $lineId => $quantity) {
-            if ((int) $quantity > 0) {
+            if (is_scalar($quantity) && ctype_digit((string) $quantity) && (int) $quantity > 0) {
                 $items[] = ['sale_item_id' => (int) $lineId, 'quantity' => (int) $quantity];
             }
         }

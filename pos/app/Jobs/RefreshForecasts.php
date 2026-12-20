@@ -39,17 +39,19 @@ class RefreshForecasts implements ShouldQueue
         try {
             $settings = ShopSetting::current();
             $asOf = CarbonImmutable::now();
-            $products = Product::with('supplier')->whereNull('deactivated_at')->orderBy('id')->get()->keyBy('id');
+            $products = Product::with(['supplier', 'units'])->whereNull('deactivated_at')->orderBy('id')->get()->keyBy('id');
 
             $items = [];
             $units = [];
             foreach ($products as $product) {
-                $purchase = $product->purchaseUnit();
-                $units[$product->id] = [$purchase, $purchase->factor === 1 ? $purchase : $product->baseUnit()];
+                // Same as Product::purchaseUnit()/baseUnit(), from the loaded units.
+                $base = $product->units->firstWhere('factor', 1);
+                $purchase = $product->purchase_unit_id ? $product->units->firstWhere('id', $product->purchase_unit_id) : $base;
+                $units[$product->id] = [$purchase, $base];
                 $items[] = [
                     'product_id' => $product->id,
                     'category_id' => $product->category_id,
-                    'weekly_sales' => WeeklySales::forProduct($product, $asOf),
+                    'weekly_sales' => WeeklySales::forProduct($product, $asOf, $settings->time_zone),
                     'on_hand' => $product->stock_on_hand,
                     'on_order' => $product->on_order,
                     'lead_time_days' => $product->supplier?->lead_time_days,

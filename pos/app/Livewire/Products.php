@@ -125,11 +125,27 @@ class Products extends Component
         array_splice($this->units, $index, 1);
     }
 
+    /** Rows come from the client, and the form renders them on every update, so check their shape as they arrive. */
+    public function updatedUnits(): void
+    {
+        $this->normaliseUnits();
+    }
+
+    private function normaliseUnits(): void
+    {
+        $this->units = array_map(
+            // Arrays in the text fields would throw while rendering; barcode stays as sent so its 'string' rule names it.
+            fn (array $row) => array_map(fn ($v) => is_scalar($v) || $v === null ? $v : '', array_intersect_key($row, array_flip(['name', 'factor', 'sell_price'])))
+                + $row + ['id' => null, 'name' => '', 'factor' => '', 'sell_price' => '', 'tiers' => [], 'barcode' => ''],
+            array_values(array_filter($this->units, 'is_array')),
+        );
+    }
+
     public function save(): void
     {
         // $units comes from the client: re-key it so row 0, the base unit, always gets the factor-1 rule, and each
         // unit's tiers so each tier is checked against the one before it.
-        $this->units = array_values($this->units);
+        $this->normaliseUnits();
         foreach ($this->units as $i => $row) {
             $tiers = $row['tiers'] ?? [];
             $this->units[$i]['tiers'] = is_array($tiers) ? array_values($tiers) : $tiers; // not an array: the rules refuse it
@@ -205,6 +221,12 @@ class Products extends Component
             $product->units()->delete();
             $product->delete();
         });
+
+        // The last row of the last page is gone: show the new last page, not an empty one.
+        $last = Product::search((string) $this->search)->paginate(25)->lastPage();
+        if ($this->getPage() > $last) {
+            $this->setPage($last);
+        }
     }
 
     public function activate(int $id): void
@@ -249,7 +271,8 @@ class Products extends Component
                 $this->units[$i]['id'] = $match?->id;
                 $claimed[] = $match?->id;
             }
-            $this->units[$i]['barcode'] = trim((string) $row['barcode']) ?: null;
+            // Not a string: left as sent, so the rules refuse it.
+            $this->units[$i]['barcode'] = is_string($row['barcode']) ? (trim($row['barcode']) ?: null) : $row['barcode'];
         }
     }
 

@@ -53,7 +53,8 @@ class Dashboard extends Component
 
     public function render(SalesReport $report): View
     {
-        $grain = array_key_exists($this->grain, self::WINDOWS) ? $this->grain : 'day';
+        // Written back: a public property shadows the view's $grain, so a crafted ?grain[]= must not survive.
+        $grain = $this->grain = is_string($this->grain) && array_key_exists($this->grain, self::WINDOWS) ? $this->grain : 'day';
         $today = CarbonImmutable::now(ShopSetting::current()->time_zone)->startOfDay();
         $from = match ($grain) {
             'day' => $today->subDays(self::WINDOWS['day'] - 1),
@@ -70,6 +71,8 @@ class Dashboard extends Component
         $weekStart = $today->startOfWeek(CarbonImmutable::MONDAY);
         $lastMonth = $today->startOfMonth()->subMonthNoOverflow();
         $lastMonthTo = $lastMonth->addDays(min($today->day, $lastMonth->daysInMonth) - 1);
+        // Sales not voided on one day: the heatmap of a one-day period holds them all under that weekday.
+        $count = fn (CarbonImmutable $day) => array_sum(array_merge(...$report->hourlyHeatmap(CarbonPeriod::create($day, $day))));
 
         return view('livewire.dashboard', [
             'notices' => $this->notices(),
@@ -82,6 +85,8 @@ class Dashboard extends Component
                     fn (int $p) => __(':percent% from last week', ['percent' => $p]), __('No sales last week to compare with')),
                 $this->kpi(__('This month'), $sum($today->startOfMonth(), $today), $sum($lastMonth, $lastMonthTo),
                     fn (int $p) => __(':percent% from last month', ['percent' => $p]), __('No sales last month to compare with')),
+                $this->kpi(__('Transactions today'), $count($today), $count($today->subWeek()),
+                    fn (int $p) => __(':percent% from the same day last week', ['percent' => $p]), __('No sales on the same day last week to compare with'), money: false),
             ],
             'grain' => $grain,
             'window' => match ($grain) {
@@ -121,13 +126,14 @@ class Dashboard extends Component
             ->mapWithKeys(fn (Product $product) => [$product->id => true])->all();
     }
 
-    /** @return array{label: string, amount: int, previous: int, change: ?int, trend: 'up'|'down'|null, comparison: string} */
-    private function kpi(string $label, int $amount, int $previous, \Closure $changed, string $none): array
+    /** @return array{label: string, money: bool, amount: int, previous: int, change: ?int, trend: 'up'|'down'|null, comparison: string} */
+    private function kpi(string $label, int $amount, int $previous, \Closure $changed, string $none, bool $money = true): array
     {
         $change = Money::changePercent($amount, $previous);
 
         return [
             'label' => $label,
+            'money' => $money,
             'amount' => $amount,
             'previous' => $previous,
             'change' => $change,

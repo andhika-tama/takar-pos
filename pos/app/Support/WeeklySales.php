@@ -22,9 +22,9 @@ final class WeeklySales
      *
      * @return list<int>
      */
-    public static function forProduct(Product $product, CarbonImmutable $asOf): array
+    public static function forProduct(Product $product, CarbonImmutable $asOf, ?string $timeZone = null): array
     {
-        $zone = ShopSetting::current()->time_zone;
+        $zone = $timeZone ?? ShopSetting::current()->time_zone;
         $end = $asOf->setTimezone($zone)->startOfWeek(CarbonImmutable::MONDAY); // the current, incomplete week
         $earliest = $end->subWeeks(self::MAX_WEEKS);
 

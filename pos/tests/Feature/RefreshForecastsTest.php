@@ -18,6 +18,7 @@ use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 use Tests\Concerns\SellsProducts;
@@ -110,6 +111,32 @@ class RefreshForecastsTest extends TestCase
 
             return true;
         });
+    }
+
+    public function test_forecast_input_queries_do_not_grow_per_product_beyond_the_weekly_query(): void
+    {
+        $selects = function (int $extra): int {
+            for ($i = 0; $i < $extra; $i++) {
+                $p = Product::factory()->create();
+                $dus = ProductUnit::factory()->for($p)->create(['name' => 'dus', 'factor' => 12]);
+                $p->update(['purchase_unit_id' => $dus->id]);
+            }
+            Http::fake([self::URL => Http::response(['results' => []])]);
+            $n = 0;
+            DB::listen(function ($q) use (&$n) {
+                if (str_starts_with(strtolower(ltrim($q->sql)), 'select')) {
+                    $n++;
+                }
+            });
+            RefreshForecasts::dispatchSync();
+
+            return $n;
+        };
+
+        $small = $selects(2); // gula + 2 = 3 products
+        $large = $selects(10); // 13 products
+
+        $this->assertLessThanOrEqual(10, $large - $small);
     }
 
     public function test_a_successful_run_stores_one_result_per_product_with_snapshots(): void

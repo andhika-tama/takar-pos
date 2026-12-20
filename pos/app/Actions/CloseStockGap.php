@@ -34,7 +34,7 @@ final class CloseStockGap
             if ($fresh->status !== 'open') {
                 throw ValidationException::withMessages(['counted' => __('This stock gap is already closed.')]);
             }
-            $product = Product::whereKey($fresh->product_id)->lockForUpdate()->firstOrFail();
+            $product = Product::whereKey($fresh->product_id)->lock('for no key update')->firstOrFail();
             $delta = $counted - $product->stock_on_hand;
             if ($delta !== 0) {
                 app(AdjustStock::class)->handle($product, $delta, $reason, $owner);
