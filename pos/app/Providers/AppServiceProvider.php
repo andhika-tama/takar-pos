@@ -3,8 +3,8 @@
 namespace App\Providers;
 
 use App\Enums\Role;
-use App\Livewire\Hooks\KeepTypedProperties;
 use App\Http\Middleware\EnsureUserIsActive;
+use App\Livewire\Hooks\KeepTypedProperties;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;

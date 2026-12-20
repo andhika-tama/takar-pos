@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\Role;
 use App\Livewire\Dashboard;
 use App\Livewire\DayClosing;
 use App\Livewire\Products;
@@ -16,7 +17,9 @@ use App\Models\StockMovement;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\SellsProducts;
+use Tests\Feature\Fixtures\TypedProps;
 use Tests\TestCase;
 
 /** Crafted Livewire input ends in a validation error or a no-op, never a 500. */
@@ -122,5 +125,22 @@ class InputHardeningTest extends TestCase
     public function test_products_unit_sell_price_holds_no_array(): void
     {
         Livewire::actingAs($this->owner)->test(Products::class)->call('create')->set('units.0.sell_price', ['x'])->assertOk();
+    }
+
+    /** @return array<string, array{0: string, 1: mixed}> */
+    public static function typedKinds(): array
+    {
+        return ['int' => ['count', 7], 'float' => ['ratio', 1.5], 'bool' => ['flag', false], 'string' => ['text', ''], 'array' => ['list', []], 'enum' => ['role', Role::Owner]];
+    }
+
+    #[DataProvider('typedKinds')]
+    public function test_null_restores_every_typed_property_kind(string $prop, mixed $expected): void
+    {
+        Livewire::test(TypedProps::class)->set($prop, null)->call('$refresh')->assertOk()->assertSet($prop, $expected);
+    }
+
+    public function test_empty_string_restores_an_int_property(): void
+    {
+        Livewire::test(TypedProps::class)->set('count', '')->call('$refresh')->assertOk()->assertSet('count', 7);
     }
 }

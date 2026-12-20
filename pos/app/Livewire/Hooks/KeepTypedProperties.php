@@ -32,13 +32,17 @@ class KeepTypedProperties extends ComponentHook
                 return;
             }
 
-            $reflection->setValue($this->component, match ($type->getName()) {
+            $value = match ($type->getName()) {
                 'string' => '',
                 'array' => [],
                 'bool' => false,
                 'int', 'float' => $previous ?? 0,
-                default => null,
-            });
+                default => $previous, // no safe empty value: the previous value, which fits the type
+            };
+
+            if ($value !== null) {
+                $reflection->setValue($this->component, $value);
+            }
         };
     }
 }
