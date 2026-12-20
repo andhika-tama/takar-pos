@@ -510,6 +510,7 @@
         'offline' => __('Offline'),
         'status_unsent' => __(':count not sent yet'),
         'status_sending' => __('Sending :count…'),
+        'status_retrying' => __(':count not sent, retrying…'),
         'status_rejected' => __(':count rejected'),
         'status_stale' => __('Data :hours hours old'),
         'status_signin' => __('Sign in again'),

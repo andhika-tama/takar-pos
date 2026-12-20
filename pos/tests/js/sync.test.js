@@ -195,6 +195,16 @@ test('Review Focus 2: 419 pauses the loop for sign-in, keeps every sale, and res
     assert.deepEqual([loop.state, await outbox.oldest()], ['idle', null]);
 });
 
+test('a 5xx head sale counts consecutive failures and resets on success', async () => {
+    await outbox.add(sale('a'));
+    const { fetch } = server({ status: 500 }, { status: 500 }, { status: 500 }, { status: 201 });
+    const seen = [];
+    const { loop } = loopWith(fetch, { onChange: (s, failures) => seen.push([s, failures]) });
+    await loop.wake();
+    assert.deepEqual(seen.filter(([s]) => s === 'retrying'), [['retrying', 1], ['retrying', 2], ['retrying', 3]]);
+    assert.deepEqual(seen.at(-1), ['idle', 0]);
+});
+
 test('401 pauses like 419; signin() from a checkout pauses too', async () => {
     await outbox.add(sale('a'));
     const { fetch, sent } = server({ status: 401 });
@@ -365,4 +375,14 @@ test('the till: the status shows unsent and rejected counts, sign-in, stale data
     assert.deepEqual(status(), ['danger', 'status_rejected · status_unsent']);
     t.syncState = 'signin';
     assert.deepEqual(status(), ['danger', 'status_signin · status_unsent']);
+});
+
+test('the till: a sync that failed 3 times in a row shows a warning, fewer keeps "sending"', () => {
+    const { t } = tillWith({ status: 201 });
+    t.counts = { unsent: 2, rejected: 0 };
+    t.syncState = 'retrying';
+    t.syncFailures = 1;
+    assert.deepEqual([t.status.kind, t.status.text], ['neutral', 'status_sending']);
+    t.syncFailures = 3;
+    assert.deepEqual([t.status.kind, t.status.text], ['warning', 'status_retrying']);
 });

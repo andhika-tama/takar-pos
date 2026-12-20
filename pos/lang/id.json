@@ -484,6 +484,7 @@
     "This field is not accepted.": "Isian ini tidak diterima.",
     ":count not sent yet": ":count belum terkirim",
     "Sending :count…": "Mengirim :count…",
+    ":count not sent, retrying…": ":count belum terkirim, mencoba lagi…",
     ":count rejected": ":count ditolak",
     "Data :hours hours old": "Data :hours jam lalu",
     "Sign in again": "Masuk lagi",

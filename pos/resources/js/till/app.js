@@ -60,6 +60,7 @@ export function till(deps = {}) {
         unsentList: [],
         rejectedList: [],
         dismissing: null, // the key of the rejected sale whose removal is being confirmed
+        syncFailures: 0,
         syncState: 'idle', // idle | sending | retrying | signin (the sync loop)
         persisted: true, // false: the browser refused persistent storage (D16)
         done: null,
@@ -149,8 +150,9 @@ export function till(deps = {}) {
             }
             loop = startSyncLoop({
                 fetch: (...args) => fetch(...args), outbox, url: this.urls.sync, csrf: () => this.urls.csrf,
-                onChange: (state) => {
+                onChange: (state, failures) => {
                     this.syncState = state;
+                    this.syncFailures = failures;
                     this.refreshOutbox();
                 },
                 onSent: (sale) => this.takeOffStock(sale.products), // the snapshot predates it; until the next one, it is gone
@@ -218,6 +220,7 @@ export function till(deps = {}) {
             if (rejected) return { kind: 'danger', icon: 'rejected', text: t.status_rejected.replace(':count', rejected) + tail };
             if (this.staleHours) return { kind: 'warning', icon: 'stale', text: t.status_stale.replace(':hours', this.staleHours) + tail };
             if (!this.online) return { kind: 'warning', icon: 'offline', text: t.offline + tail };
+            if (unsent && this.syncState === 'retrying' && this.syncFailures >= 3) return { kind: 'warning', icon: 'sending', text: t.status_retrying.replace(':count', unsent) };
             if (unsent) return { kind: 'neutral', icon: 'sending', text: t.status_sending.replace(':count', unsent) };
             return { kind: 'online', icon: null, text: t.online };
         },
@@ -522,7 +525,9 @@ export function till(deps = {}) {
             const { url, error } = receiptShare(this.shareLines(), this.$refs.shareNumber.value);
             this.shareError = !!error;
             if (error) return;
-            if (!window.open(url, '_blank')) window.location.assign(url);
+            const w = window.open(url, '_blank');
+            if (w) w.opener = null;
+            else window.location.assign(url);
             document.getElementById('till-share')?.hidePopover();
         },
 

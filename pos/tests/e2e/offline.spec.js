@@ -383,10 +383,27 @@ test('SC-2: 100 sales on 2 devices with 10 network cuts; every sale is recorded 
     for (const { context } of devices) await context.close();
 });
 
+test('RCPT-4: when the browser blocks the new tab, the same tab goes to WhatsApp', async ({ page, context }) => {
+    await page.route('https://wa.me/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: 'wa' }));
+    await page.addInitScript(() => { window.open = () => null; });
+    await signIn(page);
+    await tillReady(page);
+    await context.setOffline(true);
+    await product(page, 'Teh Botol').click();
+    await page.getByRole('button', { name: /^Bayar Rp/ }).click();
+    await page.getByRole('button', { name: 'Uang pas' }).click();
+    await page.getByRole('button', { name: 'Selesaikan' }).click();
+    await expect(page.getByText('Transaksi berhasil')).toBeVisible();
+    await page.getByRole('button', { name: 'Kirim WA' }).first().click();
+    const sheet = page.getByRole('dialog', { name: 'Kirim struk lewat WhatsApp' });
+    await sheet.getByRole('button', { name: 'Kirim WA' }).click();
+    await page.waitForURL(/^https:\/\/wa\.me\//);
+});
+
 test('RCPT-4: an offline sale is shared by WhatsApp with "belum terkirim", and the number is not kept', async ({ page, context }) => {
     const bodies = [];
     page.on('request', (r) => bodies.push(`${r.url()} ${r.postData() ?? ''}`));
-    await page.addInitScript(() => { window.opened = []; window.open = (url) => { window.opened.push(url); return {}; }; }); // captured, not followed
+    await page.addInitScript(() => { window.opened = []; window.win = { opener: 'set' }; window.open = (url) => { window.opened.push(url); return window.win; }; }); // captured, not followed
     await signIn(page);
     await tillReady(page);
     await context.setOffline(true);
@@ -408,6 +425,8 @@ test('RCPT-4: an offline sale is shared by WhatsApp with "belum terkirim", and t
     const [url] = await page.evaluate(() => window.opened);
     expect(url).toMatch(/^https:\/\/wa\.me\/6281234567890\?text=/);
     expect(decodeURIComponent(url)).toContain('belum terkirim');
+    expect(await page.evaluate(() => window.win.opener)).toBeNull(); // the new tab gets no handle back to the till
+    expect(page.url()).toMatch(/\/pos/); // the till stays where it is
     await expect(sheet).toBeHidden();
 
     await page.getByRole('button', { name: 'Kirim WA' }).first().click();

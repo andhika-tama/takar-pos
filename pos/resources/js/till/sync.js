@@ -69,13 +69,14 @@ export function startSyncLoop({
 }) {
     let state = 'idle';
     let wait = FIRST_WAIT;
+    let failures = 0; // consecutive 'retry' answers for the oldest sale
     let again = false;
     let running = null;
     let poke = () => {}; // cuts a backoff wait short when the loop is woken
 
     const set = (next) => {
         state = next;
-        onChange(next);
+        onChange(next, failures);
     };
 
     async function attempt(body) {
@@ -97,6 +98,7 @@ export function startSyncLoop({
         while (state !== 'signin') {
             const sale = await outbox.oldest();
             if (!sale) {
+                failures = 0;
                 set('idle');
                 if (sent) onDrained();
                 return;
@@ -105,15 +107,18 @@ export function startSyncLoop({
             const result = await attempt(sale.body);
             if (result === 'signin') return set('signin');
             if (result === 'retry') {
+                failures++;
                 set('retrying');
                 await Promise.race([sleep(wait), new Promise((resolve) => (poke = resolve))]);
                 wait = Math.min(wait * 2, LAST_WAIT);
             } else if (result === 'sent') {
+                failures = 0;
                 await outbox.markSent(sale.key);
                 onSent(sale);
                 wait = FIRST_WAIT;
                 sent++;
             } else {
+                failures = 0;
                 await outbox.markRejected(sale.key, result.rejected);
             }
         }
