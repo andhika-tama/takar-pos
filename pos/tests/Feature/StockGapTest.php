@@ -50,6 +50,24 @@ class StockGapTest extends TestCase
         $this->unit = $this->stocked(1);
     }
 
+    public function test_close_stock_gap_locks_the_product_for_no_key_update(): void
+    {
+        $this->actingAs($this->owner);
+        $gap = $this->gapOf($this->unit, 3);
+
+        $sql = [];
+        DB::listen(function ($q) use (&$sql) {
+            $sql[] = strtolower($q->sql);
+        });
+        app(CloseStockGap::class)->handle($gap, 4, 'Hitung rak', $this->owner);
+
+        $locks = array_filter($sql, fn ($q) => str_contains($q, 'from "products"') && str_contains($q, 'for '));
+        $this->assertNotEmpty($locks);
+        foreach ($locks as $q) {
+            $this->assertStringContainsString('for no key update', $q);
+        }
+    }
+
     public function test_closing_sets_stock_to_the_count_by_an_adjustment_and_writes_the_audit_entry(): void
     {
         $this->actingAs($this->owner); // the audit entry names the signed-in user
