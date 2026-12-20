@@ -79,7 +79,7 @@ class Promos extends Component
     public function save(SavePromo $savePromo): void
     {
         $percent = function (string $attribute, mixed $value, Closure $fail) {
-            if (! Settings::basisPoints((string) $value)) {
+            if (! is_scalar($value) || ! Settings::basisPoints((string) $value)) {
                 $fail(__('Enter a percentage above 0 and up to 100, such as 10 or 12,5.'));
             }
         };
@@ -91,9 +91,9 @@ class Promos extends Component
             'starts_at' => ['required', 'date_format:'.self::LOCAL_TIME],
             'ends_at' => ['required', 'date_format:'.self::LOCAL_TIME, 'after:starts_at'],
             'product_ids' => ['array'],
-            'product_ids.*' => ['integer'],
+            'product_ids.*' => ['integer', 'exists:products,id'],
             'category_ids' => ['array'],
-            'category_ids.*' => ['integer'],
+            'category_ids.*' => ['integer', 'exists:categories,id'],
         ]);
 
         $zone = ShopSetting::current()->time_zone;

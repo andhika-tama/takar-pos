@@ -53,7 +53,8 @@ class Dashboard extends Component
 
     public function render(SalesReport $report): View
     {
-        $grain = array_key_exists($this->grain, self::WINDOWS) ? $this->grain : 'day';
+        // Written back: a public property shadows the view's $grain, so a crafted ?grain[]= must not survive.
+        $grain = $this->grain = is_string($this->grain) && array_key_exists($this->grain, self::WINDOWS) ? $this->grain : 'day';
         $today = CarbonImmutable::now(ShopSetting::current()->time_zone)->startOfDay();
         $from = match ($grain) {
             'day' => $today->subDays(self::WINDOWS['day'] - 1),

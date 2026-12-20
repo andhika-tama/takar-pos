@@ -312,4 +312,16 @@ class CatalogTest extends TestCase
 
         $this->assertSame(0, ShopSetting::current()->tax_rate_bp);
     }
+
+    public function test_deleting_the_last_row_on_the_last_page_shows_the_previous_page(): void
+    {
+        Product::factory()->count(26)->create();
+        $last = Product::orderBy('name')->get()->last();
+
+        Livewire::actingAs($this->owner)->test(Products::class)
+            ->call('nextPage')->assertSee($last->name)
+            ->call('remove', $last->id)
+            ->assertDontSee('No products yet.')
+            ->assertSee(Product::orderBy('name')->first()->name);
+    }
 }
