@@ -230,6 +230,19 @@ test.describe('SELL-10, SELL-11: the till at 360 px', () => {
         expect(await page.evaluate(() => [document.scrollingElement.scrollTop, document.scrollingElement.scrollHeight <= innerHeight])).toEqual([0, true]);
     });
 
+    test('OFF-11: the short status in the cart header still shows the unsent count', async ({ page, context }) => {
+        await signIn(page);
+        await tillReady(page);
+        await context.setOffline(true);
+        await sell(page, ['Produk 09']);
+        await product(page, 'Produk 09').click();
+        await cartBar(page).click();
+        const figures = page.locator('header [role=status] span[aria-hidden=true]:visible');
+        await expect(figures).toHaveText('1', { useInnerText: true });
+        await context.setOffline(false);
+        await drained(page);
+    });
+
     test('Task 29: the status sheet fits at 360 px', async ({ page, context }) => {
         await signIn(page);
         await tillReady(page);

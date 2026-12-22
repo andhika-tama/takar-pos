@@ -108,7 +108,7 @@
                 <ul data-product-list class="tk-tiles flex flex-col max-sm:gap-0 sm:grid sm:grid-tiles">
                     <template x-for="product in products" :key="product.id">
                         {{-- A row on phones, a tile from 640 px. Two sibling buttons; on the tile the body's ::after makes all of it add the base unit. --}}
-                        <li :class="wide ? ['tk-tile min-w-0', stockLevel(product) === 'out' && 'tk-tile--out', productQty(product.id) && 'tk-tile--incart'] : ['tk-prow', stockLevel(product) === 'out' && 'tk-prow--out']">
+                        <li :class="{ 'tk-tile min-w-0': wide, 'tk-tile--out': wide && stockLevel(product) === 'out', 'tk-tile--incart': wide && productQty(product.id) > 0, 'tk-prow': !wide, 'tk-prow--out': !wide && stockLevel(product) === 'out' }">
                             {{-- An empty product explains itself in a toast. --}}
                             <button type="button" @click="addUnit(product.units[0].id)"
                                 :class="wide ? 'flex min-h-11 min-w-0 flex-1 flex-col gap-2 text-left after:absolute after:inset-0 after:rounded-lg' : 'tk-prow__body min-h-11 justify-center'">

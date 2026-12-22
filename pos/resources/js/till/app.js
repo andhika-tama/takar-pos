@@ -1,6 +1,6 @@
 // The till page (Alpine, bundled with Livewire): products, cart, payment and the finished sale. GET /pos embeds the
 // catalog (#till-catalog) and the translated messages (#till-text); no Indonesian is written here.
-import { createCart, cashSuggestions, parseDiscount, percentText, unitChoices } from './cart.js';
+import { createCart, cashSuggestions, parseDiscount, percentText } from './cart.js';
 import { filterProducts } from './search.js';
 import { angka, rupiah } from './money.js';
 import { receiptLines } from './receipt.js';
@@ -38,6 +38,8 @@ export function till(deps = {}) {
         text: {},
         urls: {}, // data-*-url on the root element
         rev: 0, // the cart lives outside Alpine; this counter tells the view it changed
+        qty: { units: {}, products: {} }, // cart quantities by id, read by every row of the list: stored by changed()
+        priceRev: 0, // list prices follow the catalog and the clock, never the cart: a tap does not redraw every row
         view: 'sell', // sell | cart | pay | done (sell and cart share the screen from 640 px)
         wide: false, // from 640 px: product tiles, with the cart pane beside them
         category: null,
@@ -87,6 +89,7 @@ export function till(deps = {}) {
             window.addEventListener('offline', () => (this.online = false));
             setInterval(() => { // a promo may start or end, and another tab may send or queue sales, while the page is open
                 this.rev++;
+                this.priceRev++;
                 this.refreshOutbox();
             }, 30000);
             setInterval(() => this.online && this.reload(true), 300000); // OFF-11: refresh the data every 5 minutes online
@@ -130,6 +133,7 @@ export function till(deps = {}) {
             if (cart) cart.rebase(catalog.products, options);
             else cart = createCart({ ...options, available: (p) => availableBaseQty(p, this.catalog, unsent.get(p.id) ?? 0), owner: catalog.user.role === 'owner', now: () => new Date(Date.now() + skew) });
             this.catalog = catalog;
+            this.priceRev++;
             this.changed();
         },
 
@@ -237,12 +241,22 @@ export function till(deps = {}) {
         changed() {
             this.rev++;
             this.saleKey = null; // a changed cart is a new sale attempt
+            const units = {};
+            const products = {};
+            for (const l of cart.lines()) {
+                units[l.unit.id] = l.quantity;
+                products[l.product.id] = (products[l.product.id] ?? 0) + l.quantity;
+            }
+            // Written key by key, so only the rows whose count changed are drawn again.
+            for (const [kept, next] of [[this.qty.units, units], [this.qty.products, products]]) {
+                for (const id in kept) if (!(id in next)) delete kept[id];
+                Object.assign(kept, next);
+            }
         },
 
         rupiah,
         receiptNumber,
         angka,
-        unitChoices,
         changeClass,
 
         /** While a sale is in flight, the cart and payment are frozen. */
@@ -272,7 +286,7 @@ export function till(deps = {}) {
             return cart.txDiscount();
         },
         unitPrice(product, unit) {
-            this.rev;
+            this.priceRev;
             return cart.unitPrice(product, unit ?? product.units[0]);
         },
         baseName: (product) => product.units[0].name,
@@ -282,10 +296,10 @@ export function till(deps = {}) {
             return this.view === 'cart' || this.view === 'pay';
         },
         unitQty(unitId) {
-            return this.lines.find((l) => l.unit.id === unitId)?.quantity ?? 0;
+            return this.qty.units[unitId] ?? 0;
         },
         productQty(productId) {
-            return this.lines.reduce((n, l) => (l.product.id === productId ? n + l.quantity : n), 0);
+            return this.qty.products[productId] ?? 0;
         },
         stockLevel(product) {
             if (product.stock_on_hand <= 0) return 'out';

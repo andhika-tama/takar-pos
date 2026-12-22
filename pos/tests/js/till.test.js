@@ -27,3 +27,35 @@ test('stock reads as a quantity, "sisa" when low and "Habis" when gone', () => {
     assert.deepEqual([1000, 5, 0].map((n) => t.stockText(product(1, n))), ['1.000 pcs', 'sisa 5', 'Habis']);
     assert.deepEqual([1000, 5, 0].map((n) => t.stockLevel(product(1, n))), ['ok', 'low', 'out']);
 });
+
+// The list reads the counts for every product, so they are stored when the cart changes, never priced per read.
+const counts = (t) => [t.unitQty(10), t.unitQty(11), t.unitQty(20), t.productQty(1), t.productQty(2)];
+
+test('reading a count does not price the cart', () => {
+    const t = loaded();
+    for (const unit of [10, 11, 20]) t.addUnit(unit);
+    Object.defineProperty(t, 'lines', { get: () => assert.fail('a count priced the cart') });
+    assert.deepEqual(counts(t), [1, 1, 1, 2, 1]);
+});
+
+test('the counts follow add, step, remove, undo, load() without a unit, and complete()', () => {
+    const t = loaded();
+    for (const unit of [10, 11, 20]) t.addUnit(unit);
+    const lineOf = (unit) => t.lines.find((l) => l.unit.id === unit);
+
+    t.step(lineOf(10), 1);
+    assert.deepEqual(counts(t), [2, 1, 1, 3, 1]);
+    t.step(lineOf(20), -1);
+    assert.deepEqual(counts(t), [2, 1, 0, 3, 0]);
+    t.toast.undo();
+    assert.deepEqual(counts(t), [2, 1, 1, 3, 1]);
+
+    const [p1, p2] = t.catalog.products;
+    t.load({ ...t.catalog, products: [{ ...p1, units: [p1.units[0]] }, p2] });
+    assert.deepEqual(counts(t), [2, 0, 1, 2, 1]);
+
+    t.method = 'tunai';
+    t.paid = 100000;
+    t.complete(t.prepare(), { number: 'OFF-1', offline: true });
+    assert.deepEqual(counts(t), [0, 0, 0, 0, 0]);
+});
