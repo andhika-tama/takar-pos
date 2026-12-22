@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\ReceiveStock;
 use App\Livewire\Categories;
 use App\Livewire\Products;
 use App\Livewire\Settings;
@@ -150,6 +151,18 @@ class CatalogTest extends TestCase
         // A refused delete has its own banner; it is nothing to correct in the form.
         $used = Product::factory()->for(Category::factory())->create()->category;
         Livewire::actingAs($this->owner)->test(Categories::class)->call('delete', $used->id)->assertHasErrors('delete')->assertDontSee($line);
+    }
+
+    public function test_a_supplier_with_only_goods_received_says_why_it_has_no_delete_button(): void
+    {
+        $unit = Product::factory()->create()->baseUnit();
+        $supplier = Supplier::factory()->create();
+        $why = 'Ada barang masuk, tidak bisa dihapus';
+        $delete = "confirmDelete({$supplier->id})";
+
+        Livewire::actingAs($this->owner)->test(Suppliers::class)->assertSee($delete)->assertDontSee($why);
+        app(ReceiveStock::class)->handle($supplier, [['product_unit_id' => $unit->id, 'quantity' => 1, 'unit_cost' => 1000]], $this->owner);
+        Livewire::actingAs($this->owner)->test(Suppliers::class)->assertDontSee($delete)->assertSee($why);
     }
 
     public function test_a_supplier_in_use_is_not_deleted(): void

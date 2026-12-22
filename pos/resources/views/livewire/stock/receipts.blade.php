@@ -26,7 +26,8 @@
         </x-banner>
     @endif
 
-    <x-list-form form-first :open="$showForm" :title="__('Record goods received')" class="lg:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
+    {{-- Two columns only from 1440 px: below that a three-digit quantity no longer fits in the line table. --}}
+    <x-list-form form-first :open="$showForm" :title="__('Record goods received')" class="min-[1440px]:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
         <div class="grid gap-4 lg:grid-cols-2">
             <x-select name="supplier_id" :label="__('Supplier')" wire:model="supplier_id">
                 <option value="">{{ __('Choose a supplier') }}</option>
@@ -47,7 +48,7 @@
 
         {{-- UNIT-5: any unit; stock rises by quantity × the unit's size, and the cost per base unit is set. --}}
         <table class="tk-table -mx-5 w-[calc(100%+40px)] max-lg:block lg:table-fixed">
-            <colgroup><col class="w-[44%]"><col class="w-[13%]"><col class="w-[21%]"><col class="w-[14%]"><col class="w-[8%]"></colgroup>
+            <colgroup><col class="w-[38%]"><col class="w-[13%]"><col class="w-[21%]"><col class="w-[18%]"><col class="w-[10%]"></colgroup>
             <thead class="max-lg:hidden">
                 <tr>
                     <th scope="col">{{ __('Product and unit') }}</th>
@@ -78,7 +79,7 @@
                         <td class="lg:[&_label]:sr-only">
                             <x-field :name="'lines.'.$i.'.unit_cost'" :label="__('Cost per unit')" wire:model.live.blur="lines.{{ $i }}.unit_cost" inputmode="numeric" autocomplete="off" class="h-11 font-semibold lg:text-right" />
                         </td>
-                        <td class="r max-lg:flex max-lg:items-center max-lg:gap-2">
+                        <td class="r max-lg:flex max-lg:flex-wrap max-lg:items-center max-lg:gap-x-2">
                             <span class="text-fg-muted lg:hidden">{{ __('Subtotal') }}</span>
                             <b>{{ $subtotals[$i] === null ? '—' : rupiah($subtotals[$i]) }}</b>
                         </td>
@@ -103,7 +104,7 @@
                 <span class="text-body-sm text-fg-muted">{{ __('Total · :count lines', ['count' => angka(count(array_filter($subtotals, fn ($subtotal) => $subtotal !== null)))]) }}</span><br>
                 <span class="text-money-lg font-extrabold">{{ rupiah(array_sum($subtotals)) }}</span>
             </span>
-            <button type="submit" class="tk-btn tk-btn--primary tk-btn--lg max-lg:h-12 max-lg:flex-1 max-lg:px-3 max-lg:text-base">{{ __('Save goods received') }}</button>
+            <button type="submit" class="tk-btn tk-btn--primary tk-btn--lg max-lg:h-12 max-lg:flex-1 max-lg:px-3 max-lg:text-label">{{ __('Save goods received') }}</button>
         </x-slot:footer>
 
         <x-slot:list>

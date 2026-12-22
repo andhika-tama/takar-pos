@@ -29,16 +29,28 @@ final class ClosingDays
         return $sold ? $yesterday : null;
     }
 
-    /** Whether every day from $from to $to has a standing closing. An open end always holds a day without one. */
-    public static function allLocked(?CarbonImmutable $from, ?CarbonImmutable $to): bool
+    /**
+     * CLOSE-2: whether a day from $from to $to still waits for its blind count, so its cash must not show. That is today,
+     * and any day with a sale, whatever its method or cashier and even if voided, without a standing closing. A day
+     * without sales (a holiday) does not wait. An open end counts as waiting. Dates start at midnight in the shop zone.
+     */
+    public static function anyUncounted(?CarbonImmutable $from, ?CarbonImmutable $to): bool
     {
         if (! $from || ! $to) {
-            return false;
+            return true;
         }
 
-        // One standing closing per date at most (day_closings_open_date).
-        return DayClosing::whereNull('reopened_at')->whereBetween('business_date', [$from->toDateString(), $to->toDateString()])->count()
-            === max(0, 1 + (int) round($from->diffInDays($to)));
+        $zone = ShopSetting::current()->time_zone;
+        $today = CarbonImmutable::now($zone)->startOfDay();
+        if ($today->betweenIncluded($from, $to) && DayClosing::where('business_date', $today->toDateString())->whereNull('reopened_at')->doesntExist()) {
+            return true;
+        }
+
+        return DB::table('sales as s')
+            ->where('s.sold_at', '>=', $from->toIso8601String())->where('s.sold_at', '<', $to->addDay()->toIso8601String())
+            ->whereNotExists(fn ($query) => $query->from('day_closings as d')->whereNull('d.reopened_at')
+                ->whereRaw('d.business_date = (s.sold_at AT TIME ZONE ?::text)::date', [$zone]))
+            ->exists();
     }
 
     /**

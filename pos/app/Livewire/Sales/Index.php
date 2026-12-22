@@ -79,7 +79,7 @@ class Index extends Component
 
         return view('livewire.sales.index', [
             'sales' => $sales,
-            'summary' => $this->summary($filtered, ! $byMethod || ClosingDays::allLocked($day($this->from), $day($this->to))),
+            'summary' => $this->summary($filtered, ! $byMethod || ! ClosingDays::anyUncounted($day($this->from), $day($this->to))),
             'range' => $this->rangeLabel($day($this->from), $day($this->to), now($timeZone)->toDateString()),
             'singleDay' => $start && $end && $this->from === $this->to,
             'cashiers' => User::orderBy('name')->get(['id', 'name']),
@@ -89,7 +89,7 @@ class Index extends Component
 
     /**
      * D7: sales not voided and their omzet, net of returns and without tax (as SalesReport). The omzet of one payment
-     * method gives the expected cash away, so it stays null until every day in the range is locked (CLOSE-2).
+     * method gives the expected cash away, so it stays null while a day in the range waits for its count (CLOSE-2).
      *
      * @return array{count: int, omzet: ?int}
      */

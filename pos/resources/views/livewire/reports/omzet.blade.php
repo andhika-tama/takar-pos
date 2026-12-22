@@ -6,6 +6,7 @@
             </a>
         </x-slot:actions>
     </x-page-head>
+    <p class="text-body-sm text-fg-muted lg:hidden">{{ __('Net of voids and returns, without sales tax.') }}</p>
 
     <div class="flex flex-wrap items-center gap-3">
         <div class="tk-seg" role="group" aria-label="{{ __('Period') }}">

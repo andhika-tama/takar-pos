@@ -79,7 +79,7 @@
     "Latest receipts": "Barang masuk terakhir",
     "Lead time not set": "Lead time belum diisi",
     "Ledger sum": "Jumlah buku stok",
-    "Low stock": "Stok menipis",
+    "Low stock": "Menipis",
     "Low stock from, in :unit": "Stok menipis mulai (dalam :unit)",
     "Main menu": "Menu utama",
     "More": "Lainnya",
@@ -231,7 +231,7 @@
     "Write why the closing is reopened.": "Tulis alasan tutup kasir dibuka kembali.",
     "This closing is already reopened.": "Tutup kasir ini sudah dibuka kembali.",
     "Day closing": "Tutup kasir",
-    "Back to selling": "Kembali ke penjualan",
+    "Back to selling": "Kembali berjualan",
     "Opening float": "Modal awal",
     "Counted cash": "Uang di laci (dihitung)",
     "QRIS total in the merchant app (optional)": "Total QRIS di aplikasi merchant (opsional)",
@@ -895,5 +895,8 @@
     "The shop name is filled in.": "Nama toko sudah diisi.",
     ":range: :count transactions. Omzet per payment method appears after day closing.": ":range: :count transaksi. Omzet per cara bayar tampil setelah tutup kasir.",
     "Omzet per payment method appears after day closing.": "Omzet per cara bayar tampil setelah tutup kasir.",
-    "A return or void made later is counted here on the day it was made, so an amount can differ from Reports.": "Retur atau pembatalan yang dibuat belakangan dihitung di sini pada hari dibuatnya, jadi angkanya bisa berbeda dengan Laporan."
+    "A return or void made later is counted here on the day it was made, so an amount can differ from Reports.": "Retur atau pembatalan yang dibuat belakangan dihitung di sini pada hari dibuatnya, jadi angkanya bisa berbeda dengan Laporan.",
+    "Has goods received, cannot be deleted": "Ada barang masuk, tidak bisa dihapus",
+    "Create all": "Buat semua",
+    "Show": "Tampilkan"
 }

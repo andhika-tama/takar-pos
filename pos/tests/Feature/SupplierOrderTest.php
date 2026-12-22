@@ -216,7 +216,7 @@ class SupplierOrderTest extends TestCase
             ->assertSee('Indomie Goreng')->assertDontSee('Teh Botol')->assertSee('1 dus (24)')->assertSee('Rp24.000')
             // The closed draft: name, products and estimate only.
             ->assertSee('B Supplier')->assertSee('1 produk · Rp24.000')
-            ->call('select', $b->id)->assertSee('Teh Botol')->assertDontSee('Indomie Goreng')->assertSee('2 dus (48)');
+            ->call('select', $b->id)->assertDispatched('draft-opened')->assertSee('Teh Botol')->assertDontSee('Indomie Goreng')->assertSee('2 dus (48)');
     }
 
     // D16: the five latest ordered orders, newest first; drafts are not among them.

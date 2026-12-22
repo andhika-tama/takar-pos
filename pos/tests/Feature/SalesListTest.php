@@ -286,6 +286,36 @@ class SalesListTest extends TestCase
         $shown($list->set('method', 'transfer'), 4, 10 * 1234); // no real method, no split
     }
 
+    /** A holiday (no sale, no closing) must not hide the range for ever; a day with any sale of any method does until it is closed. */
+    public function test_a_day_without_sales_does_not_hide_the_omzet_of_one_payment_method_but_an_unclosed_selling_day_does(): void
+    {
+        $sellOn = function (string $date, int $quantity, string $method = 'tunai'): Sale {
+            $this->travelTo(CarbonImmutable::parse("$date 23:30", 'Asia/Jakarta'));
+            $payment = $method === 'qris' ? ['payment' => ['method' => 'qris', 'confirmed' => true]] : [];
+
+            return $this->sell($this->kasir, [[$this->product->baseUnit()->refresh(), $quantity]], $payment);
+        };
+        $sellOn('2026-12-07', 1);
+        $this->close('2026-12-07');
+        $sellOn('2026-12-09', 2); // the 8th is a holiday
+        $this->close('2026-12-09');
+        $summary = fn (string $from, string $to, $cashier = '') => Livewire::actingAs($this->owner)->test(Index::class)
+            ->set('method', 'tunai')->set('cashier', $cashier)->set('from', $from)->set('to', $to)->viewData('summary');
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-14 08:00', 'Asia/Jakarta'));
+        $this->assertSame(['count' => 2, 'omzet' => 3000], $summary('2026-12-07', '2026-12-13'));
+        $this->assertSame(['count' => 2, 'omzet' => null], $summary('2026-12-07', '2026-12-14')); // today, still without a sale
+
+        $qris = $sellOn('2026-12-10', 1, 'qris');
+        $this->travelTo(CarbonImmutable::parse('2026-12-14 08:00', 'Asia/Jakarta'));
+        $this->assertSame(['count' => 2, 'omzet' => null], $summary('2026-12-07', '2026-12-13'));
+        $this->assertSame(['count' => 0, 'omzet' => null], $summary('2026-12-07', '2026-12-13', $this->owner->id)); // another cashier's sale blocks too
+        app(CorrectSale::class)->void($qris, 'Salah input', $this->owner);
+        $this->assertSame(['count' => 2, 'omzet' => null], $summary('2026-12-07', '2026-12-13')); // a voided sale is still a selling day
+        $this->close('2026-12-10');
+        $this->assertSame(['count' => 2, 'omzet' => 3000], $summary('2026-12-07', '2026-12-13'));
+    }
+
     public function test_list_filters_by_payment_and_shows_what_is_left_of_a_returned_sale(): void
     {
         ['kept' => $kept, 'returned' => $returned, 'qris' => $qris] = $this->voidedAndReturned();

@@ -191,6 +191,15 @@ class StockGapTest extends TestCase
         $this->assertSame(4, $this->unit->product->refresh()->stock_on_hand);
     }
 
+    public function test_only_the_first_open_gap_has_a_primary_button(): void
+    {
+        $this->gapOf($this->unit, 3);
+        $this->gapOf($this->stocked(1), 2);
+
+        $html = Livewire::actingAs($this->owner)->test(StockGaps::class)->html();
+        $this->assertSame([1, 1], [substr_count($html, 'tk-btn--primary'), substr_count($html, 'tk-btn--secondary')]);
+    }
+
     public function test_an_action_error_shows_under_that_gaps_counted_field(): void
     {
         $gap = $this->gapOf($this->unit, 3);

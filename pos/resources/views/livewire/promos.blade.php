@@ -18,6 +18,7 @@
                     </button>
                 </x-slot:actions>
             </x-page-head>
+            <p class="text-body-sm text-fg-muted lg:hidden">{{ __('Times are in :zone. A promo item cannot get an item discount at the till.', ['zone' => $zoneName]) }}</p>
 
             @error('promo')
                 <x-banner :tone="'danger'">{{ $message }}</x-banner>
@@ -31,7 +32,7 @@
             @else
                 <div class="tk-seg grid grid-cols-2 self-stretch sm:inline-flex sm:self-start" role="group" aria-label="{{ __('Filter') }}">
                     @foreach (['' => __('All'), 'running' => __('Running'), 'scheduled' => __('Scheduled'), 'ended' => __('Over')] as $key => $label)
-                        <button type="button" wire:click="$set('status', '{{ $key }}')" aria-pressed="{{ $status === $key ? 'true' : 'false' }}">{{ $label }} · {{ angka($counts[$key]) }}</button>
+                        <button type="button" wire:key="status-{{ $key }}" wire:click="$set('status', '{{ $key }}')" aria-pressed="{{ $status === $key ? 'true' : 'false' }}">{{ $label }} · {{ angka($counts[$key]) }}</button>
                     @endforeach
                 </div>
 
@@ -41,6 +42,7 @@
                         <p class="px-5 pb-5 text-body text-fg-muted">{{ __('No promo with this status.') }}</p>
                     @else
                         {{-- Stacked rows on phones, a real table from 1024 px. --}}
+                        <div class="relative overflow-x-auto">
                         <table class="tk-table max-lg:block">
                             <thead class="max-lg:hidden">
                                 <tr>
@@ -102,6 +104,7 @@
                                 @endforeach
                             </tbody>
                         </table>
+                        </div>
                     @endif
                 </section>
             @endif
@@ -224,7 +227,7 @@
                         @else
                             <ul>
                                 @foreach ($preview['rows'] as $row)
-                                    <li class="flex justify-between gap-3 border-t border-line py-2.5">
+                                    <li wire:key="preview-{{ $loop->index }}" class="flex justify-between gap-3 border-t border-line py-2.5">
                                         <span class="min-w-0">
                                             <b class="block font-semibold">{{ $row['name'] }}</b>
                                             <span class="text-body-sm text-fg-muted">{{ __('margin :before → :after', [
@@ -260,7 +263,7 @@
             </div>
 
             {{-- On phones the save button stays above the bottom menu. --}}
-            <div class="sticky -bottom-4 z-10 -mx-4 mt-auto -mb-4 flex flex-wrap gap-2.5 border-t border-line bg-surface px-4 py-3 lg:hidden">
+            <div class="sticky -bottom-4 z-10 -mx-4 mt-auto -mb-4 flex flex-wrap gap-2.5 border-t border-line bg-surface px-4 pt-3 pb-6 lg:hidden">
                 <x-phone-form-errors />
                 <button type="button" wire:click="cancel" class="tk-btn tk-btn--secondary">{{ __('Cancel') }}</button>
                 <button type="submit" form="promo-form" class="tk-btn tk-btn--primary flex-1">{{ __('Save promo') }}</button>

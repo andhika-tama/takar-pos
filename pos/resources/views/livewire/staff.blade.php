@@ -8,7 +8,7 @@
     </x-page-head>
 
     <x-list-form :open="$showForm" :editing="(bool) $editingId" :title="$editingId ? __('Edit kasir') : __('Add kasir')"
-        class="lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
+        class="xl:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
         <x-slot:list>
             <section class="tk-card overflow-hidden">
                 @if ($kasirs->isEmpty())

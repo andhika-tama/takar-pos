@@ -1,4 +1,5 @@
-<div class="flex flex-col gap-6">
+{{-- Opening another draft removes the button that was pressed, so focus moves into the draft. --}}
+<div class="flex flex-col gap-6" x-data x-on:draft-opened="$nextTick(() => $el.querySelector('#supplier-name')?.focus())">
     <x-page-head :title="__('Restock')" :sub="__('Drafts come from the restock advice. Send one to the supplier on WA, then mark it as ordered.')" />
 
     @if ($orders->isEmpty())
@@ -26,7 +27,7 @@
                 <div class="flex flex-wrap items-center gap-3 px-5 py-4 lg:col-span-2">
                     <span class="tk-attn__icon tk-attn__icon--primary"><x-icon.truck class="ic-sm" /></span>
                     <div class="min-w-50 flex-1">
-                        <h2 id="supplier-name" class="tk-card__title">{{ $supplier->name }} <span class="tk-badge tk-badge--neutral">{{ __('Draft') }}</span></h2>
+                        <h2 id="supplier-name" tabindex="-1" class="tk-card__title">{{ $supplier->name }} <span class="tk-badge tk-badge--neutral">{{ __('Draft') }}</span></h2>
                         <p class="text-body-sm text-fg-muted">
                             {{ $supplier->whatsapp ? __('WA :number', ['number' => \App\Rules\WhatsAppNumber::local($supplier->whatsapp)]) : __('No WhatsApp number') }}
                             · {{ __('minimum :count purchase units per product', ['count' => angka($supplier->min_order_qty)]) }}
@@ -51,10 +52,10 @@
                                 </div>
                                 <div class="tk-stepper">
                                     <button type="button" wire:click="setQuantity({{ $item->id }}, {{ $item->quantity - 1 }})" @disabled($atMin)
-                                        aria-label="{{ __('Decrease quantity') }}" class="disabled:opacity-40"><x-icon.minus class="ic-sm" /></button>
+                                        aria-label="{{ __('Decrease quantity of :name', ['name' => $item->productUnit->product->name]) }}" class="disabled:opacity-40"><x-icon.minus class="ic-sm" /></button>
                                     <output class="min-w-24 text-body-sm font-bold">{{ angka($item->quantity) }} {{ $item->productUnit->name }}{{ $item->productUnit->factor > 1 ? ' ('.angka($item->quantity * $item->productUnit->factor).')' : '' }}</output>
                                     <button type="button" wire:click="setQuantity({{ $item->id }}, {{ $item->quantity + 1 }})"
-                                        aria-label="{{ __('Increase quantity') }}"><x-icon.plus class="ic-sm" /></button>
+                                        aria-label="{{ __('Increase quantity of :name', ['name' => $item->productUnit->product->name]) }}"><x-icon.plus class="ic-sm" /></button>
                                 </div>
                             </li>
                         @endforeach
@@ -73,7 +74,7 @@
 
                 {{-- Stuck above the bottom menu on phones (-bottom-4 cancels the page's padding). Without a valid number
                      Salin is the primary button. --}}
-                <div class="sticky -bottom-4 z-10 flex gap-2 border-t border-line bg-surface px-5 py-3 pb-safe lg:static lg:col-start-2 lg:row-start-3 lg:border-t-0 lg:border-l lg:bg-canvas">
+                <div class="sticky -bottom-4 z-10 flex gap-2 border-t border-line bg-surface px-5 pt-3 pb-6 lg:static lg:pb-3 lg:col-start-2 lg:row-start-3 lg:border-t-0 lg:border-l lg:bg-canvas">
                     @if ($waNumber)
                         <button type="button" wire:key="send-{{ md5($orderJson) }}" data-wa-number="{{ $waNumber }}" data-wa-order="{{ $orderJson }}"
                             class="tk-btn tk-btn--primary max-lg:flex-1">

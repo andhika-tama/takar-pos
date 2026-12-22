@@ -192,7 +192,7 @@
         <x-confirm-sheet :title="__('Return items from :number?', ['number' => $sale->number])" :confirm="__('Return items')" action="performReturn">
             <ul class="divide-y divide-line tabular-nums">
                 @foreach ($preview['lines'] as $line)
-                    <li class="flex justify-between gap-3 py-2">
+                    <li wire:key="refund-{{ $line['item']->id }}" class="flex justify-between gap-3 py-2">
                         <span>{{ $line['item']->product_name }} × {{ angka($line['quantity']) }} {{ $line['item']->unit_name }}</span>
                         <span class="shrink-0">{{ rupiah($line['refund']) }}</span>
                     </li>

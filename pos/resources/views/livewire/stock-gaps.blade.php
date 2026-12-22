@@ -35,7 +35,8 @@
                         <div class="min-w-0 lg:flex-1">
                             <x-field :name="'reasons.'.$gap->id" :label="__('Reason')" wire:model="reasons.{{ $gap->id }}" :placeholder="__('e.g. old stock was never recorded')" autocomplete="off" />
                         </div>
-                        <button type="submit" class="tk-btn tk-btn--primary">{{ __('Close gap') }}</button>
+                        {{-- One primary per screen: the oldest open gap. --}}
+                        <button type="submit" class="tk-btn {{ $loop->first ? 'tk-btn--primary' : 'tk-btn--secondary' }}">{{ __('Close gap') }}</button>
                     </form>
                 </li>
             @endforeach

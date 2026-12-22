@@ -12,7 +12,8 @@
     {{-- Stacked rows on phones, a real table from 1024 px. --}}
     <section class="tk-card overflow-hidden max-lg:-mx-4 max-lg:rounded-none max-lg:border-x-0">
         <div class="tk-card__head"><h2 class="tk-card__title">{{ __('Last 7 days') }}</h2></div>
-        <table class="tk-table max-lg:block">
+        <div class="relative overflow-x-auto">
+        <table class="tk-table max-lg:block lg:max-xl:[&_td]:px-2 lg:max-xl:[&_th]:px-2">
             <thead class="sr-only lg:not-sr-only">
                 <tr>
                     <th scope="col">{{ __('Date') }}</th>
@@ -27,7 +28,7 @@
                 @foreach ($days as ['date' => $date, 'closing' => $closing, 'totals' => $totals])
                     @php($key = $date->toDateString())
                     <tr wire:key="day-{{ $key }}" class="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 px-4 py-3 max-lg:border-t max-lg:border-line lg:table-row lg:p-0">
-                        <td class="max-lg:border-0 max-lg:p-0 lg:whitespace-nowrap">
+                        <td class="max-lg:border-0 max-lg:p-0 xl:whitespace-nowrap">
                             <b id="day-{{ $key }}">{{ $date->translatedFormat('l j M') }}</b>
                             @if ($closing)
                                 <span class="block text-body-sm text-fg-muted lg:hidden">{{ $closing->countedBy->name }} · {{ $closing->closedTime() }}</span>
@@ -59,6 +60,7 @@
                 @endforeach
             </tbody>
         </table>
+        </div>
         <p class="border-t border-line px-4 py-3 text-body-sm text-fg-muted lg:px-5">{{ __('A return or void made later is counted here on the day it was made, so an amount can differ from Reports.') }}</p>
     </section>
 

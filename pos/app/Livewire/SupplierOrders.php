@@ -40,6 +40,7 @@ class SupplierOrders extends Component
     {
         $this->cancel();
         $this->supplierId = $supplierId;
+        $this->dispatch('draft-opened');
     }
 
     public function setQuantity(int $itemId, mixed $quantity): void

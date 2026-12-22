@@ -12,7 +12,7 @@
     @enderror
 
     <x-list-form :open="$showForm" :editing="(bool) $editingId" :title="$editingId ? __('Edit supplier') : __('Add supplier')"
-        class="lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
+        class="xl:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
         <x-slot:list>
             <section class="tk-card overflow-hidden">
                 @if ($suppliers->isEmpty())
@@ -20,8 +20,7 @@
                 @else
                     <div class="tk-card__head"><h2 class="tk-card__title">{{ __(':count suppliers', ['count' => angka($suppliers->count())]) }}</h2></div>
                     {{-- Stacked rows on phones, a real table from 1024 px. --}}
-                    <table class="tk-table max-lg:block lg:table-fixed">
-                        <colgroup class="max-lg:hidden"><col class="w-[27%]"><col class="w-[24%]"><col class="w-[12%]"><col class="w-[15%]"><col class="w-[10%]"><col class="w-[12%]"></colgroup>
+                    <table class="tk-table max-lg:block">
                         <thead class="max-lg:hidden">
                             <tr>
                                 <th scope="col">{{ __('Supplier') }}</th>
@@ -35,7 +34,13 @@
                         <tbody class="max-lg:block">
                             @foreach ($suppliers as $supplier)
                                 <tr wire:key="supplier-{{ $supplier->id }}" class="max-lg:flex max-lg:flex-wrap max-lg:items-center max-lg:gap-x-3 max-lg:border-t max-lg:border-line max-lg:px-5 max-lg:py-2 *:max-lg:border-0 *:max-lg:p-0">
-                                    <td class="font-semibold max-lg:min-w-0 max-lg:flex-1">{{ $supplier->name }}</td>
+                                    <td class="max-lg:min-w-0 max-lg:flex-1">
+                                        <span class="block font-semibold">{{ $supplier->name }}</span>
+                                        {{-- Why there is no delete button, when the product count does not say it. --}}
+                                        @if ($supplier->products_count === 0 && $supplier->purchase_receipts_exists)
+                                            <span class="block text-body-sm text-fg-muted">{{ __('Has goods received, cannot be deleted') }}</span>
+                                        @endif
+                                    </td>
                                     <td class="max-lg:order-2 max-lg:basis-full max-lg:text-body-sm max-lg:text-fg-muted">{{ $supplier->whatsapp ? \App\Rules\WhatsAppNumber::local($supplier->whatsapp) : __('No WhatsApp number') }}</td>
                                     <td class="max-lg:order-3 max-lg:text-body-sm max-lg:text-fg-muted">{{ $supplier->lead_time_days === null ? __('Lead time not set') : __(':days days', ['days' => $supplier->lead_time_days]) }}</td>
                                     <td class="max-lg:order-3 max-lg:text-body-sm max-lg:text-fg-muted"><span class="lg:hidden">{{ __('Min.') }}</span> {{ angka($supplier->min_order_qty) }}</td>

@@ -41,6 +41,7 @@
                 <p class="px-5 pb-5 text-body text-fg-muted">{{ __('No stock movements yet.') }}</p>
             @else
                 {{-- Stacked rows on phones, a real table from 1024 px. --}}
+                <div class="relative overflow-x-auto">
                 <table class="tk-table max-lg:block">
                     <thead class="max-lg:hidden">
                         <tr>
@@ -70,6 +71,7 @@
                         @endforeach
                     </tbody>
                 </table>
+                </div>
             @endif
         </section>
 

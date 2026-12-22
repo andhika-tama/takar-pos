@@ -64,7 +64,7 @@
                             </div>
                         @endforeach
                     </div>
-                    <p class="mt-3.5 text-body-sm text-fg-muted max-lg:hidden">{{ __('Figures are net of voids and returns and exclude tax.') }} {{ __('Today is counted up to :time.', ['time' => $time]) }}</p>
+                    <p class="text-body-sm text-fg-muted max-lg:px-4 max-lg:pb-4 lg:mt-3.5">{{ __('Figures are net of voids and returns and exclude tax.') }} {{ __('Today is counted up to :time.', ['time' => $time]) }}</p>
                 </div>
             </section>
 

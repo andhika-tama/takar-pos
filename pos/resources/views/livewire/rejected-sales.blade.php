@@ -1,4 +1,5 @@
-<div class="flex flex-col gap-4 lg:gap-6">
+{{-- The typed notes live here, not in the cards: a filter or page change removes the cards. --}}
+<div class="flex flex-col gap-4 lg:gap-6" x-data="{ notes: {} }">
     <x-page-head :title="__('Sales')" />
 
     <x-banner>
@@ -18,7 +19,7 @@
         <ul class="flex flex-col gap-4">
             @foreach ($rejections as $row)
                 @php($summary = $summaries[$row->id])
-                <li wire:key="rejected-{{ $row->id }}" class="tk-card overflow-hidden" x-data="{ note: '' }">
+                <li wire:key="rejected-{{ $row->id }}" class="tk-card overflow-hidden">
                     <div class="flex flex-wrap items-center gap-3 px-4 py-4 lg:px-5">
                         <span class="tk-attn__icon tk-attn__icon--danger"><x-icon.circle-x class="ic-sm" /></span>
                         <div class="min-w-55 flex-1">
@@ -48,7 +49,7 @@
                             </thead>
                             <tbody class="max-lg:block">
                                 @foreach ($summary['items'] as $item)
-                                    <tr class="flex flex-wrap items-baseline gap-x-3 border-line px-4 py-3 max-lg:border-t lg:table-row lg:p-0">
+                                    <tr wire:key="rejected-{{ $row->id }}-{{ $loop->index }}" class="flex flex-wrap items-baseline gap-x-3 border-line px-4 py-3 max-lg:border-t lg:table-row lg:p-0">
                                         <td class="font-semibold max-lg:w-full max-lg:border-0 max-lg:p-0">{{ $item['name'] }}</td>
                                         <td class="max-lg:border-0 max-lg:p-0">{{ $item['quantity'] }}</td>
                                         <td class="r max-lg:ml-auto max-lg:border-0 max-lg:p-0">{{ $item['subtotal'] === null ? '—' : angka($item['subtotal']) }}</td>
@@ -68,10 +69,10 @@
                             </div>
                         @else
                             <div class="min-w-70 flex-1">
-                                <x-field :name="'note-'.$row->id" :label="__('Note (optional)')" :placeholder="__('e.g. money received, stock fixed with a count')" x-model="note" maxlength="200" autocomplete="off" />
+                                <x-field :name="'note-'.$row->id" :label="__('Note (optional)')" :placeholder="__('e.g. money received, stock fixed with a count')" x-model="notes[{{ $row->id }}]" maxlength="200" autocomplete="off" />
                             </div>
                             {{-- One primary per screen: the newest open card. --}}
-                            <button type="button" @click="$wire.note = note; $wire.confirmResolve({{ $row->id }})"
+                            <button type="button" @click="$wire.note = notes[{{ $row->id }}] ?? ''; $wire.confirmResolve({{ $row->id }})"
                                 class="tk-btn max-lg:w-full {{ $loop->first ? 'tk-btn--primary' : 'tk-btn--secondary' }}">
                                 <x-icon.check class="ic-sm" />{{ __('Mark it handled') }}
                             </button>

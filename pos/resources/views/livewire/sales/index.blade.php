@@ -10,8 +10,12 @@
     </x-page-head>
 
     <div id="sales-filters" class="grid grid-cols-2 items-end gap-3 lg:flex lg:flex-wrap" :class="filters || 'max-lg:hidden'">
-        <div class="lg:w-40"><x-field name="from" type="date" :label="__('From')" wire:model.live="from" /></div>
-        <div class="lg:w-40"><x-field name="to" type="date" :label="__('Until')" wire:model.live="to" /></div>
+        {{-- A form, not wire:model.live: a date typed on the keyboard passes through years like 0002 first. --}}
+        <form wire:submit="$refresh" class="col-span-2 grid grid-cols-2 items-end gap-3 lg:flex">
+            <div class="lg:w-40"><x-field name="from" type="date" :label="__('From')" wire:model="from" /></div>
+            <div class="lg:w-40"><x-field name="to" type="date" :label="__('Until')" wire:model="to" /></div>
+            <button type="submit" class="tk-btn tk-btn--secondary max-lg:col-span-2">{{ __('Show') }}</button>
+        </form>
         <div class="col-span-2 lg:w-45">
             <x-select name="cashier" :label="__('Cashier')" wire:model.live="cashier">
                 <option value="">{{ __('All cashiers') }}</option>
@@ -47,7 +51,7 @@
     @else
         {{-- Stacked rows on phones, a real table from 1024 px. The number's link covers the whole row. --}}
         <div class="tk-card overflow-hidden max-lg:-mx-4 max-lg:rounded-none max-lg:border-x-0">
-            <div class="overflow-x-auto">
+            <div class="relative overflow-x-auto">
                 <table class="tk-table max-lg:block">
                     <thead class="sr-only lg:not-sr-only">
                         <tr>

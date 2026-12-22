@@ -47,7 +47,8 @@
         @else
             {{-- Stacked rows on phones, a real table from 1024 px. The name's button covers the whole row. --}}
             <div class="tk-card overflow-hidden max-lg:-mx-4 max-lg:-mt-4 max-lg:rounded-none max-lg:border-x-0">
-                <div class="overflow-x-auto">
+                {{-- relative: screen-reader texts are absolute and would otherwise widen the page past this scroller. --}}
+                <div class="relative overflow-x-auto">
                     <table class="tk-table max-lg:block">
                         <thead class="sr-only lg:not-sr-only">
                             <tr>
@@ -144,7 +145,8 @@
                 </x-slot:actions>
             </x-page-head>
 
-            <div class="grid items-start gap-4 {{ $editing ? 'lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]' : '' }}">
+            {{-- Two columns only from 1440 px: below that the unit names, contents and prices no longer fit in the table. --}}
+            <div class="grid grid-cols-1 items-start gap-4 {{ $editing ? 'min-[1440px]:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]' : '' }}">
                 <form id="product-form" wire:submit="save" x-data="{ tierUnit: 0 }" class="flex min-w-0 flex-col gap-4">
                     <section class="tk-card overflow-hidden">
                         <div class="tk-card__head"><h2 class="tk-card__title">{{ __('Basic info') }}</h2></div>
@@ -189,7 +191,7 @@
                     <section class="tk-card overflow-hidden">
                         <div class="tk-card__head"><h2 class="tk-card__title">{{ __('Units and prices') }}</h2></div>
                         <table class="tk-table max-lg:block lg:table-fixed">
-                            <colgroup><col class="w-[21%]"><col class="w-[15%]"><col class="w-[22%]"><col class="w-[22%]"><col class="w-[12%]"><col class="w-[8%]"></colgroup>
+                            <colgroup><col class="w-[20%]"><col class="w-[15%]"><col class="w-[22%]"><col class="w-[21%]"><col class="w-[12%]"><col class="w-[10%]"></colgroup>
                             <thead class="max-lg:hidden">
                                 <tr>
                                     <th scope="col">{{ __('Unit') }}</th>
@@ -301,7 +303,7 @@
                                 @enderror
                                 @if ($tierCount($unit))
                                     <table class="tk-table max-lg:block lg:table-fixed">
-                                        <colgroup><col class="w-[34%]"><col class="w-[26%]"><col class="w-[14%]"><col class="w-[18%]"><col class="w-[8%]"></colgroup>
+                                        <colgroup><col class="w-[33%]"><col class="w-[26%]"><col class="w-[14%]"><col class="w-[17%]"><col class="w-[10%]"></colgroup>
                                         <thead class="max-lg:hidden">
                                             <tr>
                                                 <th scope="col">{{ __('Quantity') }}</th>
@@ -419,7 +421,7 @@
             @endif
 
             {{-- On phones the save button stays above the bottom menu. --}}
-            <div class="sticky -bottom-4 z-10 -mx-4 mt-auto -mb-4 flex flex-wrap gap-2.5 border-t border-line bg-surface px-4 py-3 lg:hidden">
+            <div class="sticky -bottom-4 z-10 -mx-4 mt-auto -mb-4 flex flex-wrap gap-2.5 border-t border-line bg-surface px-4 pt-3 pb-6 lg:hidden">
                 <x-phone-form-errors />
                 <button type="button" wire:click="cancel" class="tk-btn tk-btn--secondary">{{ __('Cancel') }}</button>
                 <button type="submit" form="product-form" class="tk-btn tk-btn--primary flex-1">{{ __('Save') }}</button>

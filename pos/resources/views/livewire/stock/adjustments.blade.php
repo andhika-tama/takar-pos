@@ -8,7 +8,7 @@
     </x-page-head>
 
     @php($unitName = $selected?->units->first()->name ?? 'pcs')
-    <x-list-form form-first :open="$showForm" :title="__('Adjust stock')" class="lg:grid-cols-2">
+    <x-list-form form-first :open="$showForm" :title="__('Adjust stock')" class="xl:grid-cols-2">
         <x-product-search :capped="$capped" />
 
         <div class="flex flex-col gap-1.5">

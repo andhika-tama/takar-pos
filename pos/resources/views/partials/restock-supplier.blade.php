@@ -1,6 +1,6 @@
 {{-- Products to order: a table from 1024 px, stacked rows below. A second row under each product keeps the reason, the
      forecast and the 4-week average in view (RST-2, RST-4, RST-7). Without a supplier there is nothing to set. --}}
-<table class="tk-table max-lg:block lg:table-fixed">
+<table class="tk-table max-lg:block xl:table-fixed">
     <colgroup class="max-lg:hidden"><col class="w-[27%]"><col class="w-[10%]"><col class="w-[10%]"><col class="w-[19%]"><col class="w-[22%]"><col class="w-[12%]"></colgroup>
     <thead class="max-lg:hidden">
         <tr>

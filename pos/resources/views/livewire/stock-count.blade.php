@@ -64,14 +64,14 @@
                                 <div class="flex flex-wrap items-center justify-between gap-3">
                                     <span class="text-body-sm text-primary-strong">{{ $recorded }}</span>
                                     <div class="tk-stepper">
-                                        <button type="button" wire:click="step({{ $line->product_id }}, -1)" aria-label="{{ __('Remove') }}" {{ $line->counted ? '' : 'disabled' }}>
+                                        <button type="button" wire:click="step({{ $line->product_id }}, -1)" aria-label="{{ __('Decrease quantity of :name', ['name' => $line->product->name]) }}" {{ $line->counted ? '' : 'disabled' }}>
                                             <x-icon.minus class="ic-sm" />
                                         </button>
                                         <input type="text" inputmode="numeric" autocomplete="off" value="{{ $line->counted }}" wire:key="counted-{{ $line->id }}-{{ $line->counted }}"
                                             aria-label="{{ __('Counted quantity of :name', ['name' => $line->product->name]) }}"
                                             wire:change="setCount({{ $line->product_id }}, $event.target.value)"
                                             class="h-full w-20 text-center text-money-md">
-                                        <button type="button" wire:click="step({{ $line->product_id }}, 1)" aria-label="{{ __('Add') }}">
+                                        <button type="button" wire:click="step({{ $line->product_id }}, 1)" aria-label="{{ __('Increase quantity of :name', ['name' => $line->product->name]) }}">
                                             <x-icon.plus class="ic-sm" />
                                         </button>
                                     </div>
@@ -118,7 +118,7 @@
                 <p class="text-fg-muted">{{ __(':count products will be adjusted. :rest products not counted stay as they are.', ['count' => angka($summary->count()), 'rest' => angka($total - $lines->count())]) }}</p>
                 <ul class="mt-2.5">
                     @foreach ($summary as $row)
-                        <li class="flex justify-between gap-3 border-t border-line py-2.5 text-[15px]">
+                        <li wire:key="summary-{{ $loop->index }}" class="flex justify-between gap-3 border-t border-line py-2.5 text-[15px]">
                             <span class="min-w-0">
                                 {{ $row['name'] }}
                                 @if ($row['applied'] !== $row['wanted'])

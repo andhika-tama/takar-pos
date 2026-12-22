@@ -14,7 +14,9 @@
                 </span>
             </button>
             @if ($ready > 1)
-                <button type="button" wire:click="createOrders" wire:loading.attr="disabled" class="tk-btn tk-btn--primary max-lg:px-3">{{ __('Create all orders') }}</button>
+                <button type="button" wire:click="createOrders" wire:loading.attr="disabled" aria-label="{{ __('Create all orders') }}" class="tk-btn tk-btn--primary max-lg:px-3">
+                    <span class="lg:hidden">{{ __('Create all') }}</span><span class="max-lg:hidden">{{ __('Create all orders') }}</span>
+                </button>
             @endif
         </x-slot:actions>
     </x-page-head>
