@@ -13,7 +13,7 @@ test('ORD-2: the preview is filled, survives the confirm sheet, follows the step
     await page.getByRole('button', { name: 'Tandai sudah dipesan' }).click();
     await expect(page.getByText('Tandai sudah dipesan?')).toBeVisible();
     await expect(preview).toContainText('2 dus Teh Botol');
-    await page.getByRole('button', { name: 'Batal' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Kembali' }).click();
     await expect(page.getByText('Tandai sudah dipesan?')).toBeHidden();
     await expect(preview).toContainText('2 dus Teh Botol');
 

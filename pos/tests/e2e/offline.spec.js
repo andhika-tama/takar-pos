@@ -336,7 +336,7 @@ test.describe('Task 29 on one device', () => {
         const sheet = page.getByRole('dialog', { name: 'Kunci hitungan?' });
         await expect(sheet).toBeVisible();
         await expect(page.getByText(/^Tutup kasir belum bisa/)).toBeHidden();
-        await sheet.getByRole('button', { name: 'Batal' }).click(); // the e2e database stays without a closing
+        await sheet.getByRole('button', { name: 'Kembali' }).click(); // the e2e database stays without a closing
         await expect(sheet).toHaveCount(0);
     });
 

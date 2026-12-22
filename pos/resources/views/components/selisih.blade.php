@@ -2,15 +2,19 @@
 @props(['amount'])
 
 @if ($amount === null)
-    <span {{ $attributes->class('inline-flex items-center gap-1 rounded-sm bg-surface-muted px-1 py-0.5 text-body-sm text-fg') }}>
-        <x-icon.info class="size-4 shrink-0" />{{ __('Not entered yet') }}
+    <span {{ $attributes->class('tk-badge tk-badge--neutral') }}>
+        <x-icon.info class="ic-xs" />{{ __('Not entered yet') }}
     </span>
 @elseif ($amount === 0)
-    <span {{ $attributes->class('inline-flex items-center gap-1 rounded-sm bg-success-subtle px-1 py-0.5 text-body-sm text-success') }}>
-        <x-icon.circle-check class="size-4 shrink-0" />{{ __('Balanced') }}
+    <span {{ $attributes->class('tk-badge tk-badge--success') }}>
+        <x-icon.circle-check class="ic-xs" />{{ __('Balanced') }}
+    </span>
+@elseif ($amount < 0)
+    <span {{ $attributes->class('tk-badge tk-badge--danger') }}>
+        <x-icon.triangle-alert class="ic-xs" />{{ __('Short :amount', ['amount' => rupiah(-$amount)]) }}
     </span>
 @else
-    <span {{ $attributes->class('inline-flex items-center gap-1 rounded-sm bg-warning-subtle px-1 py-0.5 text-body-sm text-warning tabular-nums') }}>
-        <x-icon.triangle-alert class="size-4 shrink-0" />{{ $amount < 0 ? __('Short :amount', ['amount' => rupiah(-$amount)]) : __('Over :amount', ['amount' => rupiah($amount)]) }}
+    <span {{ $attributes->class('tk-badge tk-badge--warning') }}>
+        <x-icon.triangle-alert class="ic-xs" />{{ __('Over :amount', ['amount' => rupiah($amount)]) }}
     </span>
 @endif

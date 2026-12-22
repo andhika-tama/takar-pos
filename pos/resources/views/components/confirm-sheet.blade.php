@@ -1,24 +1,26 @@
 {{-- Confirm a destructive (or, with :danger="false", a final) action: a bottom sheet on phones, a centred dialog from 640 px. Escape and the scrim do not close it. The component's cancel() closes it. --}}
 @props(['title', 'confirm', 'action', 'danger' => true])
 
-<div class="fixed inset-0 z-30 bg-scrim"></div>
-<div role="dialog" aria-modal="true" aria-labelledby="confirm-title" x-trap.noscroll="true"
-    class="fixed inset-x-0 bottom-0 z-40 max-h-sheet overflow-y-auto rounded-t-lg bg-surface pb-safe shadow-sheet sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-120 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg">
-    <div class="flex items-start justify-between gap-2 px-4 pt-4">
-        <h2 id="confirm-title" class="pt-2 text-title">{{ $title }}</h2>
-        <button type="button" wire:click="cancel" aria-label="{{ __('Close') }}" class="grid size-11 shrink-0 place-items-center rounded-md">
-            <x-icon.x class="size-6" />
-        </button>
-    </div>
-    <div class="px-4 pt-2 text-body">{{ $slot }}</div>
-    <div class="flex gap-2 p-4">
-        <button type="button" wire:click="cancel"
-            class="h-12 flex-1 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">
-            {{ __('Cancel') }}
-        </button>
-        <button type="button" wire:click="{{ $action }}" wire:loading.attr="disabled"
-            class="h-12 flex-1 rounded-md px-4 text-label text-on-primary {{ $danger ? 'bg-danger' : 'bg-primary active:bg-primary-strong' }}">
-            {{ $confirm }}
-        </button>
+<div class="tk-overlay z-40 sm:items-center sm:justify-center sm:p-6">
+    <div role="dialog" aria-modal="true" aria-labelledby="confirm-title" x-trap.noscroll="true"
+        class="tk-sheet tk-dialog max-h-sheet max-w-none overflow-y-auto rounded-b-none px-4 pt-2.5 pb-[calc(1rem+var(--safe-bottom))] sm:max-w-110 sm:rounded-b-xl sm:p-6">
+        <div class="tk-sheet__handle mb-0 shrink-0 sm:hidden"></div>
+        <div class="flex items-start justify-between gap-2">
+            <h2 id="confirm-title" class="tk-sheet__title pt-2">{{ $title }}</h2>
+            <button type="button" wire:click="cancel" aria-label="{{ __('Close') }}" class="tk-iconbtn tk-iconbtn--plain">
+                <x-icon.x class="ic" />
+            </button>
+        </div>
+        <div class="text-body">{{ $slot }}</div>
+        {{-- Long labels wrap instead of overflowing at 360 px. --}}
+        <div class="grid grid-cols-2 gap-2">
+            <button type="button" wire:click="cancel" class="tk-btn tk-btn--secondary h-auto min-h-12 px-3 py-2 whitespace-normal">
+                {{ __('Back') }}
+            </button>
+            <button type="button" wire:click="{{ $action }}" wire:loading.attr="disabled"
+                class="tk-btn h-auto min-h-12 px-3 py-2 whitespace-normal {{ $danger ? 'tk-btn--danger' : 'tk-btn--primary' }}">
+                {{ $confirm }}
+            </button>
+        </div>
     </div>
 </div>

@@ -191,10 +191,12 @@ class SalesListTest extends TestCase
         $html = Livewire::actingAs($this->owner)->test(Show::class, ['sale' => $sale])->html();
         $this->assertStringNotContainsString('bg-danger', $html);
         $this->assertStringNotContainsString('bg-primary', $html);
+        $this->assertStringNotContainsString('tk-btn--danger', $html);
+        $this->assertStringNotContainsString('tk-btn--primary', $html);
 
         $html = Livewire::actingAs($this->owner)->test(Show::class, ['sale' => $sale])
             ->set('reason', 'Rusak')->set('quantities.'.$sale->items->first()->id, '1')->call('returnItems')->html();
-        $this->assertStringContainsString('bg-danger', $html);
+        $this->assertStringContainsString('tk-btn--danger', $html);
     }
 
     public function test_a_voided_sale_cannot_be_corrected_again_and_the_message_shows(): void
