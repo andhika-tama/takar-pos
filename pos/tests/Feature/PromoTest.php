@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\CorrectSale;
 use App\Livewire\Promos;
 use App\Models\Category;
 use App\Models\Product;
@@ -207,6 +208,109 @@ class PromoTest extends TestCase
 
         $this->actingAs($this->owner)->get('/promos')->assertOk()->assertSee('Promo Gajian')->assertSee(__('Running'));
         $this->actingAs(User::factory()->kasir()->create())->get('/promos')->assertForbidden();
+    }
+
+    public function test_a_voided_or_returned_sale_still_keeps_its_promo_from_being_deleted(): void
+    {
+        $teh = $this->product('Teh Pucuk', 3000);
+        $kopi = $this->product('Kopi Kapal Api', 2000);
+        foreach ([$teh, $kopi] as $product) {
+            StockMovement::record($product, 10, 'adjustment', $this->owner, 'Stok awal');
+        }
+        $voided = $this->promo('Promo Batal', '2026-12-12 08:00', '2026-12-14 21:00', products: [$teh]);
+        $returned = $this->promo('Promo Retur', '2026-12-12 08:00', '2026-12-14 21:00', products: [$kopi]);
+        $kasir = User::factory()->kasir()->create();
+        app(CorrectSale::class)->void($this->sell($kasir, [[$teh->baseUnit(), 1]]), 'Salah ketik', $this->owner);
+        $sale = $this->sell($kasir, [[$kopi->baseUnit(), 1]]);
+        app(CorrectSale::class)->return($sale, [['sale_item_id' => $sale->items()->sole()->id, 'quantity' => 1]], 'Rusak', $this->owner);
+
+        foreach ([$voided, $returned] as $promo) {
+            Livewire::actingAs($this->owner)->test(Promos::class)
+                ->assertDontSeeHtml("confirmDelete({$promo->id})")
+                ->call('delete', $promo->id)->assertHasErrors('promo');
+            $this->assertModelExists($promo);
+        }
+    }
+
+    public function test_the_preview_prices_each_covered_product_per_base_unit_with_its_margin_before_and_after(): void
+    {
+        $snack = Category::factory()->create();
+        $teh = $this->product('Teh Pucuk', 3000);
+        $teh->update(['cost_price' => 2000]);
+        $chiki = $this->product('Chiki', 2000, $snack);
+        $chiki->update(['cost_price' => 1000]);
+        $off = $this->product('Basreng', 2000, $snack);
+        $off->forceFill(['deactivated_at' => now()])->save();
+
+        $preview = $this->preview(['discount_value' => '10', 'product_ids' => [$teh->id], 'category_ids' => [$snack->id]]);
+        $this->assertSame([
+            ['name' => 'Chiki', 'base' => 'pcs', 'before' => 2000, 'after' => 1800, 'marginBefore' => 5000, 'marginAfter' => 4444],
+            ['name' => 'Teh Pucuk', 'base' => 'pcs', 'before' => 3000, 'after' => 2700, 'marginBefore' => 3333, 'marginAfter' => 2592],
+        ], $preview['rows']);
+        $this->assertSame([[], []], [$preview['belowCost'], $preview['belowMargin']]);
+
+        // Nominal is per base unit.
+        $preview = $this->preview(['discount_type' => 'nominal', 'discount_value' => '200', 'product_ids' => [$teh->id]]);
+        $this->assertSame(2800, $preview['rows'][0]['after']);
+
+        // Nothing to show until there is a readable discount and a product.
+        $this->assertNull($this->preview(['discount_value' => 'abc', 'product_ids' => [$teh->id]]));
+        $this->assertNull($this->preview(['discount_value' => '10']));
+    }
+
+    public function test_the_preview_lists_at_most_ten_products_and_warns_about_every_covered_one(): void
+    {
+        $snack = Category::factory()->create();
+        foreach (range(10, 21) as $i) {
+            $this->product("Snack $i", 2000, $snack)->update(['cost_price' => 500]);
+        }
+        // Last by name, and below cost only in its larger unit.
+        $zuper = $this->product('Zuper', 3000, $snack);
+        $zuper->update(['cost_price' => 2500]);
+        ProductUnit::factory()->for($zuper)->create(['name' => 'dus', 'factor' => 24, 'sell_price' => 62000]);
+        ShopSetting::current()->update(['min_margin_bp' => 800]);
+
+        $preview = $this->preview(['discount_value' => '10', 'category_ids' => [$snack->id]]);
+
+        $this->assertCount(10, $preview['rows']);
+        $this->assertSame([13, ['Zuper (dus)']], [$preview['total'], $preview['belowCost']]);
+        $this->assertSame('Zuper', $preview['rows'][0]['name']);
+    }
+
+    public function test_the_preview_says_whether_the_margin_stays_above_the_minimum(): void
+    {
+        $teh = $this->product('Teh Pucuk', 3000);
+        $teh->update(['cost_price' => 2600]);
+        ShopSetting::current()->update(['min_margin_bp' => 800]);
+        $component = Livewire::actingAs($this->owner)->test(Promos::class)->call('create')->set('product_ids', [$teh->id]);
+
+        $component->set('discount_value', '1')->assertSee(__('All products are still above the minimum margin of :percent.', ['percent' => '8%']));
+        $component->set('discount_value', '10')->assertSee(__('The margin is below the minimum of :percent for: :products.', ['percent' => '8%', 'products' => 'Teh Pucuk']));
+        $component->set('discount_value', '20')->assertSee(__('The promo price is below cost for: :products.', ['products' => 'Teh Pucuk']));
+    }
+
+    public function test_the_list_is_filtered_by_status_and_the_filter_survives_closing_a_sheet(): void
+    {
+        $teh = $this->product('Teh', 3000);
+        $running = $this->promo('Promo Jalan', '2026-12-12 08:00', '2026-12-14 21:00', products: [$teh]);
+        $this->promo('Promo Nanti', '2026-12-20 08:00', '2026-12-27 21:00', products: [$teh]);
+        $this->promo('Promo Usai', '2026-12-01 08:00', '2026-12-02 21:00', products: [$teh]);
+
+        Livewire::actingAs($this->owner)->test(Promos::class)
+            ->assertSee(['Promo Jalan', 'Promo Nanti', 'Promo Usai', __('All').' · 3', __('Running').' · 1'])
+            ->set('status', 'running')->assertSee('Promo Jalan')->assertDontSee(['Promo Nanti', 'Promo Usai'])
+            ->call('confirmEnd', $running->id)->call('cancel')->assertSet('status', 'running')
+            ->set('status', 'ended')->assertSee('Promo Usai')->assertDontSee(['Promo Jalan', 'Promo Nanti']);
+    }
+
+    private function preview(array $fields): ?array
+    {
+        $component = Livewire::actingAs($this->owner)->test(Promos::class)->call('create');
+        foreach ($fields as $field => $value) {
+            $component->set($field, $value);
+        }
+
+        return $component->viewData('preview');
     }
 
     /** Fills and submits the create form; defaults are a 10% promo from 20 to 27 Dec. */

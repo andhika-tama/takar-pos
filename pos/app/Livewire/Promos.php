@@ -5,10 +5,14 @@ namespace App\Livewire;
 use App\Actions\SavePromo;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductUnit;
 use App\Models\Promo;
 use App\Models\ShopSetting;
+use App\Support\MarginGuard;
+use App\Support\Pricing;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -19,6 +23,11 @@ use Livewire\Component;
 class Promos extends Component
 {
     private const LOCAL_TIME = 'Y-m-d\TH:i';
+
+    private const PREVIEW_ROWS = 10;
+
+    /** The list's status filter; any other value shows everything. */
+    public $status = '';
 
     public string $name = '';
 
@@ -122,7 +131,11 @@ class Promos extends Component
 
     public function cancel(): void
     {
-        $this->reset();
+        if ($this->showForm) {
+            // The view puts focus back on the promo's row.
+            $this->dispatch('promo-form-closed', id: $this->editingId);
+        }
+        $this->resetExcept('status');
         $this->resetValidation();
     }
 
@@ -168,15 +181,77 @@ class Promos extends Component
     public function render(): View
     {
         $editing = $this->editingId ? Promo::findOrFail($this->editingId) : null;
+        $settings = ShopSetting::current();
+        $promos = $this->showForm ? collect() : Promo::with('products:id,name', 'categories:id,name')->withExists('saleItems')->orderByDesc('starts_at')->get();
+        $byState = $promos->groupBy(fn (Promo $p) => $p->hasEnded() ? 'ended' : ($p->hasStarted() ? 'running' : 'scheduled'));
 
         return view('livewire.promos', [
-            'promos' => Promo::withCount('products', 'categories')->withExists('saleItems')->orderByDesc('starts_at')->get(),
+            'promos' => $byState->get($this->status) ?? (in_array($this->status, ['running', 'scheduled', 'ended'], true) ? collect() : $promos),
+            'counts' => ['' => $promos->count()] + array_map(fn (string $state) => $byState->get($state)?->count() ?? 0,
+                ['running' => 'running', 'scheduled' => 'scheduled', 'ended' => 'ended']),
             'products' => $this->showForm ? Product::whereNull('deactivated_at')->orderBy('name')->get(['id', 'name']) : collect(),
             'categories' => $this->showForm ? Category::orderBy('name')->get(['id', 'name']) : collect(),
+            'preview' => $this->showForm ? $this->preview($settings->min_margin_bp) : null,
+            'minimum' => $settings->min_margin_bp,
             'locked' => $editing?->hasStarted() ?? false,
             'confirming' => $this->confirmingId ? Promo::findOrFail($this->confirmingId) : null,
             'ending' => $this->endingId ? Promo::findOrFail($this->endingId) : null,
-            'timeZone' => ShopSetting::current()->time_zone,
+            'timeZone' => $settings->time_zone,
         ])->title(__('Promos'));
+    }
+
+    /**
+     * D18: what the typed discount does to the covered products, priced by Pricing as a sale would be. Rows show the
+     * base unit, at most PREVIEW_ROWS, the worst first; the warnings look at every unit of every covered product.
+     *
+     * @return array{rows: list<array>, total: int, belowCost: list<string>, belowMargin: list<string>}|null
+     */
+    private function preview(int $minimum): ?array
+    {
+        $value = $this->discount_type === 'percent'
+            ? (is_scalar($this->discount_value) ? Settings::basisPoints((string) $this->discount_value) : null)
+            : filter_var($this->discount_value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 1000000000]]);
+        $productIds = array_map('intval', array_filter($this->product_ids, 'is_numeric'));
+        $categoryIds = array_map('intval', array_filter($this->category_ids, 'is_numeric'));
+        if (! $value || ($productIds === [] && $categoryIds === [])) {
+            return null;
+        }
+        $promo = ['type' => $this->discount_type === 'percent' ? 'percent' : 'nominal', 'value' => $value];
+
+        $rows = Product::whereNull('deactivated_at')
+            ->where(fn ($q) => $q->whereIn('id', $productIds)->orWhereIn('category_id', $categoryIds))
+            ->with(['units' => fn ($q) => $q->whereNull('deactivated_at')->orderBy('factor')])
+            ->orderBy('name')->get()
+            ->map(function (Product $product) use ($promo, $minimum) {
+                $priced = Pricing::price($product->units->map(fn (ProductUnit $u) => [
+                    'unit_price' => $u->sell_price, 'quantity' => 1, 'base_quantity' => $u->factor, 'promo' => $promo,
+                ])->all(), null, 0)->lines;
+                $loss = null;
+                $thin = false;
+                foreach ($product->units as $i => $unit) {
+                    $after = $unit->sell_price - $priced[$i]['item_discount'];
+                    $cost = $product->cost_price * $unit->factor;
+                    $loss ??= $after < $cost ? $unit : null;
+                    $thin = $thin || ($after > 0 && ($after - $cost) * 10000 < $minimum * $after);
+                }
+                $base = $product->units->first();
+                $after = $base->sell_price - $priced[0]['item_discount'];
+                $margin = fn (int $price) => $price > 0 ? MarginGuard::marginBp($price, $product->cost_price * $base->factor) : null;
+
+                return [
+                    'name' => $product->name, 'base' => $base->name, 'before' => $base->sell_price, 'after' => $after,
+                    'marginBefore' => $margin($base->sell_price), 'marginAfter' => $margin($after),
+                    'rank' => $loss ? 0 : ($thin ? 1 : 2),
+                    // A loss only in a larger unit names that unit, since the row shows the base price.
+                    'flag' => $loss && $loss->factor > $base->factor ? $product->name.' ('.$loss->name.')' : $product->name,
+                ];
+            })->sortBy('rank')->values();
+
+        return [
+            'rows' => $rows->take(self::PREVIEW_ROWS)->map(fn (array $row) => Arr::except($row, ['rank', 'flag']))->all(),
+            'total' => $rows->count(),
+            'belowCost' => $rows->where('rank', 0)->pluck('flag')->all(),
+            'belowMargin' => $rows->where('rank', 1)->pluck('flag')->all(),
+        ];
     }
 }
