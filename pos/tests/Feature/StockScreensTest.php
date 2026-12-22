@@ -54,6 +54,18 @@ class StockScreensTest extends TestCase
         Livewire::test(Categories::class)->set('name', 'Sembako')->call('create')->assertSet('name', 'Sembako');
     }
 
+    public function test_the_add_button_after_an_edit_starts_an_empty_form(): void
+    {
+        $category = Category::factory()->create(['name' => 'Sembako']);
+
+        Livewire::test(Categories::class)->call('edit', $category->id)->call('create')
+            ->assertSet('editingId', null)->assertSet('name', '')->assertSet('showForm', true)
+            ->set('name', 'Camilan')->call('save');
+
+        $this->assertSame('Sembako', $category->fresh()->name);
+        $this->assertDatabaseHas('categories', ['name' => 'Camilan']);
+    }
+
     public function test_the_delete_sheet_leaves_the_form_beside_it_alone(): void
     {
         $edited = Category::factory()->create(['name' => 'Sembako']);

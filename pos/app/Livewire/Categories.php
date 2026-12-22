@@ -28,9 +28,15 @@ class Categories extends Component
         Gate::authorize('owner');
     }
 
-    /** Shows the form on a phone. It keeps what is in it: a narrowed window may already hold typed text. */
+    /**
+     * Shows the form on a phone. A new row keeps what is in it, as a narrowed window may already hold typed text; a row
+     * being edited is emptied, or saving would rename it.
+     */
     public function create(): void
     {
+        if ($this->editingId !== null) {
+            $this->cancel();
+        }
         $this->showForm = true;
     }
 
