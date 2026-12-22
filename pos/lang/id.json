@@ -774,5 +774,9 @@
     "Finish count · :count differences": "Selesai hitung · :count selisih",
     "Save :count adjustments": "Simpan :count penyesuaian",
     ":count products will be adjusted. :rest products not counted stay as they are.": ":count produk akan disesuaikan. :rest produk yang belum dihitung tidak berubah.",
-    "The form closes and changes you have not saved are lost.": "Formulir ditutup dan perubahan yang belum disimpan hilang."
+    "The form closes and changes you have not saved are lost.": "Formulir ditutup dan perubahan yang belum disimpan hilang.",
+    "Write a note for \"Lainnya\".": "Isi catatan untuk \"Lainnya\".",
+    "More than the stock on hand.": "Jumlahnya melebihi stok sekarang.",
+    "e.g. torn pack, gnawed by rats": "mis. bungkus sobek digigit tikus",
+    "e.g. Snacks": "mis. Makanan ringan"
 }

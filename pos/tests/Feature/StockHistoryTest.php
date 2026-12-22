@@ -74,6 +74,28 @@ class StockHistoryTest extends TestCase
         $this->assertCount(7, $rows('bogus'));
     }
 
+    public function test_a_product_deactivated_during_the_count_stays_in_the_total(): void
+    {
+        [$teh] = [Product::factory()->create(['name' => 'Teh']), Product::factory()->create(['name' => 'Air'])];
+        StockCount::create(['status' => 'open', 'started_by' => $this->owner->id]);
+
+        $page = Livewire::test(StockCountPage::class)->call('setCount', $teh->id, '4');
+        $teh->forceFill(['deactivated_at' => now()])->save();
+
+        $page->call('cancel')->assertViewHas('total', 2)->assertViewHas('capped', false);
+    }
+
+    public function test_the_count_says_when_it_lists_only_the_first_uncounted_products(): void
+    {
+        Product::factory()->count(31)->create();
+        StockCount::create(['status' => 'open', 'started_by' => $this->owner->id]);
+
+        Livewire::test(StockCountPage::class)
+            ->assertViewHas('found', fn ($found) => $found->count() === 30)
+            ->assertViewHas('capped', true)
+            ->assertSee(__('Only the first matches are listed; type more to narrow.'));
+    }
+
     public function test_the_count_shows_its_progress_and_the_stepper_never_goes_below_zero(): void
     {
         $drinks = Category::factory()->create();

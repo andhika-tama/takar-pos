@@ -8,7 +8,14 @@
         <div class="min-w-0 {{ $open ? 'max-lg:hidden' : '' }}">{{ $list }}</div>
     @endunless
     <form wire:submit="{{ $save }}" data-list-form aria-labelledby="list-form-title" class="tk-card min-w-0 {{ $open ? '' : 'max-lg:hidden' }}">
-        <div class="tk-card__head"><h2 id="list-form-title" class="tk-card__title">{{ $title }}</h2></div>
+        <div class="tk-card__head"><h2 id="list-form-title" tabindex="-1" class="tk-card__title">{{ $title }}</h2></div>
+        {{-- Opened on a phone, as on the product form: the page starts at the top with focus on the heading. --}}
+        @if ($open)
+            <span wire:key="list-form-opened" hidden x-data x-init="if (matchMedia('(max-width: 1023px)').matches) {
+                $el.closest('main').scrollTo(0, 0);
+                $nextTick(() => $el.closest('form').querySelector('h2').focus({ preventScroll: true }));
+            }"></span>
+        @endif
         <div class="flex flex-col gap-4 px-5 pt-1 pb-5">{{ $slot }}</div>
         {{-- -bottom-4 cancels the page's own padding, so the bar sits on the bottom menu. --}}
         <div {{ $footer->attributes->class('flex flex-wrap items-center justify-end gap-2.5 border-t border-line bg-surface px-5 py-3.5 max-lg:pb-6 max-lg:sticky max-lg:-bottom-4 max-lg:z-10 rounded-b-lg') }}>

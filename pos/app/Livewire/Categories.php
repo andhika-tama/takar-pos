@@ -28,9 +28,9 @@ class Categories extends Component
         Gate::authorize('owner');
     }
 
+    /** Shows the form on a phone. It keeps what is in it: a narrowed window may already hold typed text. */
     public function create(): void
     {
-        $this->cancel();
         $this->showForm = true;
     }
 
@@ -55,8 +55,15 @@ class Categories extends Component
         $this->cancel();
     }
 
+    /** Closes the delete sheet if one is open, leaving the form beside it; otherwise empties and closes the form. */
     public function cancel(): void
     {
+        if ($this->confirmingId !== null) {
+            $this->confirmingId = null;
+
+            return;
+        }
+
         $this->reset();
         $this->resetValidation();
     }
@@ -69,7 +76,8 @@ class Categories extends Component
     public function delete(int $id): void
     {
         $category = Category::findOrFail($id);
-        $this->cancel();
+        $this->confirmingId = null;
+        $this->resetErrorBag('delete');
 
         if ($category->products()->exists()) {
             $this->addError('delete', __(':name is still used by products, so it cannot be deleted.', ['name' => $category->name]));
@@ -78,6 +86,10 @@ class Categories extends Component
         }
 
         $category->delete();
+
+        if ($this->editingId === $id) {
+            $this->cancel();
+        }
     }
 
     public function render(): View

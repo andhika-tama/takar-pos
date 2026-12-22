@@ -54,7 +54,7 @@
             </section>
         </x-slot:list>
 
-        <x-field name="name" :label="__('Category name')" wire:model="name" autocomplete="off" wire:key="category-name-{{ $editingId }}"
+        <x-field name="name" :label="__('Category name')" wire:model="name" autocomplete="off" :placeholder="__('e.g. Snacks')" wire:key="category-name-{{ $editingId }}"
             x-init="if ({{ $editingId ? 'true' : 'false' }}) $el.focus()" />
         <p class="text-body-sm text-fg-muted">{{ __('Categories appear as choices above the till product list.') }}</p>
 

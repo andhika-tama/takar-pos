@@ -38,9 +38,9 @@
                     <span class="text-right">{{ __(':count of :total products', ['count' => angka($lines->count()), 'total' => angka($total)]) }}</span>
                 </div>
                 <div class="h-2 overflow-hidden rounded-full bg-surface-muted" aria-hidden="true">
-                    <div class="h-full rounded-full bg-primary" style="width: {{ $total ? min(100, intdiv($lines->count() * 100, $total)) : 0 }}%"></div>
+                    <div class="h-full rounded-full bg-primary" style="width: {{ $total ? intdiv($lines->count() * 100, $total) : 0 }}%"></div>
                 </div>
-                <x-product-search :placeholder="__('Scan or type a product')" />
+                <x-product-search :capped="$capped" :placeholder="__('Scan or type a product')" />
                 @foreach (['quantity', 'count'] as $field)
                     @error($field)
                         <p role="alert" class="tk-field__error"><x-icon.circle-x class="ic-xs" />{{ $message }}</p>
@@ -115,7 +115,7 @@
             @if ($summary->isEmpty())
                 <p>{{ __('No differences. Nothing will be adjusted.') }}</p>
             @else
-                <p class="text-fg-muted">{{ __(':count products will be adjusted. :rest products not counted stay as they are.', ['count' => angka($summary->count()), 'rest' => angka(max(0, $total - $lines->count()))]) }}</p>
+                <p class="text-fg-muted">{{ __(':count products will be adjusted. :rest products not counted stay as they are.', ['count' => angka($summary->count()), 'rest' => angka($total - $lines->count())]) }}</p>
                 <ul class="mt-2.5">
                     @foreach ($summary as $row)
                         <li class="flex justify-between gap-3 border-t border-line py-2.5 text-[15px]">

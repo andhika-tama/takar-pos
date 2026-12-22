@@ -67,3 +67,22 @@ test('adjustment: a note typed while the quantity is being checked stays', async
     await slow(page);
     await typeDuringReply(page, 'quantity', '7', 'note', 'kemasan sobek');
 });
+
+test('stok opname: a count typed while the one before is being saved stays', async ({ page }) => {
+    await signIn(page, OWNER);
+    await page.goto('/stock/counts');
+    const started = reply(page);
+    await page.getByRole('button', { name: 'Mulai opname' }).click();
+    await started;
+    const inputs = page.locator('input[aria-label^="Jumlah hitung"]');
+    const [first, second] = [await inputs.nth(0).getAttribute('aria-label'), await inputs.nth(1).getAttribute('aria-label')];
+    await slow(page);
+    await inputs.nth(0).fill('3');
+    const answered = reply(page);
+    await page.getByLabel(second, { exact: true }).click(); // blurs the first
+    await page.getByLabel(second, { exact: true }).pressSequentially('45', { delay: 20 });
+    await answered;
+    await page.waitForTimeout(300);
+    await expect(page.getByLabel(second, { exact: true })).toHaveValue('45');
+    await expect(page.getByLabel(first, { exact: true })).toHaveValue('3');
+});

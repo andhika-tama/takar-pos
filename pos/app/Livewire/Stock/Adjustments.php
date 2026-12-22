@@ -42,9 +42,9 @@ class Adjustments extends Component
         Gate::authorize('owner');
     }
 
+    /** Shows the form on a phone. It keeps what is in it: a narrowed window may already hold typed values. */
     public function create(): void
     {
-        $this->cancel();
         $this->showForm = true;
     }
 
@@ -72,12 +72,16 @@ class Adjustments extends Component
 
     public function save(AdjustStock $adjustStock): void
     {
+        // "Lainnya" alone left the reason empty; say at the note what is missing.
+        $needsNote = $this->chip === 'other' && $this->reason === '';
+
         $data = $this->validate([
             'product_id' => ['required', 'integer', 'exists:products,id'],
             'direction' => ['required', 'in:add,remove'],
             'quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
             'reason' => ['required', 'string', 'max:255'],
-        ]);
+            'note' => $needsNote ? ['required'] : ['nullable'],
+        ], ['note.required' => __('Write a note for "Lainnya".')]);
 
         $delta = $data['direction'] === 'remove' ? -(int) $data['quantity'] : (int) $data['quantity'];
         $adjustStock->handle(Product::findOrFail($data['product_id']), $delta, $data['reason'], Auth::user());

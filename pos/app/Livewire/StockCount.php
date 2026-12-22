@@ -142,20 +142,22 @@ class StockCount extends Component
             : collect();
 
         // Below the counted lines: the products still to count, or those the search finds among them.
-        // shortcut: only the first 30 by name are listed, the search finds the rest; page them if the Owner asks.
-        $inScope = $count ? Product::query()->whereNull('deactivated_at')->when($count->category_id, fn ($q) => $q->where('category_id', $count->category_id)) : null;
-        $searching = trim((string) $this->search) !== '';
+        // shortcut: only the first matches by name are listed, and the hint says so; page them if the Owner asks.
+        $uncounted = $count ? Product::query()->whereNull('deactivated_at')->whereNotIn('id', $lines->pluck('product_id'))
+            ->when($count->category_id, fn ($q) => $q->where('category_id', $count->category_id)) : null;
+        $limit = trim((string) $this->search) === '' ? 30 : 8;
         $found = $count
-            ? (clone $inScope)->whereNotIn('id', $lines->pluck('product_id'))
-                ->search((string) $this->search)->orderBy('name')->limit($searching ? 8 : 30)
+            ? (clone $uncounted)->search((string) $this->search)->orderBy('name')->limit($limit + 1)
                 ->with(['units' => fn ($q) => $q->where('factor', 1)])->get()
             : collect();
 
         return view('livewire.stock-count', [
             'count' => $count,
             'lines' => $lines,
-            'found' => $found,
-            'total' => $inScope?->count() ?? 0,
+            'found' => $found->take($limit),
+            'capped' => $found->count() > $limit,
+            // Counted lines stay in the total, also for a product deactivated since.
+            'total' => $count ? $uncounted->count() + $lines->count() : 0,
             'differences' => $lines->filter(fn ($line) => $line->difference() !== 0)->count(),
             'categories' => $count ? collect() : Category::orderBy('name')->get(['id', 'name']),
             // What finishing would do now, shown in the summary sheet; FinishCount decides again under lock.

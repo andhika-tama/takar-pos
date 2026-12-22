@@ -44,9 +44,10 @@ class Receipts extends Component
         $this->lines = [$this->newLine()];
     }
 
+    /** Shows the form on a phone. It keeps what is in it: a narrowed window may already hold typed lines. */
     public function create(): void
     {
-        $this->cancel();
+        $this->warnings = [];
         $this->showForm = true;
     }
 

@@ -40,23 +40,27 @@
             <x-field name="quantity" :label="__('Quantity, in :unit', ['unit' => $unitName])" wire:model.live.blur="quantity" inputmode="numeric" autocomplete="off" />
         </div>
 
+        @php($reasonError = $errors->has('note') ? null : $errors->first('reason'))
         <div class="tk-field">
             <span id="reason-label" class="text-[15px] font-semibold">{{ __('Reason') }}</span>
-            <div class="flex flex-wrap gap-2" role="group" aria-labelledby="reason-label" @error('reason') aria-describedby="reason-error" @enderror>
+            <div class="flex flex-wrap gap-2" role="group" aria-labelledby="reason-label" @if ($reasonError) aria-describedby="reason-error" @endif>
                 @foreach (\App\Livewire\Stock\Adjustments::REASONS as $value => $label)
                     <button type="button" wire:click="$set('chip', '{{ $value }}')" aria-pressed="{{ $chip === $value ? 'true' : 'false' }}" class="tk-chip">{{ __($label) }}</button>
                 @endforeach
             </div>
-            @error('reason')
-                <p id="reason-error" role="alert" class="tk-field__error"><x-icon.circle-x class="ic-xs" />{{ $message }}</p>
-            @enderror
+            {{-- "Lainnya" without a note says so at the note field instead. --}}
+            @if ($reasonError)
+                <p id="reason-error" role="alert" class="tk-field__error"><x-icon.circle-x class="ic-xs" />{{ $reasonError }}</p>
+            @endif
         </div>
 
-        <x-field name="note" :label="$chip === 'other' ? __('Note') : __('Note (optional)')" wire:model="note" maxlength="200" autocomplete="off" />
+        <x-field name="note" :label="$chip === 'other' ? __('Note') : __('Note (optional)')" wire:model="note" maxlength="200" autocomplete="off" :placeholder="__('e.g. torn pack, gnawed by rats')" />
 
         <x-slot:footer class="!justify-between">
             <span class="text-[15px] max-lg:order-first max-lg:w-full">
-                @if ($after !== null)
+                @if ($after !== null && $after < 0)
+                    <span class="text-danger">{{ __('More than the stock on hand.') }}</span>
+                @elseif ($after !== null)
                     {{ __('Stock after:') }} <b>{{ angka($after) }} {{ $unitName }}</b>
                 @endif
             </span>

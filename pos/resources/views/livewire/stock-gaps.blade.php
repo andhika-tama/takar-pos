@@ -67,7 +67,7 @@
                                 </span>
                             </td>
                             <td class="max-lg:text-body-sm max-lg:text-fg-muted">{{ waktu($gap->closed_at, $timeZone) }}</td>
-                            <td class="max-lg:text-right">{{ angka($gap->counted_stock) }} {{ $unit }}</td>
+                            <td class="max-lg:text-right"><span class="lg:hidden">{{ __('Counted: :count', ['count' => angka($gap->counted_stock).' '.$unit]) }}</span><span class="max-lg:hidden">{{ angka($gap->counted_stock) }} {{ $unit }}</span></td>
                             <td class="max-lg:text-body-sm max-lg:text-fg-muted">{{ $gap->closedBy->name }}</td>
                         </tr>
                     @endforeach

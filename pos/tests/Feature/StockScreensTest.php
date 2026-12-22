@@ -46,6 +46,42 @@ class StockScreensTest extends TestCase
             ->assertDontSeeHtml("confirmDelete({$used->id})");
     }
 
+    public function test_the_add_button_keeps_what_was_typed_on_a_wide_screen(): void
+    {
+        Livewire::test(Receipts::class)->set('lines.0.quantity', '7')->call('create')
+            ->assertSet('lines.0.quantity', '7')->assertSet('showForm', true);
+        Livewire::test(Adjustments::class)->set('quantity', '7')->call('create')->assertSet('quantity', '7');
+        Livewire::test(Categories::class)->set('name', 'Sembako')->call('create')->assertSet('name', 'Sembako');
+    }
+
+    public function test_the_delete_sheet_leaves_the_form_beside_it_alone(): void
+    {
+        $edited = Category::factory()->create(['name' => 'Sembako']);
+        $other = Category::factory()->create();
+
+        Livewire::test(Categories::class)->set('name', 'Camilan')
+            ->call('confirmDelete', $other->id)->call('cancel')
+            ->assertSet('confirmingId', null)->assertSet('name', 'Camilan');
+
+        $page = Livewire::test(Categories::class)->call('edit', $edited->id)->set('name', 'Bahan pokok')
+            ->call('confirmDelete', $other->id)->call('delete', $other->id)
+            ->assertSet('confirmingId', null)->assertSet('name', 'Bahan pokok')->assertSet('editingId', $edited->id);
+        $this->assertModelMissing($other);
+
+        // Deleting the row in the form leaves nothing to save.
+        $page->call('confirmDelete', $edited->id)->call('delete', $edited->id)
+            ->assertSet('name', '')->assertSet('editingId', null)->assertSet('showForm', false);
+    }
+
+    public function test_other_without_a_note_says_so_at_the_note_and_no_negative_stock_is_shown(): void
+    {
+        $product = Product::factory()->create();
+
+        Livewire::test(Adjustments::class)->set('product_id', $product->id)->set('quantity', '3')->set('chip', 'other')
+            ->call('save')->assertHasErrors(['note' => 'required'])->assertSee(__('Write a note for "Lainnya".'))
+            ->set('direction', 'remove')->assertSee(__('More than the stock on hand.'))->assertDontSee(__('Stock after:'));
+    }
+
     public function test_the_reason_chips_fill_the_reason_as_one_text(): void
     {
         $product = Product::factory()->create();
