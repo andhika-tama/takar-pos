@@ -6,6 +6,7 @@ use App\Actions\AdjustStock;
 use App\Actions\CorrectSale;
 use App\Actions\ReceiveStock;
 use App\Livewire\Products;
+use App\Livewire\Stock\Receipts;
 use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\ShopSetting;
@@ -133,5 +134,14 @@ class ProductFormTest extends TestCase
             ->assertSet('showForm', true)->assertSet('name', 'Gula Halus')
             ->call('cancel')
             ->assertSet('showForm', false);
+    }
+
+    public function test_the_goods_received_margin_warning_links_to_that_products_form(): void
+    {
+        Livewire::test(Receipts::class)
+            ->set('supplier_id', Supplier::factory()->create()->id)
+            ->set('lines', [['product_unit_id' => $this->gula->baseUnit()->id, 'quantity' => 1, 'unit_cost' => 1999]])
+            ->call('save')
+            ->assertSeeHtml('href="'.route('products', ['edit' => $this->gula->id]).'"');
     }
 }

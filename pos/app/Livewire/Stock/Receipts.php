@@ -141,12 +141,13 @@ class Receipts extends Component
         ])->title(__('Goods received'));
     }
 
-    /** @return list<array{product: string, unit: string, margin: string, suggested: int}> */
+    /** @return list<array{id: int, product: string, unit: string, margin: string, suggested: int}> */
     private function marginWarnings(PurchaseReceipt $receipt): array
     {
         $products = Product::with('units')->findMany(ProductUnit::whereIn('id', $receipt->items()->pluck('product_unit_id'))->pluck('product_id')->unique());
 
         return $products->flatMap(fn (Product $product) => array_map(fn (array $flag) => [
+            'id' => $product->id,
             'product' => $product->name,
             'unit' => $flag['unit'],
             'margin' => MarginGuard::percent($flag['margin_bp']),

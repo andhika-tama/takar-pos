@@ -177,13 +177,75 @@ class ProductListTest extends TestCase
         $this->assertSame($five, $queries(25));
     }
 
-    public function test_the_home_notice_opens_the_matching_filter(): void
+    public function test_the_home_notice_opens_the_filter_that_holds_what_it_counts(): void
     {
         $this->product('Habis');
-        $this->get('/')->assertSee('href="'.route('products', ['filter' => 'habis']).'"', false);
-
         $this->product('Menipis', 2);
-        $this->get('/')->assertSee('href="'.route('products', ['filter' => 'menipis']).'"', false);
+
+        $this->get('/')->assertSee('href="'.route('products', ['filter' => 'perlu']).'"', false);
+    }
+
+    /** @return list<Product> 26 products in name order: one more than a page */
+    private function twoPages(int $stock, array $attributes = []): array
+    {
+        return array_map(fn (int $i) => $this->product(sprintf('Barang %02d', $i), $stock, $attributes), range(1, 26));
+    }
+
+    public function test_deactivating_the_only_row_of_the_last_page_shows_the_new_last_page(): void
+    {
+        $last = $this->twoPages(1)[25]; // it has a stock movement, so it is deactivated, not deleted
+
+        $page = Livewire::test(Products::class)->call('nextPage')->call('edit', $last->id)->call('remove', $last->id);
+
+        $this->assertNotNull($last->refresh()->deactivated_at);
+        $this->assertSame([1, 25], [$page->viewData('products')->currentPage(), $page->viewData('products')->count()]);
+    }
+
+    public function test_saving_the_only_row_of_the_last_page_out_of_the_filter_shows_the_new_last_page(): void
+    {
+        $last = $this->twoPages(1)[25]; // at or below the threshold of 5
+
+        $page = Livewire::test(Products::class)->set('filter', 'menipis')->call('nextPage')
+            ->call('edit', $last->id)->set('low_stock_threshold', '0')->call('save')->assertHasNoErrors();
+
+        $this->assertSame([1, 25], [$page->viewData('products')->currentPage(), $page->viewData('products')->count()]);
+    }
+
+    public function test_both_back_links_close_the_form_and_keep_search_filter_and_page(): void
+    {
+        $product = $this->twoPages(1)[25];
+
+        $page = Livewire::test(Products::class)->set('search', 'barang')->set('filter', 'menipis')->call('nextPage')->call('edit', $product->id);
+        $this->assertSame(2, substr_count($page->html(), 'wire:click.prevent="cancel"'));
+
+        $page->call('cancel')->assertSet('search', 'barang')->assertSet('filter', 'menipis')
+            ->assertDispatched('product-form-closed', id: $product->id);
+        $this->assertSame(2, $page->viewData('products')->currentPage());
+    }
+
+    public function test_an_address_opens_one_products_form_and_leaving_it_clears_the_address(): void
+    {
+        $product = $this->product('Teh');
+
+        Livewire::withQueryParams(['edit' => (string) $product->id])->test(Products::class)
+            ->assertSet('showForm', true)->assertSet('editingId', $product->id)->assertSet('open', (string) $product->id)
+            ->call('cancel')->assertSet('showForm', false)->assertSet('open', '');
+
+        $this->get('/products?edit='.$product->id)->assertOk()->assertSee('id="product-form"', false);
+        foreach (['999999', 'abc', '-1', '1.5', '99999999999999999999', ''] as $bad) {
+            $this->get('/products?edit='.$bad)->assertOk()->assertDontSee('id="product-form"', false);
+        }
+        $this->get('/products?edit[]='.$product->id)->assertOk()->assertDontSee('id="product-form"', false);
+
+        $this->actingAs(User::factory()->kasir()->create())->get('/products?edit='.$product->id)->assertForbidden();
+    }
+
+    public function test_the_deactivation_confirmation_says_that_unsaved_changes_are_lost(): void
+    {
+        $product = $this->product('Teh', 1);
+
+        Livewire::test(Products::class)->call('edit', $product->id)->call('confirmRemove', $product->id)
+            ->assertSee(__('The form closes and changes you have not saved are lost.'));
     }
 
     public function test_each_row_opens_the_product(): void

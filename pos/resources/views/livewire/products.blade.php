@@ -1,4 +1,10 @@
-<div>
+{{-- Leaving the form puts focus back on the row it came from, or on the heading when that row is gone. --}}
+<div x-data x-on:product-form-closed="$nextTick(() => {
+        const row = $el.querySelector('[data-product=&quot;' + $event.detail.id + '&quot;]');
+        const to = row ?? $el.querySelector('h1');
+        if (! row) to.tabIndex = -1;
+        to.focus();
+    })">
     @if (! $showForm)
         <div wire:key="product-list" class="flex flex-col gap-4 lg:gap-6">
         @php
@@ -71,7 +77,7 @@
                                 @endphp
                                 <tr wire:key="product-{{ $product->id }}" class="relative flex items-center gap-3 px-4 py-3 max-lg:border-b max-lg:border-line lg:table-row lg:p-0">
                                     <td class="min-w-0 flex-1 max-lg:border-0 max-lg:p-0">
-                                        <button type="button" wire:click="edit({{ $product->id }})" class="cursor-pointer text-left font-semibold after:absolute after:inset-0">{{ $product->name }}</button>
+                                        <button type="button" wire:click="edit({{ $product->id }})" data-product="{{ $product->id }}" class="cursor-pointer text-left font-semibold after:absolute after:inset-0">{{ $product->name }}</button>
                                         @if ($product->deactivated_at)
                                             <span class="tk-badge tk-badge--neutral">{{ __('Inactive') }}</span>
                                         @endif
@@ -123,9 +129,11 @@
             $inactive = (bool) $editing?->deactivated_at;
             $tierCount = fn (array $unit) => is_array($unit['tiers'] ?? null) ? count($unit['tiers']) : 0;
         @endphp
-        <div wire:key="product-form-page" x-data="productPicker" class="flex flex-col gap-4 lg:gap-6">
+        {{-- The page scrolls inside <main>, so opening the form starts it at the top with focus on the heading. --}}
+        <div wire:key="product-form-page" x-data="productPicker" class="flex flex-col gap-4 lg:gap-6"
+            x-init="$el.closest('main').scrollTo(0, 0); $nextTick(() => $el.querySelector('h1').focus({ preventScroll: true }))">
             <x-page-head :title="$editing?->name ?? __('Add product')" :sub="$editing ? __('Edit product') : null"
-                :back="route('products', array_filter(['filter' => $activeFilter]))" :back-label="__('Products')">
+                :back="route('products')" :back-action="'cancel'" :back-label="__('Products')">
                 <x-slot:actions>
                     @if ($editing && ! $inactive)
                         {{-- CAT-4: the label says what will happen. --}}
@@ -422,6 +430,9 @@
         @if ($confirming->hasHistory())
             <x-confirm-sheet :title="__('Deactivate :name?', ['name' => $confirming->name])" :confirm="__('Deactivate')" :action="'remove('.$confirming->id.')'">
                 {{ __('This product has sales or stock history, so it is kept. It cannot be sold until you activate it again.') }}
+                @if ($showForm)
+                    <p class="mt-2 font-semibold">{{ __('The form closes and changes you have not saved are lost.') }}</p>
+                @endif
             </x-confirm-sheet>
         @else
             <x-confirm-sheet :title="__('Delete :name?', ['name' => $confirming->name])" :confirm="__('Delete')" :action="'remove('.$confirming->id.')'">

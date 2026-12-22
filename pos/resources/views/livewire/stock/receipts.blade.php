@@ -16,7 +16,13 @@
                     <li wire:key="warning-{{ $loop->index }}">{{ __(':product (:unit): margin :margin. To keep the minimum, sell at :price or more.', ['product' => $warning['product'], 'unit' => $warning['unit'], 'margin' => $warning['margin'], 'price' => rupiah($warning['suggested'])]) }}</li>
                 @endforeach
             </ul>
-            <a href="{{ route('products', ['filter' => 'margin']) }}" class="tk-btn tk-btn--secondary mt-2">{{ __('Change the sell price') }}</a>
+            {{-- One button per product, named when there are several. --}}
+            @php($low = collect($warnings)->unique('id'))
+            <div class="mt-2 flex flex-wrap gap-2">
+                @foreach ($low as $warning)
+                    <a href="{{ route('products', ['edit' => $warning['id']]) }}" wire:key="price-{{ $warning['id'] }}" class="tk-btn tk-btn--secondary h-auto min-h-12 py-2 whitespace-normal">{{ __('Change the sell price') }}@if ($low->count() > 1): {{ $warning['product'] }}@endif</a>
+                @endforeach
+            </div>
         </x-banner>
     @endif
 

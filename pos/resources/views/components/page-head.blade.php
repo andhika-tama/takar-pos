@@ -1,7 +1,8 @@
 {{-- REDESIGN.md section 6: the page's one h1 with its actions and its destination's tabs; on phones a sticky 56 px header.
-     Call it inside the Livewire root, so wire:click works in the actions slot. `back` marks a child page (no tabs).
+     Call it inside the Livewire root, so wire:click works in the actions slot. `back` marks a child page (no tabs);
+     `backAction` names a wire method the back links call instead of loading `back`.
      A Kasir has no menu: the phone header at every width, with the way back to the till. --}}
-@props(['title', 'sub' => null, 'back' => null, 'backLabel' => null, 'tab' => request()->query('tab'), 'actions' => null, 'badge' => null])
+@props(['title', 'sub' => null, 'back' => null, 'backLabel' => null, 'backAction' => null, 'tab' => request()->query('tab'), 'actions' => null, 'badge' => null])
 
 @php
     $user = auth()->user();
@@ -47,14 +48,14 @@
 @else
     <header class="sticky top-0 z-20 -mx-4 bg-surface {{ $tabs ? '' : 'border-b border-line' }} {{ $owner ? 'lg:static lg:mx-0 lg:flex lg:flex-col lg:gap-6 lg:border-0 lg:bg-transparent' : '' }}">
         <div class="flex h-14 items-center gap-1 px-2 {{ $owner ? 'lg:h-auto lg:flex-wrap lg:items-end lg:gap-4 lg:px-0' : '' }}">
-            <a href="{{ $backUrl }}" aria-label="{{ $backLabel }}" class="tk-iconbtn tk-iconbtn--plain {{ $owner ? 'lg:hidden' : '' }}">
+            <a href="{{ $backUrl }}" @if ($backAction) wire:click.prevent="{{ $backAction }}" @endif aria-label="{{ $backLabel }}" class="tk-iconbtn tk-iconbtn--plain {{ $owner ? 'lg:hidden' : '' }}">
                 <x-icon.chevron-left class="ic" />
             </a>
             <div class="min-w-0 flex-1">
                 @if ($back && $owner)
-                    <a href="{{ $back }}" class="tk-btn tk-btn--ghost mb-1.5 hidden h-11 px-0 lg:inline-flex"><x-icon.chevron-left class="ic-sm" />{{ $backLabel }}</a>
+                    <a href="{{ $back }}" @if ($backAction) wire:click.prevent="{{ $backAction }}" @endif class="tk-btn tk-btn--ghost mb-1.5 hidden h-11 px-0 lg:inline-flex"><x-icon.chevron-left class="ic-sm" />{{ $backLabel }}</a>
                 @endif
-                <h1 class="truncate text-title {{ $owner ? 'lg:text-headline' : '' }}">{{ $title }}{{ $badge }}</h1>
+                <h1 @if ($backAction) tabindex="-1" @endif class="truncate text-title {{ $owner ? 'lg:text-headline' : '' }}">{{ $title }}{{ $badge }}</h1>
                 @if ($sub)
                     <p class="mt-1 hidden text-body-sm text-fg-muted lg:block">{{ $sub }}</p>
                 @endif

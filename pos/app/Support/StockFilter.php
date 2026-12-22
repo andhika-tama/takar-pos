@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 /** D3, D8, D9: the product list's filters and the stock value. Stock, cost and threshold are in base units. */
 final class StockFilter
 {
-    /** The list's filter values. '' is every active product; `perlu` is menipis and habis together (the phone's chip). */
+    /** The list's filter values. '' is every active product; `perlu` is menipis and habis together (the phone's chip and Beranda's row). */
     public const FILTERS = ['', 'perlu', 'menipis', 'habis', 'margin', 'promo', 'nonaktif'];
 
     public static function for(string $filter): Builder

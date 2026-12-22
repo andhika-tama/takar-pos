@@ -13,6 +13,7 @@ use App\Models\Supplier;
 use App\Support\MarginGuard;
 use App\Support\RecentSales;
 use App\Support\StockFilter;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +41,10 @@ class Products extends Component
     /** D8: one of StockFilter::FILTERS; anything else shows every active product. Untyped: it comes from the address. */
     #[Url]
     public $filter = '';
+
+    /** An address may open one product's form (?edit=5, from Barang masuk's margin warning). Leaving the form clears it. */
+    #[Url(as: 'edit', except: '')]
+    public $open = '';
 
     public string $name = '';
 
@@ -69,6 +74,19 @@ class Products extends Component
     public function boot(): void
     {
         Gate::authorize('owner');
+    }
+
+    public function mount(): void
+    {
+        $id = filter_var($this->open, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($id === false || ! Product::whereKey($id)->exists()) {
+            $this->open = '';
+
+            return;
+        }
+
+        $this->edit($id);
+        $this->open = (string) $id;
     }
 
     public function updatingSearch(): void
@@ -229,6 +247,10 @@ class Products extends Component
     /** Closes the form; the list keeps its search, filter and page. */
     private function close(): void
     {
+        if ($this->showForm) {
+            // The view puts focus back on the product's row.
+            $this->dispatch('product-form-closed', id: $this->editingId);
+        }
         $this->resetExcept('search', 'filter', 'paginators');
         $this->resetValidation();
     }
@@ -256,12 +278,6 @@ class Products extends Component
             $product->units()->delete();
             $product->delete();
         });
-
-        // The last row of the last page is gone: show the new last page, not an empty one.
-        $last = $this->listQuery()->paginate(25)->lastPage();
-        if ($this->getPage() > $last) {
-            $this->setPage($last);
-        }
     }
 
     public function activate(int $id): void
@@ -271,20 +287,13 @@ class Products extends Component
 
     public function render(): View
     {
-        $products = $this->listQuery()->with('category:id,name')
-            ->with(['units' => fn ($query) => $query->whereNull('deactivated_at')->orderBy('factor')])
-            ->paginate(25);
         $minimum = ShopSetting::current()->min_margin_bp;
 
         return view('livewire.products', [
-            'products' => $products,
-            'activeFilter' => $this->activeFilter(),
-            'counts' => collect(StockFilter::FILTERS)->mapWithKeys(fn (string $filter) => [$filter => StockFilter::for($filter)->count()])->all(),
-            'stockValue' => StockFilter::value(),
-            'weekly' => RecentSales::perWeek($products->modelKeys()),
-            'flagged' => $products->getCollection()->mapWithKeys(fn (Product $product) => [$product->id => MarginGuard::check($product, $minimum)])->all(),
-            'categories' => Category::orderBy('name')->get(),
-            'suppliers' => Supplier::orderBy('name')->get(),
+            // The list's figures are not worked out behind the form.
+            ...($this->showForm ? [] : $this->listData($minimum)),
+            'categories' => $this->showForm ? Category::orderBy('name')->get() : [],
+            'suppliers' => $this->showForm ? Supplier::orderBy('name')->get() : [],
             'editing' => $editing = $this->editingId ? Product::findOrFail($this->editingId) : null,
             'used' => $editing?->hasHistory() ?? false,
             'summary' => $editing ? $this->summary($editing) : null,
@@ -356,6 +365,37 @@ class Products extends Component
         $product = (new Product)->forceFill(['cost_price' => $cost ?? 0])->setRelation('units', collect($units));
 
         return ['units' => $rows, 'warnings' => $cost === null ? [] : MarginGuard::check($product, $minimum)];
+    }
+
+    /** @return array<string, mixed> */
+    private function listData(int $minimum): array
+    {
+        $products = $this->page();
+
+        return [
+            'products' => $products,
+            'activeFilter' => $this->activeFilter(),
+            'counts' => collect(StockFilter::FILTERS)->mapWithKeys(fn (string $filter) => [$filter => StockFilter::for($filter)->count()])->all(),
+            'stockValue' => StockFilter::value(),
+            'weekly' => RecentSales::perWeek($products->modelKeys()),
+            'flagged' => $products->getCollection()->mapWithKeys(fn (Product $product) => [$product->id => MarginGuard::check($product, $minimum)])->all(),
+        ];
+    }
+
+    /** The list's page. Rows can leave it (deactivated, deleted, saved out of the filter): then the new last page shows. */
+    private function page(): LengthAwarePaginator
+    {
+        $page = fn () => $this->listQuery()->with('category:id,name')
+            ->with(['units' => fn ($query) => $query->whereNull('deactivated_at')->orderBy('factor')])
+            ->paginate(25);
+
+        $products = $page();
+        if ($products->currentPage() <= $products->lastPage()) {
+            return $products;
+        }
+        $this->setPage($products->lastPage());
+
+        return $page();
     }
 
     private function activeFilter(): string
