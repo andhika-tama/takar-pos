@@ -167,7 +167,6 @@ class BarcodeTest extends TestCase
             [['product_unit_id' => $this->dus->id, 'quantity' => 1, 'unit_cost' => 50000]], $this->owner);
 
         $screens = [
-            [Products::class, 'Teh Botol', 'units.0.barcode'],
             [Receipts::class, 'CV Maju Jaya', 'lines.0.product_unit_id'],
             [Adjustments::class, 'Stok awal', 'name="reason"'],
         ];
@@ -185,6 +184,22 @@ class BarcodeTest extends TestCase
             // The action that opens the form leads the page, in focus order as on screen, and the list follows it.
             $this->assertLessThan(strpos($html, e($listed)), strpos($html, 'wire:click="create"'), $screen);
         }
+    }
+
+    /** REDESIGN.md 7.5: the product form replaces the list, so it is no dialog. */
+    public function test_the_product_form_replaces_the_list_only_from_an_action(): void
+    {
+        $html = Livewire::test(Products::class)
+            ->assertSee('Teh Botol')
+            ->assertDontSeeHtml('role="dialog"')
+            ->assertDontSeeHtml('units.0.barcode')
+            ->html();
+        $this->assertLessThan(strpos($html, 'Teh Botol'), strpos($html, 'wire:click="create"'));
+
+        Livewire::test(Products::class)->call('create')
+            ->assertDontSeeHtml('role="dialog"')
+            ->assertSeeHtml('units.0.barcode')
+            ->assertDontSee('Teh Botol');
     }
 
     public function test_a_kasir_cannot_search_or_scan_on_owner_screens(): void

@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\PriceChange;
 use App\Models\Product;
 use App\Models\ProductUnit;
+use App\Models\PurchaseReceipt;
 use App\Models\ShopSetting;
 use App\Models\Supplier;
 use App\Support\MarginGuard;
@@ -82,6 +83,11 @@ class Products extends Component
 
     public function scanned(string $code): void
     {
+        // On the form, a scan only fills the barcode field that has focus (productPicker.js).
+        if ($this->showForm) {
+            return;
+        }
+
         // A filter must not hide the product just scanned.
         $this->filter = '';
         $this->resetPage();
@@ -281,8 +287,75 @@ class Products extends Component
             'suppliers' => Supplier::orderBy('name')->get(),
             'editing' => $editing = $this->editingId ? Product::findOrFail($this->editingId) : null,
             'used' => $editing?->hasHistory() ?? false,
+            'summary' => $editing ? $this->summary($editing) : null,
+            'preview' => $this->showForm ? $this->preview($minimum) : null,
+            'minimum' => $minimum,
             'confirming' => $this->confirmingId ? Product::findOrFail($this->confirmingId) : null,
         ])->title(__('Products'));
+    }
+
+    /**
+     * D11: what the form says about a saved product. Prices are the base unit's last five price rows, each with the
+     * price before it (null for the first ever).
+     *
+     * @return array{stock: int, weekly: int, value: int, receivedAt: ?string, prices: list<array{price: int, previous: ?int, date: string}>}
+     */
+    private function summary(Product $product): array
+    {
+        $zone = ShopSetting::current()->time_zone;
+        $changes = $product->baseUnit()->priceChanges()->latest('effective_at')->latest('id')->limit(6)->get();
+        $received = PurchaseReceipt::whereHas('items', fn (Builder $q) => $q->whereIn('product_unit_id', $product->units()->select('id')))
+            ->latest()->first();
+
+        return [
+            'stock' => $product->stock_on_hand,
+            'weekly' => RecentSales::perWeek([$product->id])[$product->id] ?? 0,
+            'value' => $product->stock_on_hand * $product->cost_price,
+            'receivedAt' => $received?->created_at->setTimezone($zone)->translatedFormat('j M'),
+            'prices' => $changes->take(5)->map(fn (PriceChange $change, int $i) => [
+                'price' => $change->sell_price,
+                'previous' => $changes->get($i + 1)?->sell_price,
+                'date' => $change->effective_at->setTimezone($zone)->translatedFormat('j M Y'),
+            ])->values()->all(),
+        ];
+    }
+
+    /**
+     * MRG-1 on the form as typed: each unit's cost and margin, each grosir price's margin, and MarginGuard's warnings.
+     * The values come from the client, so anything that is not a whole number in range counts as not filled in yet.
+     *
+     * @return array{units: array<int, array{cost: ?int, margin: ?int, tiers: array<array{margin: ?int, low: bool}>}>, warnings: list<array{unit: string, margin_bp: int, suggested_price: int}>}
+     */
+    private function preview(int $minimum): array
+    {
+        $number = fn ($value, int $max): ?int => filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => $max]]) === false ? null : (int) $value;
+        $cost = $number($this->cost_price, self::MAX_PRICE);
+        $rows = [];
+        $units = [];
+
+        foreach ($this->units as $i => $unit) {
+            $factor = $number($unit['factor'] ?? null, 100_000) ?: null;
+            $unitCost = $cost === null || $factor === null ? null : $cost * $factor;
+            $price = $number($unit['sell_price'] ?? null, self::MAX_PRICE) ?: null;
+            $margin = fn (?int $price) => $price && $unitCost !== null ? MarginGuard::marginBp($price, $unitCost) : null;
+
+            $rows[$i] = [
+                'cost' => $unitCost,
+                'margin' => $margin($price),
+                'tiers' => array_map(function ($tier) use ($number, $margin, $unitCost, $minimum) {
+                    $price = is_array($tier) ? ($number($tier['unit_price'] ?? null, self::MAX_PRICE) ?: null) : null;
+
+                    return ['margin' => $margin($price), 'low' => $price && $unitCost !== null && ($price - $unitCost) * 10000 < $minimum * $price];
+                }, is_array($unit['tiers'] ?? null) ? $unit['tiers'] : []),
+            ];
+            if ($price && $factor) {
+                $units[] = (new ProductUnit)->forceFill(['name' => (string) ($unit['name'] ?? ''), 'factor' => $factor, 'sell_price' => $price]);
+            }
+        }
+
+        $product = (new Product)->forceFill(['cost_price' => $cost ?? 0])->setRelation('units', collect($units));
+
+        return ['units' => $rows, 'warnings' => $cost === null ? [] : MarginGuard::check($product, $minimum)];
     }
 
     private function activeFilter(): string

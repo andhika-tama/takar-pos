@@ -242,7 +242,7 @@ class CatalogTest extends TestCase
         Livewire::test(Products::class)
             ->set('filter', 'nonaktif')
             ->call('edit', $product->id)
-            ->assertSeeText(__('Activate'))
+            ->assertSeeHtml('wire:click="activate('.$product->id.')"')
             ->call('activate', $product->id);
 
         $this->assertNull($product->refresh()->deactivated_at);
