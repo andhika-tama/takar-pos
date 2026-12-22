@@ -176,8 +176,11 @@ class Products extends Component
     {
         $this->units = array_map(
             // Arrays in the text fields would throw while rendering; barcode stays as sent so its 'string' rule names it.
-            fn (array $row) => array_map(fn ($v) => is_scalar($v) || $v === null ? $v : '', array_intersect_key($row, array_flip(['name', 'factor', 'sell_price'])))
-                + $row + ['id' => null, 'name' => '', 'factor' => '', 'sell_price' => '', 'tiers' => [], 'barcode' => ''],
+            // A row keeps its key order: the browser takes a reordered row as new and drops what is being typed in it.
+            fn (array $row) => array_replace(
+                $row + ['id' => null, 'name' => '', 'factor' => '', 'sell_price' => '', 'tiers' => [], 'barcode' => ''],
+                array_map(fn ($v) => is_scalar($v) || $v === null ? $v : '', array_intersect_key($row, array_flip(['name', 'factor', 'sell_price']))),
+            ),
             array_values(array_filter($this->units, 'is_array')),
         );
     }

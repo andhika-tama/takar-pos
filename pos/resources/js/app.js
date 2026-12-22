@@ -24,6 +24,12 @@ if (navigator.serviceWorker) {
     navigator.serviceWorker.addEventListener('controllerchange', () => handOver(navigator.serviceWorker.controller));
 }
 
+// Livewire sends a wholly changed array (two edited rows) as the live object itself and compares the reply against it,
+// so whatever is typed while the request is out is overwritten. Compare against a copy of what was sent.
+document.addEventListener('livewire:init', () => window.Livewire.interceptMessage(({ message, onSend }) => {
+    onSend(() => { message.updates = JSON.parse(JSON.stringify(message.updates)); });
+}));
+
 // The till page (GET /pos). Alpine comes with Livewire and starts on DOMContentLoaded, after this module has run.
 document.addEventListener('alpine:init', () => window.Alpine.data('till', till));
 
