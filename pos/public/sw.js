@@ -1,7 +1,7 @@
 // Takar service worker (OFF-1, OFF-13, PLAT-3): the till opens with no network, from the copy kept by its last online load.
 // It never queues, retries or caches POSTs or /api: the till's outbox owns sending sales (D11).
 // Bump VERSION on every deploy: the new worker keeps the new build and drops the old caches.
-const VERSION = 'takar-v1';
+const VERSION = 'takar-v2';
 const SHELL = '/pos';
 const OFFLINE = '/offline';
 
@@ -9,7 +9,7 @@ self.addEventListener('install', (event) => event.waitUntil((async () => {
     const manifest = await (await fetch('/build/manifest.json', { cache: 'no-store' })).json();
     const built = Object.values(manifest).flatMap((entry) => [entry.file, ...(entry.css ?? [])]).map((file) => `/build/${file}`);
     const cache = await caches.open(VERSION);
-    await cache.addAll([OFFLINE, '/manifest.webmanifest', '/icon.svg', '/fonts/inter-latin-wght-normal.woff2', ...new Set(built)]);
+    await cache.addAll([OFFLINE, '/manifest.webmanifest', '/icon.svg', '/fonts/plus-jakarta-sans-latin-wght-normal.woff2', ...new Set(built)]);
     await self.skipWaiting();
 })()));
 

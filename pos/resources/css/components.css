@@ -1,0 +1,251 @@
+/* Takar components (REDESIGN.md section 5). The class names are the ones in docs/redesign/acuan/html, so an artboard and
+   its screen can be compared class by class. In @layer components: any Tailwind utility on the same element wins.
+   One difference from the artboards, on purpose: the keypad shrinks on short phones. */
+@layer components {
+  .ic { width: 24px; height: 24px; flex: none; }
+  .ic-sm { width: 20px; height: 20px; flex: none; }
+  .ic-xs { width: 16px; height: 16px; flex: none; }
+
+  /* Wordmark: the name in type with a kunyit dot. */
+  .tk-logo { display: inline-flex; align-items: baseline; gap: 2px; font-weight: 800; font-size: 22px; letter-spacing: -0.03em; color: var(--takar-fg); }
+  .tk-logo::after { content: ""; width: 8px; height: 8px; border-radius: var(--takar-radius-full); background: var(--takar-accent); }
+
+  /* Button */
+  .tk-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--takar-space-2); height: var(--takar-control); padding: 0 18px; border-radius: var(--takar-radius-md); border: 1px solid transparent; font-size: 16px; line-height: 20px; font-weight: 600; cursor: pointer; white-space: nowrap; text-decoration: none; }
+  .tk-btn--primary { background: var(--takar-primary); color: var(--takar-on-primary); }
+  .tk-btn--primary:hover, .tk-btn--primary:active { background: var(--takar-primary-strong); }
+  .tk-btn--secondary { background: var(--takar-surface); color: var(--takar-fg); border-color: var(--takar-line-strong); }
+  .tk-btn--secondary:active { background: var(--takar-surface-muted); }
+  .tk-btn--ghost { background: transparent; color: var(--takar-primary); padding: 0 12px; }
+  .tk-btn--danger { background: var(--takar-danger); color: var(--takar-surface); }
+  .tk-btn--lg { height: var(--takar-control-lg); font-size: 18px; line-height: 22px; font-weight: 700; padding: 0 20px; }
+  .tk-btn--block { width: 100%; }
+  .tk-btn--split { justify-content: space-between; }
+  .tk-btn[disabled] { background: var(--takar-surface-muted); color: var(--takar-fg-muted); border-color: transparent; cursor: not-allowed; }
+  .tk-iconbtn { display: inline-grid; place-items: center; width: var(--takar-control); height: var(--takar-control); border-radius: var(--takar-radius-md); border: 1px solid var(--takar-line-strong); background: var(--takar-surface); color: var(--takar-fg); cursor: pointer; flex: none; }
+  .tk-iconbtn--plain { border-color: transparent; background: transparent; width: var(--takar-touch-min); height: var(--takar-touch-min); }
+
+  /* Badge */
+  .tk-badge { display: inline-flex; align-items: center; gap: var(--takar-space-1); height: 24px; padding: 0 8px; border-radius: var(--takar-radius-sm); font-size: 14px; line-height: 16px; font-weight: 600; white-space: nowrap; }
+  .tk-badge--warning { background: var(--takar-warning-subtle); color: var(--takar-warning); }
+  .tk-badge--danger { background: var(--takar-danger-subtle); color: var(--takar-danger); }
+  .tk-badge--success { background: var(--takar-success-subtle); color: var(--takar-success); }
+  .tk-badge--neutral { background: var(--takar-surface-muted); color: var(--takar-fg); }
+  .tk-badge--promo { background: var(--takar-accent); color: var(--takar-on-accent); }
+  .tk-badge--grosir { background: var(--takar-primary-subtle); color: var(--takar-primary-strong); }
+  .tk-count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: var(--takar-radius-full); background: var(--takar-accent); color: var(--takar-on-accent); font-size: 14px; font-weight: 800; line-height: 1; }
+
+  /* Sync status pill: one state at a time, the unsent count always in it. */
+  .tk-sync { display: inline-flex; align-items: center; gap: var(--takar-space-2); height: 32px; padding: 0 12px 0 10px; border-radius: var(--takar-radius-full); font-size: 14px; line-height: 18px; font-weight: 600; white-space: nowrap; border: 0; cursor: pointer; }
+  .tk-sync__dot { width: 10px; height: 10px; border-radius: var(--takar-radius-full); background: currentColor; }
+  .tk-sync--online { background: var(--takar-success-subtle); color: var(--takar-success); }
+  .tk-sync--warning { background: var(--takar-warning-subtle); color: var(--takar-warning); }
+  .tk-sync--danger { background: var(--takar-danger-subtle); color: var(--takar-danger); }
+  .tk-sync--neutral { background: var(--takar-surface-muted); color: var(--takar-fg); }
+
+  /* Search + category chips */
+  .tk-search { position: relative; flex: 1; min-width: 0; }
+  .tk-search .ic-sm { position: absolute; left: 14px; top: 14px; color: var(--takar-fg-muted); }
+  .tk-search input { width: 100%; height: var(--takar-control); border-radius: var(--takar-radius-md); border: 1px solid var(--takar-line-strong); background: var(--takar-surface); padding: 0 14px 0 44px; font-size: 16px; }
+  .tk-search input::placeholder { color: var(--takar-fg-muted); }
+  .tk-chips { display: flex; gap: var(--takar-space-2); overflow-x: auto; scrollbar-width: none; }
+  .tk-chip { flex: none; height: var(--takar-touch-min); padding: 0 16px; border-radius: var(--takar-radius-full); border: 1px solid var(--takar-line-strong); background: var(--takar-surface); font-size: 15px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .tk-chip[aria-pressed="true"] { background: var(--takar-fg); border-color: var(--takar-fg); color: var(--takar-surface); }
+
+  /* Product row (phone till) */
+  .tk-prow { display: flex; align-items: center; gap: var(--takar-space-3); min-height: 72px; padding: var(--takar-space-3) var(--takar-space-4); background: var(--takar-surface); border-bottom: 1px solid var(--takar-line); }
+  .tk-prow__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; }
+  .tk-prow__name { font-size: 16px; line-height: 20px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .tk-prow__meta { display: flex; align-items: center; gap: var(--takar-space-2); flex-wrap: wrap; }
+  .tk-prow__price { font-size: 17px; line-height: 22px; font-weight: 700; }
+  .tk-prow__was { font-size: 14px; color: var(--takar-fg-muted); text-decoration: line-through; }
+  .tk-prow__stock { font-size: 14px; line-height: 18px; color: var(--takar-fg-muted); font-weight: 500; }
+  .tk-prow__stock--low { color: var(--takar-warning); font-weight: 600; }
+  .tk-prow__stock--out { color: var(--takar-danger); font-weight: 600; }
+  .tk-prow--out { background: var(--takar-surface-muted); }
+  .tk-prow--out .tk-prow__name, .tk-prow--out .tk-prow__price { color: var(--takar-fg-muted); }
+  .tk-thumb { position: relative; flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--takar-radius-md); background: var(--takar-surface-muted); color: var(--takar-fg-muted); font-weight: 800; font-size: 15px; letter-spacing: -0.02em; }
+  .tk-thumb .tk-count { position: absolute; top: -6px; right: -6px; box-shadow: 0 0 0 2px var(--takar-surface); }
+  .tk-units { display: flex; gap: 6px; flex: none; }
+  .tk-unit { height: var(--takar-touch-min); min-width: var(--takar-touch-min); padding: 0 12px; border-radius: var(--takar-radius-md); border: 1px solid var(--takar-line-strong); background: var(--takar-surface); font-size: 14px; font-weight: 600; cursor: pointer; }
+  .tk-unit--add { background: var(--takar-primary-subtle); border-color: transparent; color: var(--takar-primary-strong); display: inline-grid; place-items: center; padding: 0; }
+
+  /* Product tile (tablet till) */
+  .tk-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: var(--takar-space-3); }
+  .tk-tile { position: relative; display: flex; flex-direction: column; gap: var(--takar-space-2); min-height: 132px; padding: 14px; border-radius: var(--takar-radius-lg); background: var(--takar-surface); border: 1px solid var(--takar-line); text-align: left; cursor: pointer; }
+  .tk-tile__name { font-size: 15px; line-height: 20px; font-weight: 600; flex: 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .tk-tile__price { font-size: 17px; line-height: 22px; font-weight: 800; }
+  .tk-tile__foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .tk-tile--incart { border: 2px solid var(--takar-primary); padding: 13px; }
+  .tk-tile .tk-count { position: absolute; top: 10px; right: 10px; }
+  .tk-tile--out { background: var(--takar-surface-muted); box-shadow: none; }
+  .tk-tile--out .tk-tile__name, .tk-tile--out .tk-tile__price { color: var(--takar-fg-muted); }
+
+  /* Cart line + stepper */
+  .tk-cline { display: grid; grid-template-columns: 1fr auto; gap: 4px var(--takar-space-3); padding: 14px var(--takar-space-4); border-bottom: 1px solid var(--takar-line); }
+  .tk-cline__name { font-size: 16px; line-height: 20px; font-weight: 600; }
+  .tk-cline__total { font-size: 17px; line-height: 22px; font-weight: 700; text-align: right; }
+  .tk-cline__calc { font-size: 14px; color: var(--takar-fg-muted); }
+  .tk-cline__promo { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; border-radius: var(--takar-radius-sm); background: var(--takar-accent-subtle); font-size: 14px; font-weight: 600; }
+  .tk-cline__row { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+  .tk-stepper { display: inline-flex; align-items: center; height: calc(var(--takar-touch-min) + 2px); border: 1px solid var(--takar-line-strong); border-radius: var(--takar-radius-md); background: var(--takar-surface); }
+  .tk-stepper button { width: var(--takar-touch-min); height: 100%; display: grid; place-items: center; background: none; border: 0; cursor: pointer; color: var(--takar-fg); }
+  .tk-stepper output { min-width: 40px; text-align: center; font-size: 18px; font-weight: 700; }
+
+  /* Cart bar (phone) */
+  .tk-cartbar { display: flex; align-items: center; gap: var(--takar-space-3); padding: var(--takar-space-2) var(--takar-space-3); background: var(--takar-surface); box-shadow: var(--takar-shadow-sheet); }
+  .tk-cartbar__count { display: flex; align-items: center; gap: var(--takar-space-2); height: var(--takar-control-lg); padding: 0 var(--takar-space-2); background: none; border: 0; font-size: 15px; font-weight: 600; cursor: pointer; }
+  .tk-cartbar .tk-btn { flex: 1; }
+
+  /* Totals */
+  .tk-totals { display: flex; flex-direction: column; gap: 6px; }
+  .tk-totals__row { display: flex; justify-content: space-between; font-size: 15px; color: var(--takar-fg-muted); }
+  .tk-totals__grand { display: flex; justify-content: space-between; align-items: baseline; font-size: 16px; font-weight: 700; }
+  .tk-totals__grand b { font-size: 28px; line-height: 34px; font-weight: 800; letter-spacing: -0.01em; }
+
+  /* Payment */
+  .tk-paymethods { display: grid; grid-template-columns: 1fr 1fr; gap: var(--takar-space-3); }
+  .tk-paymethod { display: flex; align-items: center; gap: var(--takar-space-3); height: 64px; padding: 0 var(--takar-space-4); border-radius: var(--takar-radius-lg); border: 1px solid var(--takar-line-strong); background: var(--takar-surface); font-size: 17px; font-weight: 700; cursor: pointer; }
+  .tk-paymethod[aria-pressed="true"] { border: 2px solid var(--takar-primary); background: var(--takar-primary-subtle); color: var(--takar-primary-strong); padding: 0 15px; }
+  .tk-cashgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--takar-space-2); }
+  .tk-cash { height: var(--takar-control-lg); border-radius: var(--takar-radius-md); border: 1px solid var(--takar-line-strong); background: var(--takar-surface); font-size: 17px; font-weight: 700; cursor: pointer; }
+  .tk-cash[aria-pressed="true"] { background: var(--takar-fg); color: var(--takar-surface); border-color: var(--takar-fg); }
+  .tk-change { display: flex; justify-content: space-between; align-items: center; padding: var(--takar-space-4); border-radius: var(--takar-radius-lg); background: var(--takar-success-subtle); color: var(--takar-success); font-weight: 700; }
+  .tk-change b { font-size: 28px; line-height: 34px; font-weight: 800; }
+  .tk-change--big { flex-direction: column; align-items: stretch; gap: 2px; padding: 12px 16px 14px; }
+  .tk-change--big b { font-size: 40px; line-height: 44px; letter-spacing: -0.02em; text-align: right; }
+  .tk-change--short { background: var(--takar-danger-subtle); color: var(--takar-danger); }
+
+  /* Field */
+  .tk-field { display: flex; flex-direction: column; gap: 6px; }
+  .tk-field label { font-size: 15px; font-weight: 600; }
+  .tk-input { height: var(--takar-control); width: 100%; border-radius: var(--takar-radius-md); border: 1px solid var(--takar-line-strong); background: var(--takar-surface); padding: 0 14px; font-size: 16px; }
+  .tk-input--money { font-size: 22px; font-weight: 700; height: 56px; text-align: right; }
+  .tk-field__hint { font-size: 14px; color: var(--takar-fg-muted); }
+  .tk-field--error .tk-input { border: 2px solid var(--takar-danger); }
+  .tk-field__error { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--takar-danger); }
+
+  /* Banner and toast */
+  .tk-banner { display: flex; align-items: flex-start; gap: var(--takar-space-3); padding: var(--takar-space-3) var(--takar-space-4); border-radius: var(--takar-radius-md); font-size: 15px; line-height: 22px; }
+  .tk-banner .ic-sm { margin-top: 1px; }
+  .tk-banner b { font-weight: 700; }
+  .tk-banner--warning { background: var(--takar-warning-subtle); color: var(--takar-warning); }
+  .tk-banner--danger { background: var(--takar-danger-subtle); color: var(--takar-danger); }
+  .tk-banner--success { background: var(--takar-success-subtle); color: var(--takar-success); }
+  .tk-banner--neutral { background: var(--takar-surface-muted); color: var(--takar-fg); }
+  .tk-toast { display: flex; align-items: center; gap: var(--takar-space-3); min-height: 52px; padding: 6px 6px 6px 16px; border-radius: var(--takar-radius-md); background: var(--takar-fg); color: var(--takar-surface); font-size: 15px; font-weight: 600; box-shadow: var(--takar-shadow-sheet); }
+  .tk-toast .tk-btn--ghost { color: var(--takar-toast-action); height: var(--takar-touch-min); }
+
+  /* Bottom sheet */
+  .tk-sheet { background: var(--takar-surface); border-radius: var(--takar-radius-xl) var(--takar-radius-xl) 0 0; box-shadow: var(--takar-shadow-sheet); padding: 10px var(--takar-space-4) var(--takar-space-4); }
+  .tk-sheet__handle { width: 40px; height: 4px; border-radius: var(--takar-radius-full); background: var(--takar-line-strong); margin: 0 auto 14px; }
+  .tk-sheet__title { font-size: 20px; line-height: 26px; font-weight: 700; }
+
+  /* Bottom nav (phone): four destinations and a raised Kasir in the middle. */
+  .tk-bnav { display: grid; grid-template-columns: repeat(5, 1fr); align-items: end; height: var(--takar-bar); background: var(--takar-surface); box-shadow: var(--takar-shadow-sheet); padding-bottom: 6px; }
+  .tk-bnav a { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--takar-fg-muted); text-decoration: none; }
+  .tk-bnav a span.pill { display: grid; place-items: center; width: 56px; height: 30px; border-radius: var(--takar-radius-full); }
+  .tk-bnav a[aria-current="page"] { color: var(--takar-primary-strong); font-weight: 700; }
+  .tk-bnav a[aria-current="page"] span.pill { background: var(--takar-primary-subtle); }
+  .tk-bnav a.kasir span.pill { width: 56px; height: 56px; margin-top: -22px; border-radius: var(--takar-radius-lg); background: var(--takar-primary); color: var(--takar-on-primary); box-shadow: var(--takar-shadow-raised); }
+  .tk-bnav a.kasir { color: var(--takar-fg); }
+
+  /* Sidebar (laptop) */
+  .tk-side { display: flex; flex-direction: column; width: 248px; background: var(--takar-surface); border-right: 1px solid var(--takar-line); padding: var(--takar-space-4) var(--takar-space-3); gap: 2px; }
+  .tk-side__brand { display: flex; align-items: center; justify-content: space-between; padding: 4px 12px 18px; }
+  .tk-side a { display: flex; align-items: center; gap: var(--takar-space-3); height: 44px; padding: 0 12px; border-radius: var(--takar-radius-md); color: var(--takar-fg); text-decoration: none; font-size: 15px; font-weight: 600; }
+  .tk-side a .ic-sm { color: var(--takar-fg-muted); }
+  .tk-side a[aria-current="page"] { background: var(--takar-primary-subtle); color: var(--takar-primary-strong); font-weight: 700; }
+  .tk-side a[aria-current="page"] .ic-sm { color: var(--takar-primary-strong); }
+  .tk-side a .tk-badge, .tk-side a .tk-count { margin-left: auto; }
+  .tk-side__kasir { margin: 6px 0 14px; }
+  .tk-side__label { padding: 16px 12px 6px; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--takar-fg-muted); }
+  .tk-side__foot { margin-top: auto; border-top: 1px solid var(--takar-line); padding-top: var(--takar-space-3); display: flex; align-items: center; gap: var(--takar-space-3); padding-left: 12px; }
+  .tk-avatar { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--takar-radius-full); background: var(--takar-accent-subtle); color: var(--takar-fg); font-weight: 800; font-size: 14px; flex: none; }
+
+  /* Tabs (hub pages: Stok, Penjualan, Belanja) */
+  .tk-tabs { display: flex; gap: var(--takar-space-1); border-bottom: 1px solid var(--takar-line); overflow-x: auto; scrollbar-width: none; }
+  .tk-tab { flex: none; height: var(--takar-control); padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: var(--takar-fg-muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+  .tk-tab[aria-current="page"] { color: var(--takar-fg); border-bottom-color: var(--takar-primary); font-weight: 700; }
+
+  /* Card, stat, attention */
+  .tk-card { background: var(--takar-surface); border: 1px solid var(--takar-line); border-radius: var(--takar-radius-lg); }
+  .tk-card__head { display: flex; align-items: center; justify-content: space-between; gap: var(--takar-space-3); padding: var(--takar-space-4) var(--takar-space-5) var(--takar-space-3); }
+  .tk-card__title { font-size: 18px; line-height: 24px; font-weight: 700; }
+  .tk-stat { background: var(--takar-surface); border: 1px solid var(--takar-line); border-radius: var(--takar-radius-lg); padding: var(--takar-space-5); display: flex; flex-direction: column; gap: var(--takar-space-2); }
+  .tk-stat__label { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--takar-fg-muted); }
+  .tk-stat__value { font-size: 28px; line-height: 34px; font-weight: 800; letter-spacing: -0.01em; }
+  .tk-stat__delta { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--takar-fg-muted); }
+  .tk-stat--hero { background: var(--takar-primary); border-color: var(--takar-primary); color: var(--takar-on-primary); }
+  .tk-stat--hero .tk-stat__label, .tk-stat--hero .tk-stat__delta { color: var(--takar-on-primary); }
+  .tk-attn { display: flex; align-items: center; gap: var(--takar-space-3); padding: 14px var(--takar-space-5); border-top: 1px solid var(--takar-line); color: var(--takar-fg); text-decoration: none; }
+  .tk-attn__icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--takar-radius-md); flex: none; }
+  .tk-attn__icon--danger { background: var(--takar-danger-subtle); color: var(--takar-danger); }
+  .tk-attn__icon--warning { background: var(--takar-warning-subtle); color: var(--takar-warning); }
+  .tk-attn__icon--neutral { background: var(--takar-surface-muted); color: var(--takar-fg); }
+  .tk-attn__icon--primary { background: var(--takar-primary-subtle); color: var(--takar-primary-strong); }
+  .tk-attn__text { flex: 1; min-width: 0; }
+  .tk-attn__title { font-size: 16px; line-height: 20px; font-weight: 600; }
+  .tk-attn__sub { font-size: 14px; line-height: 20px; color: var(--takar-fg-muted); }
+
+  /* Table */
+  .tk-table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  .tk-table th { text-align: left; padding: 10px var(--takar-space-4); font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--takar-fg-muted); background: var(--takar-surface-muted); }
+  .tk-table td { padding: 12px var(--takar-space-4); border-top: 1px solid var(--takar-line); vertical-align: middle; }
+  .tk-table .r { text-align: right; }
+  .tk-table tr:hover td { background: var(--takar-canvas); }
+
+  /* Bars (omzet) */
+  .tk-bars { display: flex; align-items: flex-end; gap: 10px; height: 160px; }
+  .tk-bars__col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
+  .tk-bars__bar { width: 100%; max-width: 36px; border-radius: var(--takar-radius-sm) var(--takar-radius-sm) 2px 2px; background: var(--takar-heat-3); }
+  .tk-bars__bar--today { background: var(--takar-primary); }
+  .tk-bars__lbl { font-size: 12px; font-weight: 600; color: var(--takar-fg-muted); }
+
+  .tk-side a.tk-side__kasir, .tk-side a.tk-side__kasir .ic-sm { color: var(--takar-on-primary); }
+
+  /* Form controls (putaran 2) */
+  .tk-select { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: var(--takar-control); padding: 0 12px 0 14px; border-radius: var(--takar-radius-md); border: 1px solid var(--takar-line-strong); background: var(--takar-surface); font-size: 16px; text-align: left; cursor: pointer; }
+  .tk-select--placeholder { color: var(--takar-fg-muted); }
+  .tk-switch { position: relative; flex: none; width: 52px; height: 32px; border-radius: var(--takar-radius-full); border: 0; background: var(--takar-line-strong); cursor: pointer; padding: 0; }
+  .tk-switch::after { content: ""; position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: var(--takar-radius-full); background: var(--takar-surface); }
+  /* The whole row is the button (role="switch"), so the target is never under 44 px; the switch itself is only drawn. */
+  [role="switch"][aria-checked="true"] .tk-switch { background: var(--takar-primary); }
+  [role="switch"][aria-checked="true"] .tk-switch::after { left: 24px; }
+  .tk-check { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: var(--takar-radius-sm); border: 2px solid var(--takar-line-strong); background: var(--takar-surface); color: var(--takar-on-primary); padding: 0; cursor: pointer; }
+  .tk-check[aria-checked="true"] { background: var(--takar-primary); border-color: var(--takar-primary); }
+  .tk-seg { display: inline-flex; padding: 4px; gap: 4px; border-radius: var(--takar-radius-md); background: var(--takar-surface-muted); }
+  .tk-seg button { height: var(--takar-touch-min); padding: 0 16px; border: 0; border-radius: 8px; background: transparent; font-size: 15px; font-weight: 600; color: var(--takar-fg-muted); cursor: pointer; }
+  .tk-seg button[aria-pressed="true"] { background: var(--takar-surface); color: var(--takar-fg); box-shadow: var(--takar-shadow-raised); }
+  .tk-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; border-top: 1px solid var(--takar-line); }
+  .tk-row__text { flex: 1; min-width: 0; }
+  .tk-row__title { display: block; font-size: 16px; line-height: 22px; font-weight: 600; }
+  .tk-row__sub { display: block; font-size: 14px; line-height: 20px; color: var(--takar-fg-muted); }
+  .tk-keypad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .tk-keypad button { height: clamp(48px, 8.5dvh, 60px); border-radius: var(--takar-radius-md); border: 0; background: var(--takar-surface); font-size: 24px; font-weight: 700; cursor: pointer; box-shadow: var(--takar-shadow-raised); }
+  .tk-keypad button.alt { background: var(--takar-surface-muted); box-shadow: none; font-size: 17px; }
+  .tk-overlay { position: fixed; z-index: 30; inset: 0; background: var(--takar-scrim); display: flex; flex-direction: column; justify-content: flex-end; }
+  .tk-overlay--center { justify-content: center; align-items: center; padding: 24px; }
+  .tk-dialog { background: var(--takar-surface); border-radius: var(--takar-radius-xl); padding: 24px; box-shadow: var(--takar-shadow-sheet); width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 16px; }
+  .tk-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: var(--takar-space-10) var(--takar-space-6); }
+  .tk-empty__icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: var(--takar-radius-full); background: var(--takar-surface-muted); color: var(--takar-fg-muted); }
+  .tk-pill-status { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; }
+  .tk-pill-status::before { content: ""; width: 8px; height: 8px; border-radius: var(--takar-radius-full); background: currentColor; }
+  .tk-steps { display: flex; gap: 8px; align-items: center; font-size: 14px; font-weight: 600; color: var(--takar-fg-muted); }
+  .tk-steps b { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--takar-radius-full); background: var(--takar-surface-muted); color: var(--takar-fg); font-size: 14px; }
+  .tk-steps .on { color: var(--takar-fg); }
+  .tk-steps .on b { background: var(--takar-primary); color: var(--takar-on-primary); }
+  .tk-steps .done b { background: var(--takar-success-subtle); color: var(--takar-success); }
+
+  /* App-only additions: things the artboards draw by hand. */
+  .tk-select { appearance: none; padding-right: 40px; background-image: var(--takar-chevron); background-repeat: no-repeat; background-position: right 12px center; background-size: 20px; }
+  /* Short screens (REDESIGN.md section 3, no. 5): a cash sale fits 360 x 560 without scrolling, change still the largest number. */
+  @media (max-height: 640px) {
+    .tk-paymethod { height: var(--takar-control); }
+    .tk-cash { height: var(--takar-control); font-size: 16px; }
+    .tk-change--big { flex-direction: row; align-items: center; padding: 8px 12px; }
+  }
+
+  .tk-field .tk-input[aria-invalid="true"], .tk-field .tk-select[aria-invalid="true"] { border: 2px solid var(--takar-danger); }
+  .tk-btn[aria-disabled="true"] { background: var(--takar-surface-muted); color: var(--takar-fg-muted); border-color: transparent; }
+}
