@@ -6,7 +6,7 @@
     @include('partials.head')
 </head>
 <body class="bg-canvas font-sans text-body text-fg antialiased">
-    <main class="mx-auto flex min-h-dvh max-w-100 flex-col justify-center px-4 py-8">
+    <main {{ $attributes->class('mx-auto flex min-h-dvh max-w-100 flex-col px-6 pb-[calc(24px+var(--safe-bottom))]') }}>
         {{ $slot }}
     </main>
 </body>

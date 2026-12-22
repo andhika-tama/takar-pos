@@ -124,11 +124,11 @@ test('OFF-1, OFF-7: a till never opened on this device says to connect once firs
     await context.setOffline(true);
 
     await page.goto('/pos');
-    await expect(page.getByText(/sambungkan sekali dulu/i)).toBeVisible();
-    await expect(page.getByText('Tidak ada koneksi. Halaman ini butuh internet.')).toBeVisible();
+    await expect(page.getByText(/sambungkan internet sekali/i)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Tidak ada koneksi' })).toBeVisible();
 
     await page.goto('/sales');
-    await expect(page.getByText('Tidak ada koneksi. Halaman ini butuh internet.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Tidak ada koneksi' })).toBeVisible();
 });
 
 test.describe('D15: plain HTTP on a shop address', () => {

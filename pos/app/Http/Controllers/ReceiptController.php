@@ -14,6 +14,6 @@ class ReceiptController extends Controller
     {
         $sale->load('items', 'payment', 'cashier');
 
-        return view('receipt', ['lines' => Receipt::lines(Receipt::saleArray($sale), Receipt::shopArray(ShopSetting::current()))]);
+        return view('receipt', ['number' => $sale->number, 'lines' => Receipt::lines(Receipt::saleArray($sale), Receipt::shopArray(ShopSetting::current()))]);
     }
 }
