@@ -77,7 +77,12 @@
     </div>
 
     <div class="flex min-h-0 flex-1">
-        <section :class="view === 'sell' ? 'flex' : 'hidden sm:flex'" class="min-w-0 flex-1 flex-col" aria-label="{{ __('Products') }}">
+        <section :class="view === 'sell' ? 'flex' : 'hidden sm:flex'" class="min-w-0 flex-1 flex-col sm:gap-3 sm:p-4" aria-label="{{ __('Products') }}">
+            {{-- Tablets only; on phones the header pill says it. --}}
+            <div x-show="!online" x-cloak class="tk-banner tk-banner--warning shrink-0 px-3.5 py-2.5 max-sm:hidden">
+                <x-icon.wifi-off class="ic-sm" />
+                <span><b>{{ __('You are offline.') }}</b> {{ __('You can keep selling; sales are sent automatically when the connection returns. Do not clear the browser data.') }}</span>
+            </div>
             <div class="flex shrink-0 flex-col gap-3 bg-surface px-4 py-3 sm:bg-transparent sm:p-0">
                 <div class="flex gap-2">
                     <label class="tk-search">
@@ -100,31 +105,38 @@
             </div>
 
             <div class="min-h-0 flex-1 overflow-y-auto max-sm:border-t max-sm:border-line">
-                <ul data-product-list class="flex flex-col sm:grid sm:grid-tiles">
+                <ul data-product-list class="tk-tiles flex flex-col max-sm:gap-0 sm:grid sm:grid-tiles">
                     <template x-for="product in products" :key="product.id">
-                        <li class="tk-prow" :class="stockLevel(product) === 'out' && 'tk-prow--out'">
+                        {{-- A row on phones, a tile from 640 px. Two sibling buttons; on the tile the body's ::after makes all of it add the base unit. --}}
+                        <li :class="wide ? ['tk-tile min-w-0', stockLevel(product) === 'out' && 'tk-tile--out', productQty(product.id) && 'tk-tile--incart'] : ['tk-prow', stockLevel(product) === 'out' && 'tk-prow--out']">
                             {{-- An empty product explains itself in a toast. --}}
-                            <button type="button" @click="addUnit(product.units[0].id)" class="tk-prow__body min-h-11 justify-center">
-                                <span class="tk-prow__name wrap-anywhere" x-text="product.name"></span>
-                                <span class="tk-prow__meta">
-                                    <span class="tk-prow__price" x-text="rupiah(unitPrice(product).price)"></span>
+                            <button type="button" @click="addUnit(product.units[0].id)"
+                                :class="wide ? 'flex min-h-11 min-w-0 flex-1 flex-col gap-2 text-left after:absolute after:inset-0 after:rounded-lg' : 'tk-prow__body min-h-11 justify-center'">
+                                <span :class="wide ? 'tk-tile__name pr-7' : 'tk-prow__name'" class="wrap-anywhere" x-text="product.name"></span>
+                                <span :class="wide ? 'flex flex-wrap items-center gap-x-1.5 gap-y-1' : 'tk-prow__meta'">
+                                    <span :class="wide ? 'tk-tile__price' : 'tk-prow__price'" x-text="rupiah(unitPrice(product).price)"></span>
                                     <s x-show="unitPrice(product).promo" class="tk-prow__was" x-text="rupiah(unitPrice(product).normal)"></s>
-                                    <span class="tk-prow__stock" :class="{ 'tk-prow__stock--low': stockLevel(product) === 'low', 'tk-prow__stock--out lowercase': stockLevel(product) === 'out' }" x-text="'· ' + stockText(product)"></span>
+                                    <span x-show="!wide" class="tk-prow__stock" :class="{ 'tk-prow__stock--low': stockLevel(product) === 'low', 'tk-prow__stock--out lowercase': stockLevel(product) === 'out' }" x-text="'· ' + stockText(product)"></span>
+                                    <span x-show="wide && unitPrice(product).promo" class="tk-badge tk-badge--promo">{{ __('Promo') }}</span>
                                 </span>
-                                <span x-show="unitPrice(product).promo" class="tk-badge tk-badge--promo self-start"><x-icon.tag class="ic-xs" />{{ __('Promo') }}</span>
+                                <span x-show="!wide && unitPrice(product).promo" class="tk-badge tk-badge--promo self-start"><x-icon.tag class="ic-xs" />{{ __('Promo') }}</span>
+                                <span x-show="wide && productQty(product.id)" class="tk-count"><span x-text="productQty(product.id)"></span><span class="sr-only" x-text="' ' + text.in_cart"></span></span>
                             </button>
-                            <div class="tk-units max-w-[55%] flex-wrap justify-end">
-                                <template x-for="unit in stockLevel(product) === 'out' ? [] : product.units.slice(1)" :key="unit.id">
-                                    <button type="button" @click="addUnit(unit.id)" class="tk-unit relative whitespace-nowrap">
-                                        <span x-text="unit.name"></span>
-                                        <span x-show="unitQty(unit.id)" class="tk-count absolute -top-[7px] -right-[7px] shadow-[0_0_0_2px_var(--takar-surface)]"><span x-text="unitQty(unit.id)"></span><span class="sr-only" x-text="' ' + text.in_cart"></span></span>
+                            <div :class="wide ? 'tk-tile__foot flex-wrap' : 'tk-units max-w-[55%] flex-wrap justify-end'">
+                                <span x-show="wide" class="tk-prow__stock" :class="{ 'tk-prow__stock--low': stockLevel(product) === 'low', 'tk-prow__stock--out': stockLevel(product) === 'out' }" x-text="stockText(product)"></span>
+                                <div :class="wide ? 'ml-auto flex flex-wrap justify-end gap-1.5' : 'contents'">
+                                    <template x-for="unit in stockLevel(product) === 'out' ? [] : product.units.slice(1)" :key="unit.id">
+                                        <button type="button" @click="addUnit(unit.id)" class="tk-unit relative z-[1] whitespace-nowrap" :class="wide && 'px-2.5'">
+                                            <span x-text="(wide ? '+ ' : '') + unit.name"></span>
+                                            <span x-show="!wide && unitQty(unit.id)" class="tk-count absolute -top-[7px] -right-[7px] shadow-[0_0_0_2px_var(--takar-surface)]"><span x-text="unitQty(unit.id)"></span><span class="sr-only" x-text="' ' + text.in_cart"></span></span>
+                                        </button>
+                                    </template>
+                                    <button type="button" x-show="!wide && stockLevel(product) !== 'out'" @click="addUnit(product.units[0].id)" class="tk-unit tk-unit--add relative"
+                                        :aria-label="text.add_one.replace(':unit', () => baseName(product)).replace(':name', () => product.name) + (unitQty(product.units[0].id) ? ', ' + unitQty(product.units[0].id) + ' ' + text.in_cart : '')">
+                                        <x-icon.plus class="ic-sm" />
+                                        <span x-show="unitQty(product.units[0].id)" class="tk-count absolute -top-[7px] -right-[7px] shadow-[0_0_0_2px_var(--takar-surface)]" x-text="unitQty(product.units[0].id)"></span>
                                     </button>
-                                </template>
-                                <button type="button" x-show="stockLevel(product) !== 'out'" @click="addUnit(product.units[0].id)" class="tk-unit tk-unit--add relative"
-                                    :aria-label="text.add_one.replace(':unit', () => baseName(product)).replace(':name', () => product.name) + (unitQty(product.units[0].id) ? ', ' + unitQty(product.units[0].id) + ' ' + text.in_cart : '')">
-                                    <x-icon.plus class="ic-sm" />
-                                    <span x-show="unitQty(product.units[0].id)" class="tk-count absolute -top-[7px] -right-[7px] shadow-[0_0_0_2px_var(--takar-surface)]" x-text="unitQty(product.units[0].id)"></span>
-                                </button>
+                                </div>
                             </div>
                         </li>
                     </template>
@@ -149,7 +161,7 @@
             </div>
         </section>
 
-        <aside :class="view === 'sell' ? 'hidden sm:flex' : 'flex'" class="min-h-0 w-full flex-col bg-surface sm:w-80 sm:shrink-0 sm:border-l sm:border-line lg:w-90">
+        <aside :class="view === 'sell' ? 'hidden sm:flex' : 'flex'" class="min-h-0 w-full flex-col bg-surface sm:w-80 sm:shrink-0 sm:border-l sm:border-line lg:w-95">
             {{-- Keranjang: its own view on phones, the right pane from 640 px. --}}
             <div x-show="view === 'sell' || view === 'cart'" class="flex min-h-0 flex-1 flex-col">
                 <div class="flex h-14 shrink-0 items-center border-b border-line px-4 max-sm:hidden short:h-11">

@@ -15,10 +15,11 @@ const loaded = () => {
     return t;
 };
 
-test('the count on a unit button is that unit', () => {
+test('the count on a unit button is that unit; the count on a tile is the product', () => {
     const t = loaded();
     for (const unit of [10, 10, 11]) t.addUnit(unit);
     assert.deepEqual([t.unitQty(10), t.unitQty(11), t.unitQty(20)], [2, 1, 0]);
+    assert.deepEqual([t.productQty(1), t.productQty(2)], [3, 0]);
 });
 
 test('stock reads as a quantity, "sisa" when low and "Habis" when gone', () => {

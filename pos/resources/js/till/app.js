@@ -39,6 +39,7 @@ export function till(deps = {}) {
         urls: {}, // data-*-url on the root element
         rev: 0, // the cart lives outside Alpine; this counter tells the view it changed
         view: 'sell', // sell | cart | pay | done (sell and cart share the screen from 640 px)
+        wide: false, // from 640 px: product tiles, with the cart pane beside them
         category: null,
         query: '',
         online: navigator.onLine,
@@ -76,6 +77,9 @@ export function till(deps = {}) {
             this.urls = { checkout: data.checkoutUrl, snapshot: data.snapshotUrl, sync: data.syncUrl, devices: data.devicesUrl, csrf: document.querySelector('meta[name="csrf-token"]').content };
             const embedded = json(document, 'till-catalog');
             this.load(embedded);
+            const wide = window.matchMedia('(min-width: 640px)');
+            this.wide = wide.matches;
+            wide.addEventListener('change', (e) => (this.wide = e.matches));
             window.addEventListener('online', () => {
                 this.online = true;
                 this.connect();
@@ -279,6 +283,9 @@ export function till(deps = {}) {
         },
         unitQty(unitId) {
             return this.lines.find((l) => l.unit.id === unitId)?.quantity ?? 0;
+        },
+        productQty(productId) {
+            return this.lines.reduce((n, l) => (l.product.id === productId ? n + l.quantity : n), 0);
         },
         stockLevel(product) {
             if (product.stock_on_hand <= 0) return 'out';

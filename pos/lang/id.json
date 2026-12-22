@@ -907,5 +907,7 @@
     "Check the spelling, or scan its barcode. The Owner adds new products in the Stock menu.": "Periksa ejaan, atau scan barcodenya. Produk baru ditambahkan pemilik di menu Stok.",
     "Left :count": "sisa :count",
     "Add 1 :unit :name": "Tambah 1 :unit :name",
-    "in the cart": "di keranjang"
+    "in the cart": "di keranjang",
+    "You are offline.": "Sedang offline.",
+    "You can keep selling; sales are sent automatically when the connection returns. Do not clear the browser data.": "Penjualan tetap bisa dilakukan dan dikirim otomatis saat koneksi kembali. Jangan hapus data browser."
 }
