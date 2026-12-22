@@ -13,127 +13,147 @@
 <body class="bg-canvas font-sans text-body text-fg antialiased">
 <div x-data="till" data-checkout-url="{{ route('pos.checkout') }}" data-snapshot-url="{{ route('api.till.snapshot') }}"
     data-sync-url="{{ route('api.sync.sales') }}" data-devices-url="{{ route('api.devices.store') }}" class="flex h-dvh flex-col">
-    <header class="z-10 flex h-11 shrink-0 items-center justify-between gap-2 border-b border-line bg-surface pl-2">
-        {{-- OFF-11: one sync state, highest priority first (DESIGN.md App bar and sync status); the unsent count is always in it. --}}
-        <button type="button" popovertarget="till-status" class="flex h-11 min-w-0 items-center px-2 text-body-sm">
+    {{-- One header for every view (OFF-11). Phones: cart and payment show Kembali, the title and a short status. --}}
+    <header :class="{ 'max-sm:pl-2': inner, 'max-sm:short:h-11': view === 'pay' }" class="z-10 flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface pr-2 pl-3 sm:h-15 sm:gap-3 sm:pr-3 sm:pl-4">
+        <button type="button" x-show="inner" x-cloak @click="view === 'pay' ? back() : (view = 'sell')" :aria-disabled="(view === 'pay' && locked).toString()" aria-label="{{ __('Back') }}"
+            class="tk-iconbtn tk-iconbtn--plain sm:hidden">
+            <x-icon.chevron-left class="ic" />
+        </button>
+        <span class="tk-logo mr-2 text-[20px] max-sm:hidden">{{ Str::lower(config('app.name')) }}</span>
+        <h1 :class="inner ? 'max-sm:min-w-0 max-sm:flex-1' : 'max-sm:sr-only'" class="line-clamp-2 text-title max-sm:text-label-lg sm:sr-only">
+            <span x-show="!inner">{{ __('Cashier') }}</span>
+            <span x-show="view === 'cart'" x-cloak>{{ __('Cart') }} <span class="font-semibold text-fg-muted">· <span x-text="totals.count"></span> {{ __('items') }}</span></span>
+            <span x-show="view === 'pay'" x-cloak>{{ __('Pay') }}</span>
+        </h1>
+        {{-- One sync state, highest priority first; the unsent count is always in it. --}}
+        <button type="button" popovertarget="till-status" class="flex h-11 min-w-0 items-center">
             <span role="status" aria-atomic="true" class="flex min-w-0 items-center">
-                <span x-show="status.kind === 'online'" class="flex items-center gap-2 text-fg-muted"><span class="size-2.5 rounded-full bg-success"></span><span x-text="status.text">{{ __('Online') }}</span></span>
+                <span x-show="status.kind === 'online'" class="tk-sync tk-sync--online"><span class="tk-sync__dot"></span><span x-text="status.text">{{ __('Online') }}</span></span>
                 <span x-show="status.kind !== 'online'" x-cloak
-                    :class="{ 'bg-danger-subtle text-danger': status.kind === 'danger', 'bg-warning-subtle text-warning': status.kind === 'warning', 'bg-surface-muted text-fg': status.kind === 'neutral' }"
-                    class="inline-flex min-w-0 items-center gap-1 rounded-sm px-2 py-0.5">
-                    <x-icon.triangle-alert x-show="status.icon === 'insecure'" class="size-4 shrink-0" />
-                    <x-icon.lock x-show="status.icon === 'signin'" class="size-4 shrink-0" />
-                    <x-icon.circle-x x-show="status.icon === 'rejected'" class="size-4 shrink-0" />
-                    <x-icon.clock x-show="status.icon === 'stale'" class="size-4 shrink-0" />
-                    <x-icon.wifi-off x-show="status.icon === 'offline'" class="size-4 shrink-0" />
-                    <x-icon.refresh-cw x-show="status.icon === 'sending'" class="size-4 shrink-0 motion-safe:animate-spin" />
-                    <span class="truncate" x-text="status.text"></span>
+                    :class="{ 'tk-sync--danger': status.kind === 'danger', 'tk-sync--warning': status.kind === 'warning', 'tk-sync--neutral': status.kind === 'neutral' }"
+                    class="tk-sync min-w-0">
+                    <x-icon.triangle-alert x-show="status.icon === 'insecure'" class="ic-xs" />
+                    <x-icon.lock x-show="status.icon === 'signin'" class="ic-xs" />
+                    <x-icon.circle-x x-show="status.icon === 'rejected'" class="ic-xs" />
+                    <x-icon.clock x-show="status.icon === 'stale'" class="ic-xs" />
+                    <x-icon.wifi-off x-show="status.icon === 'offline'" class="ic-xs" />
+                    <x-icon.refresh-cw x-show="status.icon === 'sending'" class="ic-xs motion-safe:animate-spin" />
+                    <span :class="inner && 'max-sm:sr-only'" class="truncate" x-text="status.text"></span>
+                    {{-- The short form on the phone's cart and payment headers: the counts as figures. --}}
+                    <template x-if="inner">
+                        <span aria-hidden="true" class="flex items-center gap-2 sm:hidden">
+                            <span x-show="status.icon === 'rejected'" x-text="counts.rejected"></span>
+                            <span x-show="counts.unsent" class="flex items-center gap-1"><x-icon.send x-show="status.icon === 'rejected'" class="ic-xs" /><span x-text="counts.unsent"></span></span>
+                        </span>
+                    </template>
                 </span>
             </span>
         </button>
         @if (config('takar.demo'))
             {{-- DEMO-2: next to the status, outside its live region; it never changes. --}}
-            <span data-demo-badge class="mr-auto shrink-0 whitespace-nowrap rounded-sm bg-surface-muted px-2 py-0.5 text-body-sm text-fg">{{ __('Demo') }}</span>
+            <span data-demo-badge class="tk-badge tk-badge--neutral shrink-0">{{ __('Demo') }}</span>
         @endif
-        <div class="flex shrink-0 items-center">
-            <span class="text-body-sm">{{ auth()->user()->name }}</span>
-            <button type="button" popovertarget="till-menu" aria-label="{{ __('Menu') }}" class="grid size-11 place-items-center">
-                <x-icon.menu class="size-6" />
+        {{-- The name gives way first, so the status keeps its count. --}}
+        <div :class="inner && 'max-sm:hidden'" class="ml-auto flex min-w-11 shrink-[999] items-center gap-1">
+            <span class="min-w-0 truncate text-body-sm font-semibold">{{ auth()->user()->name }}<span class="max-sm:hidden"> · @can('owner'){{ __('Owner') }}@else{{ __('Cashier') }}@endcan</span></span>
+            <button type="button" popovertarget="till-menu" aria-label="{{ __('Till menu') }}" class="tk-iconbtn tk-iconbtn--plain">
+                <x-icon.ellipsis class="ic" />
             </button>
         </div>
     </header>
 
-    {{-- One toast at a time, under the app bar: the bottom belongs to the cart bar. --}}
-    <div class="pointer-events-none fixed inset-x-2 top-13 z-50">
+    {{-- One toast at a time, under the header: the bottom belongs to the cart bar. --}}
+    <div class="pointer-events-none fixed inset-x-3 top-16 z-50 mx-auto max-w-md sm:top-17">
         <div x-show="toast" x-cloak :role="toast?.kind === 'success' ? 'status' : 'alert'"
-            :class="{ 'bg-success-subtle text-success': toast?.kind === 'success', 'bg-danger-subtle text-danger': toast?.kind === 'danger', 'bg-warning-subtle text-warning': toast?.kind === 'warning' }"
-            class="pointer-events-auto flex items-center gap-2 rounded-md p-3 text-body">
-            <x-icon.circle-check x-show="toast?.kind === 'success'" class="size-5 shrink-0" />
-            <x-icon.circle-x x-show="toast?.kind === 'danger'" class="size-5 shrink-0" />
-            <x-icon.triangle-alert x-show="toast?.kind === 'warning'" class="size-5 shrink-0" />
-            <span class="flex-1" x-text="toast?.text"></span>
-            <button type="button" x-show="toast?.undo" @click="toast.undo()" class="h-11 px-3 text-label underline-offset-4 hover:underline">{{ __('Undo') }}</button>
+            :class="{ 'bg-danger-subtle text-danger': toast?.kind === 'danger', 'bg-warning-subtle text-warning': toast?.kind === 'warning' }"
+            class="tk-toast pointer-events-auto">
+            <x-icon.circle-check x-show="toast?.kind === 'success'" class="ic-sm" />
+            <x-icon.circle-x x-show="toast?.kind === 'danger'" class="ic-sm" />
+            <x-icon.triangle-alert x-show="toast?.kind === 'warning'" class="ic-sm" />
+            <span class="min-w-0 flex-1" x-text="toast?.text"></span>
+            <button type="button" x-show="toast?.undo" @click="toast.undo()" class="tk-btn tk-btn--ghost">{{ __('Undo') }}</button>
+            <button type="button" x-show="toast && toast.kind !== 'success'" @click="toast = null" class="tk-btn tk-btn--ghost text-current">{{ __('Close') }}</button>
         </div>
     </div>
 
     <div class="flex min-h-0 flex-1">
         <section :class="view === 'sell' ? 'flex' : 'hidden sm:flex'" class="min-w-0 flex-1 flex-col" aria-label="{{ __('Products') }}">
-            <div class="flex h-16 shrink-0 items-center gap-2 px-2">
-                <label class="relative block min-w-0 flex-1">
-                    <span class="sr-only">{{ __('Search or scan products') }}</span>
-                    <x-icon.search class="pointer-events-none absolute top-3.5 left-3 size-5 text-fg-muted" />
-                    <input type="search" x-model="query" placeholder="{{ __('Search or scan products') }}" autocomplete="off"
-                        class="h-12 w-full rounded-md border border-line-strong bg-surface pr-3 pl-10 text-body">
-                </label>
-                {{-- SCAN-4: hidden where the browser has no BarcodeDetector. --}}
-                <button type="button" x-show="cameraOk" x-cloak @click="openCamera()" aria-label="{{ __('Scan with camera') }}"
-                    class="grid size-12 shrink-0 place-items-center rounded-md border border-line-strong bg-surface active:bg-surface-muted">
-                    <x-icon.camera class="size-6" />
-                </button>
+            <div class="flex shrink-0 flex-col gap-3 bg-surface px-4 py-3 sm:bg-transparent sm:p-0">
+                <div class="flex gap-2">
+                    <label class="tk-search">
+                        <span class="sr-only">{{ __('Search or scan products') }}</span>
+                        <x-icon.search class="ic-sm pointer-events-none" />
+                        <input type="search" x-model="query" placeholder="{{ __('Search or scan products') }}" autocomplete="off">
+                    </label>
+                    {{-- SCAN-4: hidden where the browser has no BarcodeDetector. --}}
+                    <button type="button" x-show="cameraOk" x-cloak @click="openCamera()" aria-label="{{ __('Scan with camera') }}" class="tk-iconbtn">
+                        <x-icon.scan-barcode class="ic" />
+                    </button>
+                </div>
+
+                <div class="tk-chips -my-1 py-1" role="group" aria-label="{{ __('Categories') }}">
+                    <button type="button" @click="category = null" :aria-pressed="category === null" class="tk-chip">{{ __('All') }}</button>
+                    @foreach ($catalog['categories'] as $category)
+                        <button type="button" @click="category = {{ $category['id'] }}" :aria-pressed="category === {{ $category['id'] }}" class="tk-chip">{{ $category['name'] }}</button>
+                    @endforeach
+                </div>
             </div>
 
-            <div class="flex h-13 shrink-0 items-center gap-2 overflow-x-auto px-2" role="group" aria-label="{{ __('Categories') }}">
-                <button type="button" @click="category = null" :aria-pressed="category === null"
-                    :class="category === null ? 'border-2 border-primary bg-primary-subtle text-primary-strong' : 'border border-line-strong bg-surface'"
-                    class="h-11 shrink-0 rounded-md px-3 text-label">{{ __('All') }}</button>
-                @foreach ($catalog['categories'] as $category)
-                    <button type="button" @click="category = {{ $category['id'] }}" :aria-pressed="category === {{ $category['id'] }}"
-                        :class="category === {{ $category['id'] }} ? 'border-2 border-primary bg-primary-subtle text-primary-strong' : 'border border-line-strong bg-surface'"
-                        class="h-11 shrink-0 rounded-md px-3 text-label">{{ $category['name'] }}</button>
-                @endforeach
-            </div>
-
-            <div class="min-h-0 flex-1 overflow-y-auto">
-                <ul data-product-list class="flex flex-col divide-y divide-line sm:grid sm:grid-tiles sm:gap-2 sm:divide-y-0 sm:p-2">
+            <div class="min-h-0 flex-1 overflow-y-auto max-sm:border-t max-sm:border-line">
+                <ul data-product-list class="flex flex-col sm:grid sm:grid-tiles">
                     <template x-for="product in products" :key="product.id">
-                        <li :class="product.stock_on_hand > 0 ? 'bg-surface' : 'bg-surface-muted text-fg-muted'"
-                            class="flex min-h-16 items-center gap-2 px-4 py-2 sm:flex-col sm:items-stretch sm:rounded-lg sm:border sm:border-line-strong sm:p-3">
-                            {{-- Tapping the body adds the base unit; an empty product explains itself in a toast. --}}
-                            <button type="button" @click="addUnit(product.units[0].id)" class="flex min-h-12 min-w-0 flex-1 flex-col items-start justify-center gap-1 text-left">
-                                <span class="line-clamp-2 text-label" x-text="product.name"></span>
-                                <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                    <span class="text-money-sm tabular-nums" x-text="rupiah(unitPrice(product).price)"></span>
-                                    <s x-show="unitPrice(product).promo" class="text-body-sm text-fg-muted tabular-nums" x-text="rupiah(unitPrice(product).normal)"></s>
-                                    <span class="text-body-sm text-fg-muted tabular-nums">{{ __('Stock') }} <span x-text="angka(product.stock_on_hand) + ' ' + baseName(product)"></span></span>
-                                    <span x-show="unitPrice(product).promo" class="inline-flex items-center gap-1 rounded-sm bg-surface-muted px-2 py-0.5 text-body-sm text-fg"><x-icon.tag class="size-4" />{{ __('Promo') }}</span>
-                                    <span x-show="product.stock_on_hand > 0 && product.stock_on_hand <= product.low_stock_threshold" class="inline-flex items-center gap-1 rounded-sm bg-warning-subtle px-2 py-0.5 text-body-sm text-warning"><x-icon.triangle-alert class="size-4" />{{ __('Low stock') }}</span>
-                                    <span x-show="product.stock_on_hand <= 0" class="inline-flex items-center gap-1 rounded-sm bg-danger-subtle px-2 py-0.5 text-body-sm text-danger"><x-icon.circle-x class="size-4" />{{ __('Out of stock') }}</span>
+                        <li class="tk-prow" :class="stockLevel(product) === 'out' && 'tk-prow--out'">
+                            {{-- An empty product explains itself in a toast. --}}
+                            <button type="button" @click="addUnit(product.units[0].id)" class="tk-prow__body min-h-11 justify-center">
+                                <span class="tk-prow__name wrap-anywhere" x-text="product.name"></span>
+                                <span class="tk-prow__meta">
+                                    <span class="tk-prow__price" x-text="rupiah(unitPrice(product).price)"></span>
+                                    <s x-show="unitPrice(product).promo" class="tk-prow__was" x-text="rupiah(unitPrice(product).normal)"></s>
+                                    <span class="tk-prow__stock" :class="{ 'tk-prow__stock--low': stockLevel(product) === 'low', 'tk-prow__stock--out lowercase': stockLevel(product) === 'out' }" x-text="'· ' + stockText(product)"></span>
                                 </span>
+                                <span x-show="unitPrice(product).promo" class="tk-badge tk-badge--promo self-start"><x-icon.tag class="ic-xs" />{{ __('Promo') }}</span>
                             </button>
-                            <div x-show="unitChoices(product).length" class="flex shrink-0 flex-wrap justify-end gap-2 sm:justify-start">
-                                <template x-for="unit in unitChoices(product)" :key="unit.id">
-                                    <button type="button" @click="addUnit(unit.id)" x-text="unit.name"
-                                        class="h-11 min-w-11 rounded-md border border-line-strong bg-surface px-3 text-label text-fg active:bg-surface-muted"></button>
+                            <div class="tk-units max-w-[55%] flex-wrap justify-end">
+                                <template x-for="unit in stockLevel(product) === 'out' ? [] : product.units.slice(1)" :key="unit.id">
+                                    <button type="button" @click="addUnit(unit.id)" class="tk-unit relative whitespace-nowrap">
+                                        <span x-text="unit.name"></span>
+                                        <span x-show="unitQty(unit.id)" class="tk-count absolute -top-[7px] -right-[7px] shadow-[0_0_0_2px_var(--takar-surface)]"><span x-text="unitQty(unit.id)"></span><span class="sr-only" x-text="' ' + text.in_cart"></span></span>
+                                    </button>
                                 </template>
+                                <button type="button" x-show="stockLevel(product) !== 'out'" @click="addUnit(product.units[0].id)" class="tk-unit tk-unit--add relative"
+                                    :aria-label="text.add_one.replace(':unit', () => baseName(product)).replace(':name', () => product.name) + (unitQty(product.units[0].id) ? ', ' + unitQty(product.units[0].id) + ' ' + text.in_cart : '')">
+                                    <x-icon.plus class="ic-sm" />
+                                    <span x-show="unitQty(product.units[0].id)" class="tk-count absolute -top-[7px] -right-[7px] shadow-[0_0_0_2px_var(--takar-surface)]" x-text="unitQty(product.units[0].id)"></span>
+                                </button>
                             </div>
                         </li>
                     </template>
                 </ul>
-                <p x-show="!products.length" x-cloak class="p-4 text-body text-fg-muted">{{ __('No products match.') }}</p>
+                <div x-show="!products.length" x-cloak class="tk-empty">
+                    <span class="tk-empty__icon"><x-icon.search class="ic" /></span>
+                    <p class="text-label-lg wrap-anywhere" x-text="query.trim() ? text.no_match.replace(':query', () => query.trim()) : text.no_products"></p>
+                    <p x-show="query.trim()" class="max-w-70 text-fg-muted">{{ __('Check the spelling, or scan its barcode. The Owner adds new products in the Stock menu.') }}</p>
+                    <button type="button" x-show="cameraOk" @click="openCamera()" class="tk-btn tk-btn--secondary mt-1.5"><x-icon.scan-barcode class="ic-sm" />{{ __('Scan with camera') }}</button>
+                </div>
             </div>
 
             {{-- Cart bar, phones only. --}}
-            <div x-show="totals.count > 0" x-cloak class="shrink-0 border-t border-line bg-surface pb-safe shadow-sheet sm:hidden">
-                <div class="flex h-16 items-center justify-between gap-2 px-2">
-                    <button type="button" @click="view = 'cart'" class="flex h-11 items-center gap-1 px-2 text-label">
-                        <span role="status" aria-atomic="true"><span class="tabular-nums" x-text="totals.count"></span> {{ __('items') }}</span>
-                        <x-icon.chevron-up class="size-5" />
-                    </button>
-                    <button type="button" @click="pay()" class="h-14 rounded-md bg-primary px-4 text-label-lg text-on-primary active:bg-primary-strong">
-                        {{ __('Pay') }} <span class="tabular-nums" x-text="rupiah(totals.grand_total)"></span>
-                    </button>
-                </div>
+            <div x-show="totals.count > 0" x-cloak class="tk-cartbar shrink-0 pb-[calc(var(--safe-bottom)+8px)] sm:hidden">
+                <button type="button" @click="view = 'cart'" class="tk-cartbar__count">
+                    <span role="status" aria-atomic="true" class="flex items-center gap-2"><span class="tk-count" x-text="totals.count"></span> <span>{{ __('items') }}</span></span>
+                    <x-icon.chevron-up class="ic-sm" />
+                </button>
+                <button type="button" @click="pay()" class="tk-btn tk-btn--primary tk-btn--lg tk-btn--split min-w-0 flex-wrap content-center">
+                    <span>{{ __('Pay') }}</span> <span x-text="rupiah(totals.grand_total)"></span>
+                </button>
             </div>
         </section>
 
         <aside :class="view === 'sell' ? 'hidden sm:flex' : 'flex'" class="min-h-0 w-full flex-col bg-surface sm:w-80 sm:shrink-0 sm:border-l sm:border-line lg:w-90">
             {{-- Keranjang: its own view on phones, the right pane from 640 px. --}}
             <div x-show="view === 'sell' || view === 'cart'" class="flex min-h-0 flex-1 flex-col">
-                <div class="flex h-11 shrink-0 items-center gap-1 border-b border-line px-2">
-                    <button type="button" @click="view = 'sell'" aria-label="{{ __('Back') }}" class="grid size-11 place-items-center sm:hidden">
-                        <x-icon.arrow-left class="size-6" />
-                    </button>
-                    <h2 class="px-2 text-label">{{ __('Cart') }} · <span class="tabular-nums" x-text="totals.count"></span> {{ __('items') }}</h2>
+                <div class="flex h-14 shrink-0 items-center border-b border-line px-4 max-sm:hidden short:h-11">
+                    <h2 class="text-label-lg">{{ __('Cart') }} <span class="font-semibold text-fg-muted">· <span x-text="totals.count"></span> {{ __('items') }}</span></h2>
                 </div>
 
                 <div class="min-h-0 flex-1 overflow-y-auto">
@@ -211,11 +231,11 @@
 
             {{-- Pembayaran (PAY-2, PAY-3). Height at 360 × 560: Tunai 480 px, keypad 544 px, QRIS about 490 px, all without scrolling. --}}
             <div x-show="view === 'pay'" x-cloak class="flex min-h-0 flex-1 flex-col">
-                <div class="flex h-11 shrink-0 items-center gap-1 border-b border-line px-2">
-                    <button type="button" @click="back()" :aria-disabled="locked.toString()" aria-label="{{ __('Back') }}" class="grid size-11 place-items-center">
-                        <x-icon.arrow-left class="size-6" />
+                <div class="flex h-14 shrink-0 items-center gap-1 border-b border-line px-2 max-sm:hidden short:h-11">
+                    <button type="button" @click="back()" :aria-disabled="locked.toString()" aria-label="{{ __('Back') }}" class="tk-iconbtn tk-iconbtn--plain">
+                        <x-icon.chevron-left class="ic" />
                     </button>
-                    <h2 class="px-2 text-label">{{ __('Payment') }}</h2>
+                    <h2 class="px-2 text-label-lg">{{ __('Pay') }}</h2>
                 </div>
 
                 <div class="min-h-0 flex-1 overflow-y-auto">
@@ -504,6 +524,12 @@
         'scan_dialog' => __('Close the open window first. The scan was ignored.'),
         'scan_locked' => __('The cart cannot change now. The scan was ignored.'),
         'camera_error' => __('The camera could not be opened. Check the camera permission.'),
+        'no_match' => __('No “:query” found'),
+        'no_products' => __('No products match.'),
+        'stock_low' => __('Left :count'),
+        'stock_out' => __('Out of stock'),
+        'add_one' => __('Add 1 :unit :name'),
+        'in_cart' => __('in the cart'),
         'sound_on' => __('On'),
         'sound_off' => __('Off'),
         'online' => __('Online'),

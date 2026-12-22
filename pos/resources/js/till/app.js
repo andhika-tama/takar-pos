@@ -273,6 +273,24 @@ export function till(deps = {}) {
         },
         baseName: (product) => product.units[0].name,
 
+        /** Phones: the cart and payment are their own views, with Kembali and a title in the header. */
+        get inner() {
+            return this.view === 'cart' || this.view === 'pay';
+        },
+        unitQty(unitId) {
+            return this.lines.find((l) => l.unit.id === unitId)?.quantity ?? 0;
+        },
+        stockLevel(product) {
+            if (product.stock_on_hand <= 0) return 'out';
+            return product.stock_on_hand <= product.low_stock_threshold ? 'low' : 'ok';
+        },
+        stockText(product) {
+            const level = this.stockLevel(product);
+            if (level === 'out') return this.text.stock_out;
+            if (level === 'low') return this.text.stock_low.replace(':count', angka(product.stock_on_hand));
+            return `${angka(product.stock_on_hand)} ${this.baseName(product)}`;
+        },
+
         say(text, kind = 'success', undo = null) {
             clearTimeout(toastTimer);
             this.toast = { text, kind, undo };

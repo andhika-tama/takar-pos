@@ -901,5 +901,11 @@
     "Show": "Tampilkan",
     ":name saved.": ":name tersimpan.",
     "Goods received saved.": "Barang masuk tersimpan.",
-    "Stock adjustment saved.": "Penyesuaian stok tersimpan."
+    "Stock adjustment saved.": "Penyesuaian stok tersimpan.",
+    "Till menu": "Menu kasir",
+    "No “:query” found": "Tidak ada “:query”",
+    "Check the spelling, or scan its barcode. The Owner adds new products in the Stock menu.": "Periksa ejaan, atau scan barcodenya. Produk baru ditambahkan pemilik di menu Stok.",
+    "Left :count": "sisa :count",
+    "Add 1 :unit :name": "Tambah 1 :unit :name",
+    "in the cart": "di keranjang"
 }
