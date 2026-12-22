@@ -230,6 +230,7 @@
                             <div x-show="totals.tax_amount > 0" class="tk-totals__row"><span>{{ __('Tax') }}</span><span x-text="rupiah(totals.tax_amount)"></span></div>
                             <div class="tk-totals__grand"><span>{{ __('Total') }}</span><b aria-live="polite" x-text="rupiah(totals.grand_total)"></b></div>
                         </div>
+                        @include('partials.till-unsettled', ['id' => 'cart-unsettled'])
                         {{-- The amount is the Total just above, so it is not read twice. --}}
                         <button type="button" @click="pay()" class="tk-btn tk-btn--primary tk-btn--lg tk-btn--block tk-btn--split"><span>{{ __('Pay') }}</span> <span aria-hidden="true" x-text="rupiah(totals.grand_total)"></span></button>
                     </div>
@@ -254,14 +255,14 @@
                         <p x-show="!keypad" :class="method === 'qris' ? 'items-center' : 'items-baseline'"
                             class="flex flex-wrap justify-between gap-x-2 rounded-xl border border-line bg-surface px-5 py-4 short:px-3 short:py-1.5">
                             <span class="font-semibold text-fg-muted"><span>{{ __('Total') }}</span><span x-show="method === 'tunai'"> · <span x-text="totals.count"></span> {{ __('items') }}</span></span>
-                            <span :class="method === 'qris' ? 'text-money-xl' : figureClass" class="ml-auto" aria-live="polite" x-text="rupiah(totals.grand_total)"></span>
+                            <span :class="method === 'qris' ? changeClass(totals.grand_total) : figureClass" class="ml-auto" aria-live="polite" x-text="rupiah(totals.grand_total)"></span>
                         </p>
 
                         <div x-show="!keypad" class="flex flex-col gap-2.5">
                             <p id="pay-method" x-show="method === 'tunai'" class="text-[15px] font-bold short:sr-only">{{ __('Payment method') }}</p>
                             <div :class="unsettled && 'opacity-60'" class="tk-paymethods" role="group" aria-labelledby="pay-method">
                                 <button type="button" @click="method = 'tunai'" :aria-pressed="method === 'tunai'" class="tk-paymethod"><x-icon.banknote class="ic" />{{ __('Cash') }}</button>
-                                <button type="button" @click="method = 'qris'" :aria-pressed="method === 'qris'" class="tk-paymethod"><x-icon.qr-code class="ic" />{{ __('QRIS') }}</button>
+                                <button type="button" @click="showQris()" :aria-pressed="method === 'qris'" class="tk-paymethod"><x-icon.qr-code class="ic" />{{ __('QRIS') }}</button>
                             </div>
                         </div>
 
@@ -324,8 +325,8 @@
                 <div :class="!keypad && 'bg-surface shadow-sheet'" class="shrink-0 pb-safe">
                     <div class="flex flex-col gap-1 px-4 pt-3 pb-3.5 short:py-2">
                         <p x-show="blocked && !busy" x-cloak id="finish-reason" x-text="blocked" class="text-center text-body-sm text-fg-muted"></p>
-                        <p x-show="unsettled" x-cloak class="text-center text-body-sm font-semibold text-danger">{{ __('The sale was not saved. Try again.') }}</p>
-                        <button type="button" @click="method === 'qris' ? finishQris() : finish()" :aria-disabled="(blocked !== null || busy).toString()" aria-describedby="finish-reason" class="tk-btn tk-btn--primary tk-btn--lg tk-btn--block">
+                        @include('partials.till-unsettled', ['id' => 'finish-unsettled'])
+                        <button type="button" @click="method === 'qris' ? finishQris() : finish()" :aria-disabled="(blocked !== null || busy).toString()" :aria-describedby="unsettled ? 'finish-unsettled' : 'finish-reason'" class="tk-btn tk-btn--primary tk-btn--lg tk-btn--block">
                             <x-icon.check x-show="!busy" class="ic-sm" />
                             <span x-show="!busy && method === 'tunai'">{{ __('Finish') }}</span>
                             <span x-show="!busy && method === 'qris'" x-cloak>{{ __('The money is in the bank app') }}</span>
@@ -519,6 +520,8 @@
         'invalid_number' => __('Enter a number.'),
         'short' => __('Short :amount'),
         'qris_unconfirmed' => __('Tick that the money is in the bank app first.'),
+        'maybe_recorded' => __('The server has not answered. The sale may already be recorded. Tap again, do not change the cart.'),
+        'total_changed' => __('The total is now :amount. Compare it with the money received.'),
         'not_sent' => __('The sale was not saved. Try again.'),
         'no_connection' => __('No connection to the server. The sale is still in the cart; try again.'),
         'removed' => __('Removed'),

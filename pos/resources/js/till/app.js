@@ -73,6 +73,7 @@ export function till(deps = {}) {
         keyed: '',
         confirmed: false,
         reference: '',
+        quote: null, // the total the customer was shown for QRIS (PAY-3)
         busy: false, // a checkout request is in flight
         saleKey: null,
         counts: { unsent: 0, rejected: 0 }, // the device outbox (OFF-11)
@@ -106,6 +107,7 @@ export function till(deps = {}) {
             setInterval(() => { // a promo may start or end, and another tab may send or queue sales, while the page is open
                 this.rev++;
                 this.priceRev++;
+                this.checkQuote();
                 this.refreshDiscount();
                 this.refreshOutbox();
             }, 30000);
@@ -124,7 +126,7 @@ export function till(deps = {}) {
 
         /** SCAN-4: the camera feeds the same scan() as the keyboard scanner; its own overlay is not a dialog for SCAN-3. */
         openCamera() {
-            if (this.refuseLocked()) return;
+            if (this.refuseChange()) return;
             this.cameraOn = true;
             this.$nextTick(() => {
                 if (!this.cameraOn || stopCamera) return; // closed meanwhile, or already running: no second stream
@@ -283,6 +285,7 @@ export function till(deps = {}) {
                 Object.assign(kept, next);
             }
             this.refreshDiscount();
+            this.checkQuote();
         },
 
         rupiah,
@@ -295,7 +298,7 @@ export function till(deps = {}) {
             return this.busy;
         },
 
-        /** The last try got no answer and could not be stored: only a retry of that same sale, or another cart, goes on. */
+        /** The last try got no answer and could not be stored: only a retry of that same sale, or release(), goes on. */
         get unsettled() {
             this.rev;
             return !this.busy && attempt !== null;
@@ -305,6 +308,22 @@ export function till(deps = {}) {
             if (!this.locked) return false;
             this.say(this.text.locked, 'warning');
             return true;
+        },
+
+        /** The cart also stays as it is while unsettled: another cart is another sale, beside one that may be recorded (SELL-4). */
+        refuseChange() {
+            if (this.refuseLocked()) return true;
+            if (!this.unsettled) return false;
+            this.say(this.text.maybe_recorded, 'warning');
+            return true;
+        },
+
+        /** "Buat transaksi baru": lets go of the unanswered sale; the cart stays, at today's prices, as a sale of its own. */
+        release() {
+            if (!this.unsettled) return;
+            this.toast = null;
+            this.view = 'cart';
+            this.changed();
         },
 
         get products() {
@@ -371,7 +390,7 @@ export function till(deps = {}) {
         addUnit(unitId) {
             const product = this.catalog.products.find((p) => p.units.some((u) => u.id === unitId));
             if (!product) return 'unknown';
-            if (this.refuseLocked()) return 'locked';
+            if (this.refuseChange()) return 'locked';
             const code = cart.add(product, product.units.find((u) => u.id === unitId));
             if (code) {
                 this.say(this.refusal(code, product), 'danger');
@@ -389,6 +408,7 @@ export function till(deps = {}) {
                 this.sound?.error();
             };
             if (dialogOpen) return fail(this.text.scan_dialog, 'warning');
+            if (this.unsettled) return fail(this.text.maybe_recorded, 'warning');
             if (this.locked || this.view === 'pay') return fail(this.text.scan_locked, 'warning');
             const held = {};
             for (const l of cart.lines()) held[l.product.id] = (held[l.product.id] ?? 0) + l.base_quantity;
@@ -405,7 +425,7 @@ export function till(deps = {}) {
         },
 
         step(line, by) {
-            if (this.refuseLocked()) return;
+            if (this.refuseChange()) return;
             const quantity = line.quantity + by;
             const tx = cart.txDiscount();
             const code = cart.setQty(line.unit.id, quantity);
@@ -450,7 +470,7 @@ export function till(deps = {}) {
 
         /** "Kosongkan keranjang": no question first, but Urungkan brings everything back. */
         emptyCart() {
-            if (this.refuseLocked()) return;
+            if (this.refuseChange()) return;
             const lines = cart.lines();
             const tx = cart.txDiscount();
             cart.clear();
@@ -461,7 +481,7 @@ export function till(deps = {}) {
 
         /** Undo of a removal or of emptyCart(): what was added since stays, counted together with what comes back. */
         putBack(lines, tx) {
-            if (this.refuseLocked()) return;
+            if (this.refuseChange()) return;
             const added = cart.lines();
             const same = (l) => (other) => other.unit.id === l.unit.id;
             const merged = lines.map((l) => {
@@ -475,7 +495,7 @@ export function till(deps = {}) {
         },
 
         openDiscount(target, current) {
-            if (this.refuseLocked()) return;
+            if (this.refuseChange()) return;
             this.editing = target;
             this.discType = current?.type ?? 'percent';
             this.discText = current ? (current.type === 'percent' ? percentText(current.value).replace('%', '') : angka(current.value)) : '';
@@ -526,7 +546,7 @@ export function till(deps = {}) {
         },
 
         applyDiscount(clear = false) {
-            if (this.refuseLocked()) return;
+            if (this.refuseChange()) return;
             const d = clear ? null : parseDiscount(this.discType, this.discText);
             if (!clear && !d) return (this.discError = this.text.invalid_number);
             const code = this.editing === 'tx' ? cart.setTxDiscount(d) : cart.setItemDiscount(this.editing, d);
@@ -550,6 +570,27 @@ export function till(deps = {}) {
 
         get suggestions() {
             return cashSuggestions(this.totals.grand_total);
+        },
+
+        /** Shows QRIS and remembers the total the customer is asked for. */
+        showQris() {
+            if (this.method === 'qris') return this.checkQuote();
+            this.method = 'qris';
+            this.rev++; // the total on screen is the one that is remembered
+            this.quote = this.totals.grand_total;
+        },
+
+        /** A promo or a reload changed the total under the open QRIS screen: said at once, and on every tick until a tap has seen it. */
+        checkQuote() {
+            if (this.method !== 'qris' || this.view !== 'pay' || this.busy || attempt) return;
+            const total = cart.totals().grand_total;
+            if (total !== this.quote) this.sayTotal(total);
+        },
+
+        sayTotal(total) {
+            this.rev++;
+            this.priceRev++;
+            this.say(this.text.total_changed.replace(':amount', () => rupiah(total)), 'warning');
         },
 
         press(key) {
@@ -607,12 +648,22 @@ export function till(deps = {}) {
                 } catch {
                     return this.say(this.text.fix_discount, 'danger'); // pricing refused the cart: nothing was sent
                 }
+                // Compared with the body itself, so no clock tick fits between the check and the sale.
+                if (this.method === 'qris' && !attempt && sale.body.client_total !== this.quote) {
+                    this.quote = sale.body.client_total;
+                    return this.sayTotal(this.quote);
+                }
                 await this.send(sale);
             } catch {
-                this.say(this.text.not_sent, 'danger');
+                this.sayUnsaved();
             } finally {
                 this.busy = false;
             }
+        },
+
+        /** Only a sale that cannot have reached the server is "not saved". */
+        sayUnsaved() {
+            this.say(attempt ? this.text.maybe_recorded : this.text.not_sent, 'danger');
         },
 
         /** One body for both routes (Ruling M4-4): the checkout body plus what the sync needs. */
@@ -635,10 +686,10 @@ export function till(deps = {}) {
                 key, body: sale.body, receipt: this.receiptFor(sale, receiptNumber(key)),
                 products: sale.lines.map((l) => ({ product_id: l.product.id, base_quantity: l.base_quantity })),
             };
-            attempt = sale;
+            if (this.online) attempt = sale; // offline it does not leave the device
             const result = await submitSale(record, { fetch: (...args) => fetch(...args), outbox, url: this.urls.checkout, csrf: this.urls.csrf, online: this.online });
             if (result.status === 'sent') return this.complete(sale, result.answer);
-            if (result.status === 'failed') return this.say(this.text.not_sent, 'danger'); // the attempt stays, with its key
+            if (result.status === 'failed') return this.sayUnsaved(); // an attempt stays, with its key
             if (result.status === 'refused') {
                 const answer = result.answer;
                 this.changed(); // refused: nothing was recorded, so the next try is a new sale

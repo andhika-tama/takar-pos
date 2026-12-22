@@ -349,7 +349,7 @@ test('the till: offline it queues without a request; 401 or 419 also pauses the 
     }
 });
 
-test('the till: an online sale is not queued; an unexpected failure says not sent, not fix discount', async () => {
+test('the till: an online sale is not queued; an answer that never came says it may be recorded, not fix discount', async () => {
     let { t } = tillWith({ status: 201, body: { sale_id: 9, number: 'TRX-000009', receipt_url: '/sales/9/receipt' } });
     await t.finish();
     assert.deepEqual([t.done.number, t.done.offline ?? false, await outbox.oldest()], ['TRX-000009', false, null]);
@@ -357,7 +357,7 @@ test('the till: an online sale is not queued; an unexpected failure says not sen
     ({ t } = tillWith(new Error('offline')));
     outbox.add = async () => { throw new Error('quota'); };
     await t.finish();
-    assert.deepEqual([t.view, t.toast.text, t.lines.length], ['pay', 'not_sent', 2]);
+    assert.deepEqual([t.view, t.toast.text, t.lines.length], ['pay', 'maybe_recorded', 2]);
 });
 
 test('the till: the status shows unsent and rejected counts, sign-in, stale data and offline', () => {

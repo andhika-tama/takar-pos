@@ -485,7 +485,7 @@ const paying = (method, deps, catalog) => {
     t.addUnit(11);
     t.addUnit(11);
     t.pay();
-    if (method === 'qris') t.method = 'qris';
+    if (method === 'qris') t.showQris();
     else t.paid = 10000;
     return t;
 };
@@ -603,19 +603,140 @@ test('SELL-4: a promo that starts before the retry changes neither what is shown
     assert.deepEqual(sent[1], sent[0]);
 });
 
-test('SELL-4: after a lost answer a cart the Kasir changes is a new sale, on the catalog that came meanwhile', async () => {
+test('SELL-4: after a lost answer every cart change is refused with the reason, until the Kasir starts a new sale', async () => {
     const sent = serve(new Error('lost'), created);
     const t = paying('tunai', { outbox: brokenOutbox() });
     await t.finish();
+    assert.equal(t.toast.text, 'maybe_recorded');
     t.load(indomieAt(t, 4000));
+    const line = t.lines[0];
+    const changes = {
+        add: () => assert.equal(t.addUnit(21), 'locked'),
+        scan: () => t.scan('8991'),
+        camera: () => t.openCamera(),
+        step: () => t.step(line, 1),
+        remove: () => t.step({ ...line, quantity: 1 }, -1),
+        discount: () => t.openDiscount(11, null),
+        'discount applied': () => Object.assign(t, { editing: 11, discType: 'nominal', discText: '100' }).applyDiscount(),
+        empty: () => t.emptyCart(),
+        undo: () => t.putBack([line], null),
+    };
+    for (const view of ['pay', 'cart', 'sell']) for (const [name, change] of Object.entries(changes)) {
+        Object.assign(t, { view, toast: null, editing: null });
+        change();
+        assert.equal(t.toast?.text, 'maybe_recorded', `${name} in ${view}`);
+        assert.deepEqual([t.unsettled, t.cameraOn, t.lines.map((l) => [l.unit.id, l.quantity, l.manual_discount]), t.totals.grand_total], [true, false, [[11, 2, null]], 7000], name);
+    }
+    t.editing = null;
+
+    t.view = 'pay';
+    t.release();
+    assert.deepEqual([t.unsettled, t.view, t.lines[0].quantity, t.totals.grand_total], [false, 'cart', 2, 8000]); // on the catalog that came meanwhile
     assert.equal(t.addUnit(11), null);
-    assert.deepEqual([t.unsettled, t.totals.grand_total], [false, 12000]);
     t.pay();
     assert.equal(t.paid, null);
     t.paid = 20000;
     await t.finish();
     assert.notEqual(sent[1].checkout_key, sent[0].checkout_key);
     assert.equal(sent[1].client_total, 12000);
+});
+
+test('release() does nothing while a sale is being sent', async () => {
+    let answer;
+    const sent = serve(new Promise((resolve) => (answer = resolve)));
+    const t = paying('tunai');
+    const finishing = t.finish();
+    t.release();
+    assert.equal(t.view, 'pay');
+    answer(created);
+    await finishing;
+    assert.deepEqual([sent.length, t.view], [1, 'done']);
+});
+
+test('offline with failed storage nothing left the device: not saved, and the payment stays free', async () => {
+    const sent = serve(created);
+    const t = paying('qris', { outbox: brokenOutbox() });
+    t.online = false;
+    await t.finishQris();
+    assert.deepEqual([t.unsettled, t.toast.text, t.view], [false, 'not_sent', 'pay']);
+    assert.equal(t.addUnit(11), null);
+    assert.equal(sent.length, 0);
+});
+
+test('a retry that fails offline still says the first try may be recorded', async () => {
+    const sent = serve(new Error('lost'), created);
+    const t = paying('tunai', { outbox: brokenOutbox() });
+    await t.finish();
+    t.online = false;
+    await t.finish();
+    assert.deepEqual([t.unsettled, t.toast.text, sent.length], [true, 'maybe_recorded', 1]);
+    t.online = true;
+    await t.finish();
+    assert.deepEqual(sent[1], sent[0]);
+});
+
+// PAY-3: what is recorded for QRIS is what the customer was shown.
+const withPromo = (starts, ends) => ({
+    products: [{ ...indomie(), promo_ids: [7] }, teh()],
+    promos: [{ id: 7, name: 'P', type: 'percent', value: 1000, starts_at: new Date(Date.now() + starts).toISOString(), ends_at: new Date(Date.now() + ends).toISOString(), product_ids: [1] }],
+});
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const quoted = (deps, catalog) => {
+    const t = paying('qris', deps, catalog);
+    t.text = new Proxy({}, { get: (_, key) => (key === 'total_changed' ? 'now :amount' : String(key)) });
+    return t;
+};
+
+for (const [name, promo, before, after] of [['starts', [40, 1e6], 7000, 6300], ['ends', [-1e6, 40], 6300, 7000]]) {
+    test(`QRIS: a promo that ${name} while the code is shown: the first tap sends nothing and says the new total`, async () => {
+        const sent = serve(created);
+        const t = quoted({}, withPromo(...promo));
+        assert.equal(t.totals.grand_total, before);
+        await wait(60);
+        const { rev, priceRev } = t;
+        await t.finishQris();
+        assert.deepEqual([sent.length, t.view, t.confirmed, t.busy, t.toast.kind], [0, 'pay', false, false, 'warning']);
+        assert.equal(t.toast.text.replace(/\s/g, ''), `now${after === 6300 ? 'Rp6.300' : 'Rp7.000'}`);
+        assert.ok(t.rev > rev && t.priceRev > priceRev);
+        await t.finishQris();
+        assert.deepEqual([sent[0].client_total, t.view], [after, 'done']);
+    });
+}
+
+test('QRIS: a reload that raises a price says so at once, and again on the tap; Tunai stays quiet', async () => {
+    const sent = serve(created);
+    const t = quoted();
+    t.load(indomieAt(t, 3500));
+    assert.equal(t.toast, null); // the same total
+    t.load(indomieAt(t, 4000));
+    assert.equal(t.toast.text, 'now Rp8.000');
+    t.toast = null; // nobody was looking
+    await t.finishQris();
+    assert.deepEqual([sent.length, t.toast.text], [0, 'now Rp8.000']);
+    await t.finishQris();
+    assert.equal(sent[0].client_total, 8000);
+
+    const cash = paying('tunai');
+    cash.load(indomieAt(cash, 4000));
+    assert.equal(cash.toast ?? null, null);
+});
+
+test('QRIS: tapping QRIS again does not accept a new total silently', () => {
+    const t = quoted();
+    t.quote = 1;
+    t.showQris();
+    assert.equal(t.toast.text, 'now Rp7.000');
+});
+
+test('QRIS: an unsettled retry keeps its old total and sends it', async () => {
+    const sent = serve(new Error('lost'), created);
+    const t = quoted({ outbox: brokenOutbox() });
+    await t.finishQris();
+    t.load(indomieAt(t, 4000));
+    assert.deepEqual([t.totals.grand_total, t.toast.text], [7000, 'maybe_recorded']);
+    await t.finishQris();
+    assert.deepEqual(sent[1], sent[0]);
+    assert.deepEqual([sent[1].client_total, t.view], [7000, 'done']);
 });
 
 test('SELL-4: a retry the server refuses was never recorded: the cart takes the new prices and a new key', async () => {

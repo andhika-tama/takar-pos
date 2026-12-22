@@ -78,9 +78,10 @@ test('PAY-3, SELL-4: a double tap on Uang sudah masuk makes one sale', async ({ 
     expect(await serverKeys()).toHaveLength(before + 1);
 });
 
-test('SELL-4: the answer is lost and the device cannot store the sale: Coba lagi sends the same one, recorded once', async ({ page }) => {
+test('SELL-4: the answer is lost and the device cannot store the sale: the cart is held, and the retry is recorded once', async ({ page }) => {
     await page.addInitScript(() => { indexedDB.open = () => { throw new Error('no storage'); }; });
     await openPay(page, ['Produk 12']);
+    await page.setViewportSize({ width: 768, height: 1024 }); // the products stay in reach beside the payment
     const before = (await serverKeys()).length;
     let lost = false;
     await page.route('**/pos/checkout', async (route) => {
@@ -91,11 +92,32 @@ test('SELL-4: the answer is lost and the device cannot store the sale: Coba lagi
     });
     await page.getByRole('button', { name: 'QRIS' }).click();
     await finish(page, 'Uang sudah masuk').click();
-    await expect(body(page).locator('..').getByText('Transaksi belum tersimpan')).toBeVisible();
+    await expect(page.locator('#finish-unsettled')).toHaveText('Server belum menjawab. Transaksi mungkin sudah tercatat. Tekan lagi, jangan ubah keranjang.');
     await expect(page.getByRole('button', { name: 'Tunai' })).toBeDisabled(); // the payment belongs to the sale that may be recorded
+    await expect(finish(page, 'Uang sudah masuk')).toHaveAccessibleDescription(/^Server belum menjawab/);
+    await product(page, 'Teh Botol').click(); // refused
+    await page.locator('aside').getByRole('button', { name: 'Kembali' }).click();
+    await expect(page.locator('.tk-cline')).toHaveCount(1);
+    await expect(page.locator('#cart-unsettled')).toBeVisible();
+    await page.locator('aside').getByRole('button', { name: 'Bayar', exact: true }).click();
     await finish(page, 'Uang sudah masuk').click();
     await expect(page.getByText('Penjualan selesai')).toBeVisible();
     expect(await serverKeys()).toHaveLength(before + 1);
+});
+
+test('SELL-4: with a server that never answers, Buat transaksi baru frees the cart', async ({ page }) => {
+    await page.addInitScript(() => { indexedDB.open = () => { throw new Error('no storage'); }; });
+    await page.route('**/pos/checkout', (route) => route.abort());
+    await openPay(page, ['Produk 13']);
+    await page.getByRole('button', { name: 'Uang pas' }).click();
+    await expect(finish(page, 'Selesai')).toHaveAccessibleDescription(''); // hidden text would be read too
+    await finish(page, 'Selesai').click();
+    const release = page.getByRole('button', { name: 'Buat transaksi baru' });
+    expect((await release.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await release.click();
+    await expect(release).toBeHidden();
+    await page.getByRole('button', { name: 'Tambah jumlah' }).click();
+    await expect(page.locator('.tk-cline output')).toHaveText('2');
 });
 
 test('a double tap on Urungkan undoes once and throws nothing', async ({ page }) => {
