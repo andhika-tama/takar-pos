@@ -250,7 +250,7 @@ class StockGapTest extends TestCase
         $closing = app(CloseDay::class)->handle(CarbonImmutable::parse('2026-12-13'), 0, 0, null, $this->kasir);
         ShopSetting::current()->update(['owner_whatsapp' => '081234567890']);
 
-        Livewire::actingAs($this->owner)->test(DayClosing::class)
+        Livewire::actingAs($this->owner)->test(DayClosing::class)->set('business_date', '2026-12-13')
             ->assertDontSee(trim(__(':count open stock gaps', ['count' => ''])))->assertDontSee(__('Needs the Owner'))
             ->assertSee('&quot;stock_gaps&quot;:0', false)->assertSee('&quot;rejected_syncs&quot;:0', false);
 
@@ -258,7 +258,7 @@ class StockGapTest extends TestCase
         $this->reject();
         $this->reject();
 
-        Livewire::actingAs($this->owner)->test(DayClosing::class)
+        Livewire::actingAs($this->owner)->test(DayClosing::class)->set('business_date', '2026-12-13')
             ->assertSee(__(':count open stock gap', ['count' => 1]))->assertSee(__(':count rejected offline sales', ['count' => 2]))
             ->assertSee('&quot;stock_gaps&quot;:1', false)->assertSee('&quot;rejected_syncs&quot;:2', false);
         $this->assertNotNull($closing->id);

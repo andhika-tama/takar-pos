@@ -12,6 +12,7 @@ use App\Models\Sale;
 use App\Models\ShopSetting;
 use App\Models\StockMovement;
 use App\Models\User;
+use App\Support\ClosingDays;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
@@ -117,7 +118,7 @@ class DayClosingTest extends TestCase
         $this->assertSame($atClose, $closing->refresh()->totals());
         $this->assertSame($closing->expected_cash, $closing->expectedCash());
 
-        $html = $this->actingAs($this->owner)->get('/closing')->assertOk()
+        $html = $this->actingAs($this->owner)->get('/closing?business_date=2026-12-13')->assertOk()
             ->assertSee(rupiah(13000))->assertSee(__('Balanced'))->assertDontSee(rupiah(5000))->assertDontSee('−'.rupiah(1000))
             ->getContent();
         $this->assertSame(1, preg_match('/data-wa-closing="([^"]+)"/', $html, $match));
@@ -204,8 +205,103 @@ class DayClosingTest extends TestCase
             ->assertDontSee('53.711')
             ->set('counted_cash', '53000')->call('confirm')->assertSet('confirming', true)->assertDontSee('53.711')
             ->call('close')->assertHasNoErrors()
-            ->assertSee(rupiah(53711))->assertSee(rupiah(53000))->assertSee('Kurang '.rupiah(711))
+            ->assertSee(rupiah(53711))->assertSee(rupiah(53000))->assertSeeInOrder(['Uang kurang', rupiah(711)])
             ->assertSee(rupiah(3711))->assertSee(rupiah(2474));
+    }
+
+    /** D6, CLOSE-2: 10 Dec stays open, 11 Dec is locked, 12 Dec is reopened, today (13 Dec) is open. Every open day holds its own odd figures. */
+    private function sellFourDays(): void
+    {
+        $this->product->baseUnit()->update(['sell_price' => 123457]);
+        foreach (['2026-12-10' => 3, '2026-12-11' => 5, '2026-12-12' => 7, '2026-12-13' => 11] as $date => $quantity) {
+            $this->travelTo(CarbonImmutable::parse("$date 10:00", 'Asia/Jakarta'));
+            $this->sale($quantity);
+            $this->returnOne($this->sale(2), 1);
+            app(CorrectSale::class)->void($this->sale(4), 'Salah input', $this->owner);
+            $this->travelTo(CarbonImmutable::parse("$date 21:10", 'Asia/Jakarta'));
+            if ($date === '2026-12-11') {
+                $this->close(1000, 1000 + 6 * 123457 - 500, date: $date);
+            }
+            if ($date === '2026-12-12') {
+                app(ReopenDay::class)->handle($this->close(1000, 777777, date: $date), 'Salah hitung', $this->owner);
+            }
+        }
+    }
+
+    /** Net omzet, Tunai, refunds and expected cash of the open days, as digits; the reopened count too. */
+    private const OPEN_FIGURES = [4 * 123457, 9 * 123457, 5 * 123457, 1000 + 4 * 123457, 8 * 123457, 13 * 123457, 1000 + 8 * 123457, 12 * 123457, 17 * 123457, 1000 + 12 * 123457, 777777];
+
+    private function assertHoldsNoOpenFigure(string $html): void
+    {
+        foreach (self::OPEN_FIGURES as $figure) {
+            $this->assertStringNotContainsString(angka($figure), $html);
+            $this->assertStringNotContainsString((string) $figure, $html); // also the Livewire snapshot
+        }
+    }
+
+    public function test_the_seven_day_list_holds_figures_of_locked_days_only(): void
+    {
+        $this->sellFourDays();
+
+        $days = collect(ClosingDays::lastSevenDays());
+        $this->assertSame(['2026-12-13', '2026-12-12', '2026-12-11', '2026-12-10', '2026-12-09', '2026-12-08', '2026-12-07'], $days->map(fn ($day) => $day['date']->toDateString())->all());
+        $this->assertSame(['2026-12-11'], $days->whereNotNull('closing')->map(fn ($day) => $day['date']->toDateString())->values()->all());
+        $this->assertSame([2, 6 * 123457], [$days[2]['totals']['sales'], $days[2]['totals']['omzet']]); // the void is out, the return is netted
+        $this->assertSame([null], $days->except(2)->pluck('totals')->unique()->values()->all());
+
+        $html = $this->actingAs($this->owner)->get('/closing')->assertOk()
+            ->assertSeeInOrder(['Minggu 13 Des', 'Belum ditutup', 'Sabtu 12 Des', 'Belum ditutup', 'Jumat 11 Des', $this->kasir->name.' · 21.10', rupiah(6 * 123457), 'Kurang '.rupiah(500), 'Kamis 10 Des', 'Belum ditutup'])
+            ->getContent();
+        $this->assertHoldsNoOpenFigure($html);
+
+        // An open day's row has a dash for omzet, transactions and difference: no number at all but its date.
+        $this->assertSame(6, preg_match_all('#<tr wire:key="day-(?!2026-12-11)[^"]+".*?</tr>#s', $html, $rows));
+        foreach ($rows[0] as $row) {
+            $text = preg_replace('/\s+/', ' ', strip_tags($row));
+            $this->assertSame(3, substr_count($text, '—'), $text);
+            $this->assertSame(1, preg_match_all('/\d+/', $text), $text);
+        }
+    }
+
+    public function test_the_count_step_of_any_open_day_is_blind_for_both_roles(): void
+    {
+        $this->sellFourDays();
+
+        foreach (['2026-12-10', '2026-12-12', '2026-12-13'] as $date) {
+            $html = $this->actingAs($this->owner)->get("/closing?business_date=$date")->assertOk()->assertSee('Kunci hitungan')->getContent();
+            $this->assertHoldsNoOpenFigure($html);
+        }
+
+        // A Kasir always counts today: no list, and no other day through the address.
+        foreach (['/closing', '/closing?business_date=2026-12-11'] as $url) {
+            $html = $this->actingAs($this->kasir)->get($url)->assertOk()
+                ->assertSee('Minggu, 13 Desember 2026')->assertSee('Kunci hitungan')->assertDontSee('7 hari terakhir')->assertDontSee('2026-12-11')->getContent();
+            $this->assertHoldsNoOpenFigure($html);
+            $this->assertStringNotContainsString(angka(6 * 123457), $html);
+        }
+    }
+
+    public function test_the_owner_opens_a_day_from_the_list_and_goes_back(): void
+    {
+        $this->close(0, 0);
+
+        $this->actingAs($this->owner)->get('/closing')
+            ->assertSee('7 hari terakhir')->assertDontSee('Kunci hitungan')
+            ->assertSee('href="'.route('closing', ['business_date' => '2026-12-13']).'"', false)
+            ->assertSee('href="'.route('closing', ['business_date' => '2026-12-12']).'"', false);
+        $this->get('/closing?business_date=2026-12-13')->assertSee('Dikunci oleh')->assertSee('href="'.route('closing').'"', false)->assertDontSee('7 hari terakhir');
+        $this->get('/closing?business_date=2026-12-01')->assertSee('Selasa, 1 Desember 2026')->assertSee('Kunci hitungan'); // older than the list
+    }
+
+    public function test_the_list_warns_about_an_unclosed_yesterday(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-12 10:00', 'Asia/Jakarta'));
+        $this->sale(1);
+        $this->travelTo(CarbonImmutable::parse('2026-12-13 10:00', 'Asia/Jakarta'));
+
+        $this->actingAs($this->owner)->get('/closing')->assertSee('Sabtu 12 Des belum ditutup.');
+        $this->close(0, 0, $this->owner, '2026-12-12');
+        $this->get('/closing')->assertDontSee('belum ditutup.');
     }
 
     public function test_the_count_is_validated_and_confirmed_before_it_is_locked(): void
@@ -342,7 +438,7 @@ class DayClosingTest extends TestCase
         $this->sale(4, 'qris');
         $this->close(0, 0);
 
-        Livewire::actingAs($this->owner)->test(DayClosingScreen::class)
+        Livewire::actingAs($this->owner)->test(DayClosingScreen::class)->set('business_date', '2026-12-13')
             ->assertSee(rupiah(4000))
             ->set('qris_merchant_total', '3000')->call('saveMerchantQris')->assertHasNoErrors()
             ->assertSee('Kurang '.rupiah(1000))
@@ -367,7 +463,7 @@ class DayClosingTest extends TestCase
         $this->travelTo(CarbonImmutable::parse('2026-12-13 10:00', 'Asia/Jakarta'));
 
         Livewire::actingAs($this->owner)->test(DayClosingScreen::class)
-            ->assertSet('business_date', '2026-12-13')
+            ->assertSet('business_date', '')->assertSee('7 hari terakhir')
             ->set('business_date', '2026-12-12')->set('counted_cash', '3000')->call('confirm')->call('close')
             ->assertHasNoErrors()->assertSee('Cocok');
         $this->assertSame(3000, DayClosing::where('business_date', '2026-12-12')->sole()->expected_cash);
@@ -390,7 +486,7 @@ class DayClosingTest extends TestCase
 
         ShopSetting::current()->update(['owner_whatsapp' => '6281234567890']);
         $this->actingAs($this->kasir)->get('/closing')
-            ->assertSee('data-wa-closing', false)->assertSee('6281234567890')->assertSee(__('Send summary on WA'));
+            ->assertSee('data-wa-closing', false)->assertSee('6281234567890')->assertSee(__('Send summary to the Owner'));
     }
 
     public function test_kasir_reaches_the_closing_from_the_till_and_the_owner_from_the_menu(): void

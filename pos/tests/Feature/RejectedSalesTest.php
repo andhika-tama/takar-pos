@@ -236,7 +236,7 @@ class RejectedSalesTest extends TestCase
 
         $this->assertSame(['count' => 1, 'total' => 2000], $closing->refresh()->lateTunai());
         // Counted 12500 against expected 13000 + 2000 late = short 2500 (the stored variance is short 500).
-        Livewire::actingAs($this->owner)->test(\App\Livewire\DayClosing::class)
+        Livewire::actingAs($this->owner)->test(\App\Livewire\DayClosing::class)->set('business_date', '2026-12-13')
             ->assertSeeInOrder([__('Received after closing'), rupiah(2000), __('Difference including these'), __('Short :amount', ['amount' => rupiah(2500)])]);
 
         $closing->refresh();
@@ -272,7 +272,7 @@ class RejectedSalesTest extends TestCase
         $this->sync(1, ['sold_at' => now()->subMinute()->toIso8601String()]); // offline, but also sold after the count
 
         $this->assertSame(['count' => 0, 'total' => 0], DayClosing::sole()->lateTunai());
-        Livewire::actingAs($this->owner)->test(\App\Livewire\DayClosing::class)->assertDontSee(__('Received after closing'));
+        Livewire::actingAs($this->owner)->test(\App\Livewire\DayClosing::class)->set('business_date', '2026-12-13')->assertDontSee(__('Received after closing'));
     }
 
     public function test_a_day_without_late_sales_shows_no_late_section(): void
@@ -280,6 +280,6 @@ class RejectedSalesTest extends TestCase
         $this->sell($this->kasir, [[$this->unit, 1]]);
         app(CloseDay::class)->handle(CarbonImmutable::parse('2026-12-13'), 0, 1000, null, $this->kasir);
 
-        Livewire::actingAs($this->owner)->test(\App\Livewire\DayClosing::class)->assertDontSee(__('Received after closing'));
+        Livewire::actingAs($this->owner)->test(\App\Livewire\DayClosing::class)->set('business_date', '2026-12-13')->assertDontSee(__('Received after closing'));
     }
 }

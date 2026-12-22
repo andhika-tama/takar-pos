@@ -41,6 +41,14 @@ class DayClosing extends Model
         return $this->belongsTo(User::class, 'qris_recorded_by');
     }
 
+    /** When the count was locked, in shop time: "21.04", with the date when that was not the business date itself. */
+    public function closedTime(): string
+    {
+        $at = $this->closed_at->copy()->setTimezone(ShopSetting::current()->time_zone);
+
+        return $at->translatedFormat($at->toDateString() === $this->business_date->toDateString() ? 'H.i' : 'j M H.i');
+    }
+
     /** Opening float + Tunai sales of the date - refunds made that date (any method: refunds are drawer cash), as at closed_at. */
     public function expectedCash(): int
     {

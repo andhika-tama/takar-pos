@@ -8,18 +8,23 @@ use App\Models\DayClosing as Closing;
 use App\Models\RejectedSync;
 use App\Models\ShopSetting;
 use App\Models\StockGap;
+use App\Support\ClosingDays;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 /**
  * CLOSE-1..CLOSE-5, RPT-3: tutup kasir for Owner and Kasir. Blind: until the count is locked, no public property and
- * nothing rendered holds the expected cash or the day's totals. The Kasir closes today only; the Owner may pick a date.
+ * nothing rendered holds the expected cash or the day's totals. The Kasir closes today only; the Owner starts at the list of
+ * the last seven days and opens a date from there.
  */
 class DayClosing extends Component
 {
+    /** Empty: the Owner's list. */
+    #[Url]
     public string $business_date = '';
 
     public $opening_float = 0;
@@ -38,7 +43,9 @@ class DayClosing extends Component
 
     public function mount(): void
     {
-        $this->business_date = $this->today();
+        if (Gate::denies('owner')) {
+            $this->business_date = $this->today();
+        }
         $this->opening_float = ShopSetting::current()->default_opening_float;
     }
 
@@ -131,8 +138,16 @@ class DayClosing extends Component
 
     public function render(): View
     {
-        $closing = $this->closing();
         $settings = ShopSetting::current();
+        if ($this->business_date === '' && Gate::allows('owner')) {
+            return view('livewire.day-closing-list', [
+                'days' => ClosingDays::lastSevenDays(),
+                'unclosed' => ClosingDays::unclosedYesterday(),
+                'today' => $this->today(),
+            ])->title(__('Day closing'));
+        }
+
+        $closing = $this->closing();
 
         return view('livewire.day-closing', [
             'closing' => $closing,
@@ -143,7 +158,8 @@ class DayClosing extends Component
             'gaps' => $closing ? StockGap::openCount() : 0,
             'rejected' => $closing ? RejectedSync::openCount() : 0,
             'ownerWhatsapp' => $settings->owner_whatsapp,
-            'today' => $this->today(),
+            'date' => CarbonImmutable::parse($this->date()),
+            'isToday' => $this->date() === $this->today(),
             'timeZone' => $settings->time_zone,
         ])->title(__('Day closing'));
     }
