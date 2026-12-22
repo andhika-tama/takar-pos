@@ -29,6 +29,18 @@ final class ClosingDays
         return $sold ? $yesterday : null;
     }
 
+    /** Whether every day from $from to $to has a standing closing. An open end always holds a day without one. */
+    public static function allLocked(?CarbonImmutable $from, ?CarbonImmutable $to): bool
+    {
+        if (! $from || ! $to) {
+            return false;
+        }
+
+        // One standing closing per date at most (day_closings_open_date).
+        return DayClosing::whereNull('reopened_at')->whereBetween('business_date', [$from->toDateString(), $to->toDateString()])->count()
+            === max(0, 1 + (int) round($from->diffInDays($to)));
+    }
+
     /**
      * Today and the six days before it, newest first. `closing` and `totals` are null until the day is locked, and again
      * after a reopen, so no figure of an open day can reach a page (CLOSE-2).

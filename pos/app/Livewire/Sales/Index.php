@@ -6,6 +6,7 @@ use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\ShopSetting;
 use App\Models\User;
+use App\Support\ClosingDays;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -58,12 +59,13 @@ class Index extends Component
             ? CarbonImmutable::createFromFormat('!Y-m-d', $date, $timeZone) : null;
         $start = $day($this->from)?->utc()->toIso8601String(); // with the offset, so the DB session zone cannot shift it
         $end = $day($this->to)?->addDay()->utc()->toIso8601String();
+        $byMethod = in_array($this->method, ['tunai', 'qris'], true);
 
         $filtered = Sale::query()
             ->when($start, fn ($query) => $query->where('sold_at', '>=', $start))
             ->when($end, fn ($query) => $query->where('sold_at', '<', $end))
             ->when($this->cashier !== '', fn ($query) => $query->where('cashier_id', (int) $this->cashier))
-            ->when(in_array($this->method, ['tunai', 'qris'], true), fn ($query) => $query->whereHas('payment', fn ($query) => $query->where('method', $this->method)));
+            ->when($byMethod, fn ($query) => $query->whereHas('payment', fn ($query) => $query->where('method', $this->method)));
 
         $sales = (clone $filtered)->with(['cashier:id,name', 'payment:id,sale_id,method', 'device:id,label'])
             ->withExists([
@@ -77,7 +79,7 @@ class Index extends Component
 
         return view('livewire.sales.index', [
             'sales' => $sales,
-            'summary' => $this->summary($filtered),
+            'summary' => $this->summary($filtered, ! $byMethod || ClosingDays::allLocked($day($this->from), $day($this->to))),
             'range' => $this->rangeLabel($day($this->from), $day($this->to), now($timeZone)->toDateString()),
             'singleDay' => $start && $end && $this->from === $this->to,
             'cashiers' => User::orderBy('name')->get(['id', 'name']),
@@ -85,10 +87,18 @@ class Index extends Component
         ])->title(__('Sales'));
     }
 
-    /** D7: sales not voided and their omzet, net of returns and without tax (as SalesReport). @return array{count: int, omzet: int} */
-    private function summary(Builder $filtered): array
+    /**
+     * D7: sales not voided and their omzet, net of returns and without tax (as SalesReport). The omzet of one payment
+     * method gives the expected cash away, so it stays null until every day in the range is locked (CLOSE-2).
+     *
+     * @return array{count: int, omzet: ?int}
+     */
+    private function summary(Builder $filtered, bool $withOmzet): array
     {
         $kept = $filtered->whereDoesntHave('corrections', fn ($query) => $query->where('type', 'void'));
+        if (! $withOmzet) {
+            return ['count' => $kept->count(), 'omzet' => null];
+        }
         $ids = (clone $kept)->select('id');
         $returned = DB::table('sale_correction_items as c')->join('sale_items as i', 'i.id', '=', 'c.sale_item_id')
             ->whereIn('i.sale_id', $ids)->sum('c.net_amount');

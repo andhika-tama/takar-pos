@@ -1,5 +1,7 @@
 <div class="flex flex-col gap-4 lg:gap-6" x-data="{ filters: false }" x-init="filters = $wire.cashier !== '' || $wire.method !== ''">
-    <x-page-head :title="__('Sales')" :sub="__(':range: :count transactions · :amount net', ['range' => $range, 'count' => angka($summary['count']), 'amount' => rupiah($summary['omzet'])])">
+    <x-page-head :title="__('Sales')" :sub="$summary['omzet'] === null
+        ? __(':range: :count transactions. Omzet per payment method appears after day closing.', ['range' => $range, 'count' => angka($summary['count'])])
+        : __(':range: :count transactions · :amount net', ['range' => $range, 'count' => angka($summary['count']), 'amount' => rupiah($summary['omzet'])])">
         <x-slot:actions>
             <button type="button" @click="filters = ! filters" :aria-expanded="filters" aria-controls="sales-filters" aria-label="{{ __('Filter') }}" class="tk-iconbtn tk-iconbtn--plain lg:hidden">
                 <x-icon.filter class="ic" />
@@ -34,8 +36,11 @@
     {{-- The phone's header has no room for the sub line. --}}
     <p class="-mt-1 flex items-baseline justify-between gap-3 lg:hidden">
         <span class="font-bold">{{ $range }}</span>
-        <span class="text-body-sm text-fg-muted">{{ __(':count transactions', ['count' => angka($summary['count'])]) }} · <b class="text-fg">{{ rupiah($summary['omzet']) }}</b></span>
+        <span class="text-body-sm text-fg-muted">{{ __(':count transactions', ['count' => angka($summary['count'])]) }}@if ($summary['omzet'] !== null) · <b class="text-fg">{{ rupiah($summary['omzet']) }}</b>@endif</span>
     </p>
+    @if ($summary['omzet'] === null)
+        <p class="-mt-3 text-body-sm text-fg-muted lg:hidden">{{ __('Omzet per payment method appears after day closing.') }}</p>
+    @endif
 
     @if ($sales->isEmpty())
         <x-empty icon="receipt" :title="__('No sales match these filters.')" />

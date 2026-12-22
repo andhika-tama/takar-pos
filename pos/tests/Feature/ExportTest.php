@@ -154,14 +154,23 @@ class ExportTest extends TestCase
         $this->assertSame([2], array_column($this->rows('/exports/sales?from=2026-11-11&to=2026-11-11'), 'Jumlah'));
     }
 
-    public function test_bad_dates_fall_back_to_today_not_a_500(): void
+    /** The file holds what the sales list shows: there a cleared or unreadable date leaves that end open. */
+    public function test_a_cleared_or_unreadable_date_is_an_open_end_and_a_missing_one_means_today(): void
     {
         $p = $this->product('Teh', 1000);
+        foreach (['2026-11-08' => 1, '2026-11-09' => 2] as $date => $quantity) {
+            $this->travelTo(CarbonImmutable::parse("$date 10:00", 'Asia/Jakarta'));
+            $this->sell($this->kasir, [[$p->baseUnit()->refresh(), $quantity]]);
+        }
         $this->travelTo(CarbonImmutable::parse('2026-11-10 10:00', 'Asia/Jakarta'));
-        $this->sell($this->kasir, [[$p->baseUnit()->refresh(), 1]]);
+        $this->sell($this->kasir, [[$p->baseUnit()->refresh(), 3]]);
+        $quantities = fn (string $query) => array_column($this->rows('/exports/sales'.$query), 'Jumlah');
 
-        $this->assertCount(1, $this->rows('/exports/sales?from=nonsense&to=2026-13-45'));
-        $this->assertCount(1, $this->rows('/exports/sales'));
+        $this->assertSame([1, 2], $quantities('?from=&to=2026-11-09'));
+        $this->assertSame([2, 3], $quantities('?from=2026-11-09&to='));
+        $this->assertSame([1, 2, 3], $quantities('?from=&to='));
+        $this->assertSame([1, 2, 3], $quantities('?from=nonsense&to=2026-13-45'));
+        $this->assertSame([3], $quantities('')); // Beranda's link names no date
     }
 
     public function test_stock_export_has_one_row_per_product(): void

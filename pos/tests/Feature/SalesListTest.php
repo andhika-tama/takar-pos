@@ -2,14 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Actions\CloseDay;
 use App\Actions\CorrectSale;
+use App\Actions\ReopenDay;
 use App\Livewire\Sales\Index;
 use App\Livewire\Sales\Show;
+use App\Models\DayClosing;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\ShopSetting;
 use App\Models\StockMovement;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -228,12 +232,58 @@ class SalesListTest extends TestCase
         ShopSetting::current()->update(['tax_enabled' => true, 'tax_rate_bp' => 1100]);
         $this->voidedAndReturned(); // net 3000 + 2000 + 2000
 
+        $this->close(now('Asia/Jakarta')->toDateString()); // per payment method only for locked days (CLOSE-2)
+
         $list = Livewire::actingAs($this->owner)->test(Index::class)
             ->assertViewHas('summary', ['count' => 3, 'omzet' => 7000]);
         $list->set('method', 'qris')->assertViewHas('summary', ['count' => 1, 'omzet' => 2000]);
         $list->set('method', 'tunai')->assertViewHas('summary', ['count' => 2, 'omzet' => 5000]);
         $list->set('method', 'transfer')->assertViewHas('summary', ['count' => 3, 'omzet' => 7000]); // any other value is ignored
         $list->set('cashier', $this->owner->id)->assertViewHas('summary', ['count' => 0, 'omzet' => 0]);
+    }
+
+    private function close(string $date): DayClosing
+    {
+        return app(CloseDay::class)->handle(CarbonImmutable::parse($date), 0, 0, null, $this->owner);
+    }
+
+    /** CLOSE-2: float + Tunai omzet is the expected cash, and all omzet - QRIS omzet is Tunai omzet. */
+    public function test_the_summary_hides_the_omzet_of_one_payment_method_until_every_day_in_the_range_is_locked(): void
+    {
+        $sellDay = function (string $date): void {
+            $this->travelTo(CarbonImmutable::parse("$date 10:00", 'Asia/Jakarta'));
+            foreach ([['tunai', 1], ['tunai', 3], ['qris', 2], ['qris', 4]] as [$method, $quantity]) {
+                $payment = $method === 'qris' ? ['payment' => ['method' => 'qris', 'confirmed' => true]] : [];
+                $this->sell($this->kasir, [[$this->product->baseUnit()->refresh(), $quantity]], $payment);
+            }
+        };
+        StockMovement::record($this->product, 100, 'adjustment', $this->owner, 'Stok awal');
+        $this->product->baseUnit()->update(['sell_price' => 1234]);
+        $sellDay('2026-12-12');
+        $this->close('2026-12-12');
+        $sellDay('2026-12-13');
+        $note = 'Omzet per cara bayar tampil setelah tutup kasir.';
+        $hidden = fn ($list, int $count, int $omzet) => $list->assertViewHas('summary', ['count' => $count, 'omzet' => null])
+            ->assertSee($note)->assertDontSee(rupiah($omzet))->assertSee(angka($count).' transaksi');
+        $shown = fn ($list, int $count, int $omzet) => $list->assertViewHas('summary', ['count' => $count, 'omzet' => $omzet])
+            ->assertDontSee($note)->assertSee(rupiah($omzet));
+
+        $list = Livewire::actingAs($this->owner)->test(Index::class); // today, open
+        $shown($list, 4, 10 * 1234);
+        $hidden($list->set('method', 'tunai'), 2, 4 * 1234);
+        $hidden($list->set('method', 'qris'), 2, 6 * 1234);
+
+        $shown($list->set('from', '2026-12-12')->set('to', '2026-12-12'), 2, 6 * 1234); // a locked past day
+        $shown($list->set('method', 'tunai'), 2, 4 * 1234);
+        $hidden($list->set('to', '2026-12-13'), 4, 8 * 1234); // the locked day and today
+        $hidden($list->set('from', '')->set('to', '2026-12-12'), 2, 4 * 1234); // an open start
+        $hidden($list->set('from', '2026-12-12')->set('to', ''), 4, 8 * 1234); // an open end
+
+        $closing = $this->close('2026-12-13');
+        $shown($list->set('to', '2026-12-13'), 4, 8 * 1234); // both days locked
+        app(ReopenDay::class)->handle($closing, 'Salah hitung', $this->owner);
+        $hidden($list->set('from', '2026-12-13'), 2, 4 * 1234); // reopened counts as open
+        $shown($list->set('method', 'transfer'), 4, 10 * 1234); // no real method, no split
     }
 
     public function test_list_filters_by_payment_and_shows_what_is_left_of_a_returned_sale(): void

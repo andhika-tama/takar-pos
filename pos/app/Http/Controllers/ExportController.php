@@ -12,15 +12,22 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /** RPT-4: Owner-only Excel exports. Money is integer rupiah, stock is in base units, and no customer data exists to export. */
 class ExportController extends Controller
 {
-    /** One row per sale line. A missing or unreadable date means today (shop zone), never an error. */
+    /**
+     * One row per sale line, for the days the sales list shows: a cleared or unreadable date leaves that end open there
+     * (Sales\Index). A link that names no date at all means today (shop zone).
+     */
     public function sales(Request $request): StreamedResponse
     {
         $zone = ShopSetting::current()->time_zone;
         $today = now($zone)->toDateString();
-        $day = fn ($date) => is_string($date) && CarbonImmutable::canBeCreatedFromFormat($date, 'Y-m-d')
-            ? CarbonImmutable::createFromFormat('!Y-m-d', $date, $zone) : CarbonImmutable::createFromFormat('!Y-m-d', $today, $zone);
-        $from = $day($request->query('from'));
-        $to = $day($request->query('to'));
+        $day = function (string $key) use ($request, $zone, $today) {
+            $date = $request->query->has($key) ? $request->query($key) : $today; // a cleared one arrives as null
+
+            return is_string($date) && CarbonImmutable::canBeCreatedFromFormat($date, 'Y-m-d')
+                ? CarbonImmutable::createFromFormat('!Y-m-d', $date, $zone) : null;
+        };
+        $from = $day('from');
+        $to = $day('to');
 
         $corrected = DB::table('sale_correction_items')
             ->selectRaw('sale_item_id, SUM(quantity) AS quantity, SUM(net_amount + tax_amount) AS refund')
@@ -31,8 +38,8 @@ class ExportController extends Controller
             ->join('payments as p', 'p.sale_id', '=', 's.id')
             ->leftJoinSub($corrected, 'r', 'r.sale_item_id', '=', 'i.id')
             // Day edges are bound with their offset so the DB session zone cannot shift them.
-            ->where('s.sold_at', '>=', $from->toIso8601String())
-            ->where('s.sold_at', '<', $to->addDay()->toIso8601String())
+            ->when($from, fn ($query) => $query->where('s.sold_at', '>=', $from->toIso8601String()))
+            ->when($to, fn ($query) => $query->where('s.sold_at', '<', $to->addDay()->toIso8601String()))
             ->when(ctype_digit((string) $request->query('cashier')), fn ($query) => $query->where('s.cashier_id', (int) $request->query('cashier')))
             ->when(in_array($request->query('method'), ['tunai', 'qris'], true), fn ($query) => $query->where('p.method', $request->query('method')))
             ->selectRaw('s.id AS sale_id, s.sold_at, u.name AS cashier, p.method, i.product_name, i.unit_name, i.unit_factor, i.quantity,
@@ -41,7 +48,7 @@ class ExportController extends Controller
                 EXISTS (SELECT 1 FROM sale_corrections c WHERE c.sale_id = s.id AND c.type = \'void\') AS voided')
             ->orderBy('s.sold_at')->orderBy('i.id');
 
-        return $this->download('penjualan-'.$from->toDateString().'-'.$to->toDateString().'.xlsx', function (SimpleExcelWriter $sheet) use ($lines, $zone) {
+        return $this->download('penjualan-'.($from?->toDateString() ?? 'awal').'-'.($to?->toDateString() ?? 'akhir').'.xlsx', function (SimpleExcelWriter $sheet) use ($lines, $zone) {
             // One query: lazy() re-ran this sorted join per 1,000 rows (a demo year took 48 s instead of 14 s).
             // shortcut: pdo_pgsql buffers the whole result in libpq, outside memory_limit; switch to keyset paging if multi-year exports are needed.
             foreach ($lines->cursor() as $row) {

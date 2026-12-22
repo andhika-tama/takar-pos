@@ -73,7 +73,7 @@ final class SalesReport
     /** @return list<array{product_id: int, name: string, quantity: int, revenue: int, margin: int}> quantity in base units */
     public function topProducts(CarbonPeriod $period, int $limit = 10): array
     {
-        return $this->products($period)->orderByDesc('revenue')->orderBy('name')->limit($limit)->get()
+        return $this->products($period)->orderByDesc('revenue')->orderBy('name')->orderBy('product_id')->limit($limit)->get()
             ->map(fn ($row) => [
                 'product_id' => (int) $row->product_id,
                 'name' => $row->name,

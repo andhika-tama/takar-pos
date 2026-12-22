@@ -131,8 +131,8 @@ class DayClosingTest extends TestCase
     public function test_a_stale_screen_or_model_gets_a_refusal_not_a_server_error_after_someone_else_reopens(): void
     {
         $stale = $this->close(0, 0);
-        $screen = Livewire::actingAs($this->owner)->test(DayClosingScreen::class);
-        $reopenScreen = Livewire::actingAs($this->owner)->test(DayClosingScreen::class)->call('confirmReopen');
+        $screen = Livewire::actingAs($this->owner)->test(DayClosingScreen::class)->set('business_date', '2026-12-13');
+        $reopenScreen = Livewire::actingAs($this->owner)->test(DayClosingScreen::class)->set('business_date', '2026-12-13')->call('confirmReopen');
 
         $this->actingAs($this->owner);
         app(ReopenDay::class)->handle(DayClosing::find($stale->id), 'Salah hitung', $this->owner);

@@ -419,7 +419,7 @@
     "The maximum discount is :percent.": "Maksimal diskon :percent",
     "The discount is more than the amount it applies to.": "Diskon melebihi harga yang didiskon.",
     "Enter a number.": "Isi dengan angka.",
-    "Tick that the money is in the bank app first.": "Tunggu notifikasi uang masuk dulu.",
+    "Tick that the money is in the bank app first.": "Centang dulu bahwa uang sudah masuk di aplikasi bank.",
     "The sale was not saved. Try again.": "Transaksi belum tersimpan. Coba lagi.",
     "No connection to the server. The sale is still in the cart; try again.": "Tidak tersambung ke server. Transaksi masih di keranjang, coba lagi.",
     "The QRIS payment is not confirmed yet.": "Pembayaran QRIS belum dikonfirmasi.",
@@ -892,5 +892,8 @@
     "Want to try it first? Run Takar with :demo (TAKAR_DEMO=true) to see every screen filled for a year.": "Mau mencoba dulu? Jalankan Takar dengan :demo (TAKAR_DEMO=true) untuk melihat semua layar terisi selama setahun.",
     "sample data": "data contoh",
     "Something still needs correcting.": "Masih ada yang perlu diperbaiki.",
-    "The shop name is filled in.": "Nama toko sudah diisi."
+    "The shop name is filled in.": "Nama toko sudah diisi.",
+    ":range: :count transactions. Omzet per payment method appears after day closing.": ":range: :count transaksi. Omzet per cara bayar tampil setelah tutup kasir.",
+    "Omzet per payment method appears after day closing.": "Omzet per cara bayar tampil setelah tutup kasir.",
+    "A return or void made later is counted here on the day it was made, so an amount can differ from Reports.": "Retur atau pembatalan yang dibuat belakangan dihitung di sini pada hari dibuatnya, jadi angkanya bisa berbeda dengan Laporan."
 }

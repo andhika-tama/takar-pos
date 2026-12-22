@@ -59,6 +59,7 @@
                 @endforeach
             </tbody>
         </table>
+        <p class="border-t border-line px-4 py-3 text-body-sm text-fg-muted lg:px-5">{{ __('A return or void made later is counted here on the day it was made, so an amount can differ from Reports.') }}</p>
     </section>
 
     {{-- A plain form, not wire:model.live: a date typed on the keyboard passes through years like 0002 first. --}}

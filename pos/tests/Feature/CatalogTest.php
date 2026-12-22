@@ -331,6 +331,17 @@ class CatalogTest extends TestCase
         $this->assertTrue(DB::table('audit_entries')->where('action', 'shop_setting.updated')->exists());
     }
 
+    /** Livewire drops flashed text after each answer, so a refused save does not repeat "saved" next to "still needs correcting". */
+    public function test_a_refused_save_right_after_a_good_one_no_longer_says_saved(): void
+    {
+        $this->actingAs($this->owner);
+        Livewire::test(Settings::class)
+            ->set('business_name', 'Warung Bu Sari')->call('save')->assertHasNoErrors()->assertSee('Pengaturan tersimpan.')
+            // One request, as the browser sends it: a set() of its own would already use up a next request.
+            ->update([['method' => 'save', 'params' => [], 'path' => '']], ['business_name' => ''])->assertHasErrors('business_name')
+            ->assertSee('Masih ada yang perlu diperbaiki.')->assertDontSee('Pengaturan tersimpan.');
+    }
+
     public function test_settings_input_is_validated(): void
     {
         $this->actingAs($this->owner);

@@ -192,6 +192,24 @@ class DashboardTest extends TestCase
         $this->assertSame('Barang 2', $top[9]['name']);
     }
 
+    public function test_top_products_with_equal_revenue_and_name_keep_the_order_of_their_ids(): void
+    {
+        $this->at('2026-03-02 10:00');
+        $twins = collect(range(1, 6))->map(function () {
+            $product = Product::factory()->create(['name' => 'Kembar']);
+            $product->baseUnit()->update(['sell_price' => 500]);
+            StockMovement::record($product, 1, 'adjustment', $this->owner, 'Stok awal');
+
+            return $product;
+        });
+        foreach ($twins->reverse() as $product) {
+            $this->sell($this->kasir, [[$product->baseUnit()->refresh(), 1]]);
+        }
+
+        $this->assertSame($twins->pluck('id')->take(4)->all(),
+            array_column($this->report()->topProducts($this->days('2026-03-02', '2026-03-02'), 4), 'product_id'));
+    }
+
     public function test_heatmap_counts_sales_by_weekday_and_hour_without_voids(): void
     {
         $this->at('2026-03-02 10:15'); // Monday
@@ -295,6 +313,28 @@ class DashboardTest extends TestCase
             ->set('grain', 'week')->assertSee(__('Omzet, 6 weeks'))
             ->set('grain', 'month')->assertSee(__('Omzet, 6 months'))
             ->set('grain', 'year')->assertOk()->assertSee(__('Omzet, 7 days'));
+    }
+
+    public function test_the_home_chart_nets_voids_and_returns_in_its_bars_values_and_average(): void
+    {
+        $this->gula->baseUnit()->update(['sell_price' => 100_000]);
+        $this->at('2026-12-11 10:00'); // Friday
+        $this->sellGula(20);
+        $this->at('2026-12-12 10:00'); // Saturday: 6 sold, 1 back, and a sale of 9 voided
+        $returned = $this->sellGula(6);
+        app(CorrectSale::class)->return($returned, [['sale_item_id' => $returned->items->first()->id, 'quantity' => 1]], 'Rusak', $this->owner);
+        app(CorrectSale::class)->void($this->sellGula(9), 'Salah input', $this->owner);
+        $this->at('2026-12-13 10:00'); // Sunday, today
+        $this->sell($this->kasir, [[$this->kopi->baseUnit()->refresh(), 3]]);
+
+        $page = Livewire::actingAs($this->owner)->test(Dashboard::class);
+        $columns = $page->viewData('columns');
+
+        $this->assertSame(['0', '0', '0', '0', '2,00 jt', '500 rb', '900'], array_column($columns, 'short'));
+        $this->assertSame([0.0, 0.0, 0.0, 0.0, 1.0, 0.25, 0.0], array_column($columns, 'share')); // 900 of 2.000.000 rounds to 0
+        $this->assertSame(['Sab, 12 Des Rp500.000', 'Min, 13 Des Rp900'], array_slice(array_column($columns, 'text'), 5));
+        $this->assertSame([false, true], array_slice(array_column($columns, 'current'), 5));
+        $this->assertSame('357 rb', $page->viewData('average')); // 2.500.900 / 7
     }
 
     public function test_a_day_without_sales_shows_empty_states(): void
