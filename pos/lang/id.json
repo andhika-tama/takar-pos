@@ -835,5 +835,6 @@
     "The margin is below the minimum of :percent for: :products.": "Margin di bawah batas minimal :percent untuk: :products.",
     "All products are still above the minimum margin of :percent.": "Semua produk masih di atas margin minimum :percent.",
     "Promo name": "Nama promo",
-    "Times are in :zone.": "Waktu dalam :zone."
+    "Times are in :zone.": "Waktu dalam :zone.",
+    "End now: :name": "Akhiri sekarang: :name"
 }

@@ -12,8 +12,10 @@ use App\Support\MarginGuard;
 use App\Support\Pricing;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use Livewire\Attributes\Locked;
@@ -115,6 +117,7 @@ class Promos extends Component
             'category_ids.*' => ['integer', 'exists:categories,id'],
         ]);
 
+        $creating = $this->editingId === null;
         $zone = ShopSetting::current()->time_zone;
         $belowCost = $savePromo->handle(Auth::user(), [
             ...$data,
@@ -124,6 +127,9 @@ class Promos extends Component
         ], $this->editingId ? Promo::findOrFail($this->editingId) : null);
 
         $this->cancel();
+        if ($creating) {
+            $this->status = ''; // a filter could hide the new promo
+        }
         if ($belowCost !== []) {
             session()->flash('belowCost', __('Promo saved. The promo price is below cost for: :products.', ['products' => implode(', ', $belowCost)]));
         }
@@ -169,13 +175,22 @@ class Promos extends Component
         $promo = Promo::findOrFail($id);
         $this->cancel();
 
+        $refused = __(':name has sales, so it cannot be deleted. You can end it early.', ['name' => $promo->name]);
         if ($promo->saleItems()->exists()) {
-            $this->addError('promo', __(':name has sales, so it cannot be deleted. You can end it early.', ['name' => $promo->name]));
+            $this->addError('promo', $refused);
 
             return;
         }
 
-        $promo->delete();
+        try {
+            DB::transaction(fn () => $promo->delete());
+        } catch (QueryException $e) {
+            // A sale landed since the check: the foreign key refuses (23001 from PostgreSQL 18, 23503 before).
+            if (! in_array($e->getCode(), ['23001', '23503'], true)) {
+                throw $e;
+            }
+            $this->addError('promo', $refused);
+        }
     }
 
     public function render(): View
@@ -227,12 +242,12 @@ class Promos extends Component
                     'unit_price' => $u->sell_price, 'quantity' => 1, 'base_quantity' => $u->factor, 'promo' => $promo,
                 ])->all(), null, 0)->lines;
                 $loss = null;
-                $thin = false;
+                $thin = null;
                 foreach ($product->units as $i => $unit) {
                     $after = $unit->sell_price - $priced[$i]['item_discount'];
                     $cost = $product->cost_price * $unit->factor;
                     $loss ??= $after < $cost ? $unit : null;
-                    $thin = $thin || ($after > 0 && ($after - $cost) * 10000 < $minimum * $after);
+                    $thin ??= $after > 0 && ($after - $cost) * 10000 < $minimum * $after ? $unit : null;
                 }
                 $base = $product->units->first();
                 $after = $base->sell_price - $priced[0]['item_discount'];
@@ -242,8 +257,8 @@ class Promos extends Component
                     'name' => $product->name, 'base' => $base->name, 'before' => $base->sell_price, 'after' => $after,
                     'marginBefore' => $margin($base->sell_price), 'marginAfter' => $margin($after),
                     'rank' => $loss ? 0 : ($thin ? 1 : 2),
-                    // A loss only in a larger unit names that unit, since the row shows the base price.
-                    'flag' => $loss && $loss->factor > $base->factor ? $product->name.' ('.$loss->name.')' : $product->name,
+                    // Trouble only in a larger unit names that unit, since the row shows the base price.
+                    'flag' => ($worst = $loss ?? $thin) && $worst->factor > $base->factor ? $product->name.' ('.$worst->name.')' : $product->name,
                 ];
             })->sortBy('rank')->values();
 

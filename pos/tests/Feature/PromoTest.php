@@ -303,6 +303,95 @@ class PromoTest extends TestCase
             ->set('status', 'ended')->assertSee('Promo Usai')->assertDontSee(['Promo Jalan', 'Promo Nanti']);
     }
 
+    public function test_a_price_at_cost_is_not_a_loss_and_a_margin_at_the_minimum_is_not_thin(): void
+    {
+        ShopSetting::current()->update(['min_margin_bp' => 800]);
+        $atCost = $this->product('Teh', 3000);
+        $atCost->update(['cost_price' => 2700]);
+        $atMinimum = $this->product('Kopi', 5000);
+        $atMinimum->update(['cost_price' => 2300]);
+
+        $preview = $this->preview(['discount_value' => '10', 'product_ids' => [$atCost->id]]);
+        $this->assertSame([[], ['Teh']], [$preview['belowCost'], $preview['belowMargin']]);
+
+        $preview = $this->preview(['discount_value' => '50', 'product_ids' => [$atMinimum->id]]);
+        $this->assertSame([[], []], [$preview['belowCost'], $preview['belowMargin']]);
+    }
+
+    public function test_a_thin_margin_only_in_a_larger_unit_names_that_unit(): void
+    {
+        ShopSetting::current()->update(['min_margin_bp' => 800]);
+        $teh = $this->product('Teh', 3000);
+        $teh->update(['cost_price' => 2000]);
+        ProductUnit::factory()->for($teh)->create(['name' => 'dus', 'factor' => 24, 'sell_price' => 56000]); // 50400 after, cost 48000
+
+        $preview = $this->preview(['discount_value' => '10', 'product_ids' => [$teh->id]]);
+
+        $this->assertSame([[], ['Teh (dus)']], [$preview['belowCost'], $preview['belowMargin']]);
+    }
+
+    public function test_a_sale_landing_while_a_promo_is_deleted_is_answered_not_crashed(): void
+    {
+        $teh = $this->product('Teh Pucuk', 3000);
+        StockMovement::record($teh, 10, 'adjustment', $this->owner, 'Stok awal');
+        $promo = $this->promo('Promo Jalan', '2026-12-12 08:00', '2026-12-14 21:00', products: [$teh]);
+        $kasir = User::factory()->kasir()->create();
+        // Runs after the "has sales" check and before the row is deleted.
+        Promo::deleting(fn () => $this->sell($kasir, [[$teh->baseUnit(), 1]]));
+
+        $component = Livewire::actingAs($this->owner)->test(Promos::class)->call('delete', $promo->id)->assertHasErrors('promo');
+
+        $this->assertSame(__(':name has sales, so it cannot be deleted. You can end it early.', ['name' => 'Promo Jalan']), $component->errors()->first('promo'));
+        $this->assertModelExists($promo);
+    }
+
+    public function test_a_new_promo_shows_itself_whatever_the_filter_was(): void
+    {
+        $teh = $this->product('Teh', 3000);
+        $later = $this->promo('Promo Nanti', '2026-12-28 08:00', '2026-12-29 21:00', products: [$teh]);
+
+        $component = Livewire::actingAs($this->owner)->test(Promos::class)->set('status', 'ended')->call('create')
+            ->set('name', 'Promo Gajian')->set('discount_value', '10')
+            ->set('starts_at', '2026-12-20T08:00')->set('ends_at', '2026-12-27T21:00')->set('product_ids', [$teh->id])
+            ->call('save')->assertHasNoErrors()->assertSet('status', '')->assertSee('Promo Gajian');
+
+        // Editing leaves the filter alone.
+        $component->set('status', 'scheduled')->call('edit', $later->id)->call('save')->assertHasNoErrors()->assertSet('status', 'scheduled');
+    }
+
+    public function test_the_end_now_button_names_its_promo(): void
+    {
+        $this->promo('Promo Jalan', '2026-12-12 08:00', '2026-12-14 21:00', products: [$this->product('Teh', 3000)]);
+
+        Livewire::actingAs($this->owner)->test(Promos::class)
+            ->assertSeeHtml('aria-label="'.e(__('End now: :name', ['name' => 'Promo Jalan'])).'"');
+    }
+
+    public function test_a_running_promo_refuses_a_past_end_and_every_other_change(): void
+    {
+        $teh = $this->product('Teh Pucuk', 3000);
+        $kopi = $this->product('Kopi', 2000);
+        $snack = Category::factory()->create();
+        $promo = $this->promo('Promo Jalan', '2026-12-12 08:00', '2026-12-14 21:00', products: [$teh]);
+        $before = $promo->refresh()->getAttributes();
+        $edit = fn () => Livewire::actingAs($this->owner)->test(Promos::class)->call('edit', $promo->id);
+
+        $edit()->set('ends_at', '2026-12-13T09:00')->call('save')->assertHasErrors('ends_at');
+        foreach ([
+            ['name', 'Nama Lain'], ['discount_type', 'nominal'], ['starts_at', '2026-12-12T09:00'],
+            ['product_ids', [$teh->id, $kopi->id]], ['category_ids', [$snack->id]],
+        ] as [$field, $value]) {
+            $component = $edit()->set($field, $value);
+            if ($field === 'discount_type') {
+                $component->set('discount_value', '1000');
+            }
+            $component->call('save')->assertHasErrors('promo');
+        }
+
+        $this->assertSame($before, $promo->refresh()->getAttributes());
+        $this->assertSame([[$teh->id], []], [$promo->products->modelKeys(), $promo->categories->modelKeys()]);
+    }
+
     private function preview(array $fields): ?array
     {
         $component = Livewire::actingAs($this->owner)->test(Promos::class)->call('create');

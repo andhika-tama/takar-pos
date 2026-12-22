@@ -1,4 +1,4 @@
-<div class="flex flex-col gap-4 lg:gap-6" x-data="{ filters: {{ $cashier !== '' || $method !== '' ? 'true' : 'false' }} }">
+<div class="flex flex-col gap-4 lg:gap-6" x-data="{ filters: false }" x-init="filters = $wire.cashier !== '' || $wire.method !== ''">
     <x-page-head :title="__('Sales')" :sub="__(':range: :count transactions · :amount net', ['range' => $range, 'count' => angka($summary['count']), 'amount' => rupiah($summary['omzet'])])">
         <x-slot:actions>
             <button type="button" @click="filters = ! filters" :aria-expanded="filters" aria-controls="sales-filters" aria-label="{{ __('Filter') }}" class="tk-iconbtn tk-iconbtn--plain lg:hidden">

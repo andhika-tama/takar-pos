@@ -89,7 +89,7 @@
                                                         class="tk-btn h-11 {{ $running ? 'tk-btn--ghost' : 'tk-btn--secondary' }}">{{ __('Edit') }}</button>
                                                 @endunless
                                                 @if ($running)
-                                                    <button type="button" wire:click="confirmEnd({{ $promo->id }})" class="tk-btn tk-btn--secondary h-11">{{ __('End now') }}</button>
+                                                    <button type="button" wire:click="confirmEnd({{ $promo->id }})" aria-label="{{ __('End now: :name', ['name' => $promo->name]) }}" class="tk-btn tk-btn--secondary h-11">{{ __('End now') }}</button>
                                                 @endif
                                                 {{-- PROMO-2: a promo with sales is ended, never deleted. --}}
                                                 @unless ($promo->sale_items_exists)
@@ -151,7 +151,8 @@
                         </div>
                         <p class="-mt-2 text-body-sm text-fg-muted">{{ __('Times are in :zone.', ['zone' => $zoneName]) }}</p>
 
-                        <div x-data="{ scope: @js($product_ids === [] && $category_ids !== [] ? 'category' : 'product'), term: '' }" class="tk-field" data-covers>
+                        {{-- A constant x-data: Alpine starts over, losing the tab and the search, when its text changes on a reply. --}}
+                        <div x-data="{ scope: 'product', term: '' }" x-init="if (! $wire.product_ids.length && $wire.category_ids.length) scope = 'category'" class="tk-field" data-covers>
                             <span id="covers-label" class="text-[15px] font-semibold">{{ __('Covers') }}</span>
                             <div class="tk-seg self-start" role="group" aria-labelledby="covers-label">
                                 <button type="button" x-on:click="scope = 'product'" :aria-pressed="(scope === 'product').toString()">{{ __('Product') }}</button>
