@@ -6,10 +6,14 @@ use App\Actions\CloseDay;
 use App\Actions\CorrectSale;
 use App\Actions\ReopenDay;
 use App\Livewire\Dashboard;
+use App\Models\Device;
 use App\Models\ForecastResult;
 use App\Models\ForecastRun;
 use App\Models\Product;
+use App\Models\RejectedSync;
 use App\Models\Sale;
+use App\Models\ShopSetting;
+use App\Models\StockGap;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Support\ClosingDays;
@@ -19,6 +23,8 @@ use App\Support\StockFilter;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\Concerns\SellsProducts;
 use Tests\TestCase;
@@ -76,17 +82,23 @@ class HomeTest extends TestCase
 
     public function test_the_expected_cash_is_nowhere_in_the_page(): void
     {
+        // Tunai 3.000 and QRIS 4.000: no card, average, margin or bar of a 7.000 day equals either.
         $this->sellGula(3);
-        $this->sellGula(2, ['payment' => ['method' => 'qris', 'confirmed' => true]]);
+        $this->sellGula(4, ['payment' => ['method' => 'qris', 'confirmed' => true]]);
+        $page = function (): string {
+            $html = $this->actingAs($this->owner)->get('/')->assertOk()->getContent();
+            $this->assertStringContainsString('Rp7.000', $html); // the page does show the day's omzet
+            foreach (['Rp3.000', 'Rp4.000', '503.000', '503000', 'Tunai di laci'] as $hidden) {
+                $this->assertStringNotContainsString($hidden, $html);
+            }
+
+            return $html;
+        };
+
+        $page();
         $closing = app(CloseDay::class)->handle(CarbonImmutable::parse('2026-12-19'), 500_000, 503_000, null, $this->owner);
         $this->assertSame(503_000, $closing->expected_cash);
-
-        $html = $this->actingAs($this->owner)->get('/')->assertOk()->getContent();
-
-        $this->assertStringContainsString('Rp5.000', $html); // the page does show the day's omzet
-        $this->assertStringNotContainsString('503.000', $html);
-        $this->assertStringNotContainsString('503000', $html);
-        $this->assertStringNotContainsString('Tunai di laci', $html);
+        $page();
     }
 
     public function test_gross_profit_is_net_of_voids_and_returns(): void
@@ -203,7 +215,46 @@ class HomeTest extends TestCase
         $this->assertNotNull(ClosingDays::unclosedYesterday());
 
         app(CorrectSale::class)->void($voided, 'Salah input', $this->owner);
-        $this->assertNull(ClosingDays::unclosedYesterday(), 'a day with only a voided sale has nothing to count');
+        $this->assertSame('2026-12-19', ClosingDays::unclosedYesterday()?->toDateString(), 'the voided cash still belongs to that day');
+    }
+
+    public function test_yesterday_turns_at_midnight_in_the_shop_zone(): void
+    {
+        ShopSetting::current()->update(['time_zone' => 'Asia/Makassar']); // UTC+8; the app runs on Asia/Jakarta
+        $this->travelTo(CarbonImmutable::parse('2026-12-19 23:59', 'Asia/Makassar'));
+        $this->sellGula(1);
+
+        $this->assertNull(ClosingDays::unclosedYesterday(), 'the sale is still today');
+        $this->travelTo(CarbonImmutable::parse('2026-12-20 00:00', 'Asia/Makassar')); // 23.00 on the 19th in Jakarta
+        $this->assertSame('2026-12-19', ClosingDays::unclosedYesterday()?->toDateString());
+    }
+
+    public function test_needs_attention_says_all_is_well_when_nothing_is_open(): void
+    {
+        $storage = sys_get_temp_dir().DIRECTORY_SEPARATOR.'takar-home-test-'.Str::random(8);
+        File::ensureDirectoryExists($storage.'/backups');
+        file_put_contents($storage.'/backups/takar-20261219-020000.dump', 'PGDMP');
+        touch($storage.'/backups/takar-20261219-020000.dump', now()->getTimestamp());
+        $this->app->useStoragePath($storage);
+
+        try {
+            $this->assertSame([], $this->home()->assertSee('Semua beres')->viewData('notices'));
+        } finally {
+            File::deleteDirectory($storage);
+        }
+    }
+
+    public function test_needs_attention_lists_rejections_before_gaps(): void
+    {
+        $sale = $this->sellGula(1);
+        $device = Device::touchFor((string) Str::uuid(), $this->kasir, 'HP');
+        StockGap::create(['product_id' => $this->gula->id, 'sale_id' => $sale->id, 'device_id' => $device->id, 'quantity_short' => 1, 'status' => 'open']);
+        RejectedSync::create([
+            'checkout_key' => (string) Str::uuid(), 'device_id' => $device->id,
+            'payload' => [], 'reason_code' => RejectedSync::PRICE_MISMATCH, 'received_at' => now(),
+        ]);
+
+        $this->assertSame([route('sales.rejected'), route('stock.gaps')], array_slice(array_column($this->home()->viewData('notices'), 'href'), 0, 2));
     }
 
     public function test_needs_attention_lists_what_is_open_and_says_so_when_nothing_is(): void

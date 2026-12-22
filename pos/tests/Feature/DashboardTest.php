@@ -266,9 +266,12 @@ class DashboardTest extends TestCase
         $kpi = Livewire::actingAs($this->owner)->test(Dashboard::class)->viewData('kpis')[3];
 
         $this->assertSame([2, 1, 100, false], [$kpi['amount'], $kpi['previous'], $kpi['change'], $kpi['money']]);
-        $this->actingAs($this->owner)->get('/')
-            ->assertSeeInOrder([__('Sales count'), '100%'])
-            ->assertSee('tk-stat__value">2</dd>', false); // the count's own value element, not any stray 2
+        // The count's own value and, in the same card, its badge: a bare "100%" is also a bar width further down.
+        $this->assertMatchesRegularExpression(
+            // Within the one card (no </dl> between); Livewire puts comment markers between the elements.
+            '~'.__('Sales count').'</dt>\\s*<dd class="tk-stat__value">2</dd>(?:(?!</dl>).)*?tk-badge--success(?:(?!</dl>).)*?<span class="sr-only">'.__('Up').'</span>100%\\s*</span>~s',
+            $this->actingAs($this->owner)->get('/')->getContent(),
+        );
     }
 
     public function test_percent_change_is_whole_percent_half_up_and_null_without_a_previous_value(): void

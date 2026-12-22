@@ -9,8 +9,7 @@
     </x-page-head>
 
     @php
-        [$omzet, , $month, $count] = $kpis;
-        $week = $kpis[1];
+        [$omzet, $week, $month, $count] = $kpis;
         // Written out, so periksa.mjs can check each class exists.
         $tones = ['danger' => 'tk-attn__icon--danger', 'warning' => 'tk-attn__icon--warning', 'primary' => 'tk-attn__icon--primary', 'neutral' => 'tk-attn__icon--neutral'];
     @endphp
@@ -46,7 +45,7 @@
             <section class="tk-card order-2" aria-labelledby="week-title">
                 <div class="tk-card__head flex-wrap max-lg:px-4 max-lg:pt-3.5">
                     <h2 id="week-title" class="tk-card__title">{{ match ($grain) { 'day' => __('Omzet, 7 days'), 'week' => __('Omzet, 6 weeks'), 'month' => __('Omzet, 6 months') } }}</h2>
-                    <span class="text-body-sm text-fg-muted lg:hidden">{{ __('average :amount', ['amount' => $average]) }}</span>
+                    <span class="text-body-sm text-fg-muted lg:hidden">{{ __('average :amount', ['amount' => 'Rp'.$average]) }}</span>
                     <div class="tk-seg max-lg:hidden" role="group" aria-label="{{ __('Group by') }}">
                         @foreach (['day' => __('Day'), 'week' => __('Week'), 'month' => __('Month')] as $value => $label)
                             <button type="button" wire:key="seg-{{ $value }}" wire:click="$set('grain', '{{ $value }}')" aria-pressed="{{ $grain === $value ? 'true' : 'false' }}">{{ $label }}</button>
