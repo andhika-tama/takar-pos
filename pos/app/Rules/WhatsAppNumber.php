@@ -15,6 +15,12 @@ class WhatsAppNumber implements ValidationRule
         }
     }
 
+    /** A stored 628… number as people read it, "0812 3344 5566"; anything else unchanged. For display only. */
+    public static function local(string $stored): string
+    {
+        return str_starts_with($stored, '628') ? trim(chunk_split('0'.substr($stored, 2), 4, ' ')) : $stored;
+    }
+
     /** 08…, +62… or 62…, with or without spaces and dashes, becomes 628…; anything else is null. */
     public static function normalize(string $input): ?string
     {

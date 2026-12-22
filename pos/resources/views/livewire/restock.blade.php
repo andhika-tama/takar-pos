@@ -53,7 +53,7 @@
                 <p class="text-body text-fg-muted">{{ __('Nothing needs ordering right now.') }}</p>
             @else
                 <div class="grid gap-4 lg:grid-cols-3">
-                    <x-stat :label="__('Estimated cost')" :value="rupiah($suppliers->sum('cost'))">{{ __(':count products with a supplier', ['count' => angka($suppliers->sum('count'))]) }}</x-stat>
+                    <x-stat :label="__('Estimated cost')" :value="rupiah($suppliers->sum('cost'))">{{ __(':count products ready to order', ['count' => angka($suppliers->sum('count'))]) }}</x-stat>
                     <x-stat :label="__('Runs out within 2 days')" :value="__(':count products', ['count' => angka($soon)])" class="*:[dd]:first-of-type:text-danger">
                         @if ($out->isNotEmpty())
                             {{ $out->count() === 1 ? __('including :name, already out', ['name' => $out->first()]) : __('including :count already out', ['count' => angka($out->count())]) }}
@@ -73,7 +73,7 @@
                             <div class="min-w-50 flex-1">
                                 <h3 id="supplier-{{ $supplier['id'] }}" class="tk-card__title">{{ $supplier['name'] }}</h3>
                                 <p class="text-body-sm text-fg-muted">
-                                    {{ $supplier['whatsapp'] ? __('WA :number', ['number' => $supplier['whatsapp']]) : __('No WhatsApp number') }}
+                                    {{ $supplier['whatsapp'] ? __('WA :number', ['number' => \App\Rules\WhatsAppNumber::local($supplier['whatsapp'])]) : __('No WhatsApp number') }}
                                     · {{ $supplier['leadTime'] === null ? __('Lead time not set') : __('usually delivers in :days days', ['days' => $supplier['leadTime']]) }}
                                 </p>
                             </div>

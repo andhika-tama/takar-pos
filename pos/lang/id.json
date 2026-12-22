@@ -781,7 +781,7 @@
     "Increase quantity of :name": "Tambah jumlah :name",
     "Create all orders": "Buat semua pesanan",
     "Estimated cost": "Perkiraan biaya",
-    ":count products with a supplier": ":count produk yang sudah punya supplier",
+    ":count products ready to order": ":count produk siap dipesan",
     "Runs out within 2 days": "Habis dalam 2 hari",
     "including :name, already out": "termasuk :name yang sudah habis",
     "including :count already out": "termasuk :count yang sudah habis",

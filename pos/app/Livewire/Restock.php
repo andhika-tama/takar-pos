@@ -64,10 +64,11 @@ class Restock extends Component
     /** One supplier's draft, or every supplier's. */
     public function createOrders(CreateSupplierOrders $createSupplierOrders, ?int $supplierId = null): void
     {
-        $ids = $this->rows()->filter(fn (array $row) => $row['orderable'] && ($supplierId === null || $row['supplierId'] === $supplierId))
-            ->pluck('productId')->all();
+        $rows = $this->rows()->filter(fn (array $row) => $row['orderable'] && ($supplierId === null || $row['supplierId'] === $supplierId));
+        // Every row's quantity as shown, not only the moved ones: the action would fill the others with the suggestion.
+        $packs = $rows->pluck('packs', 'productId')->all();
 
-        if ($createSupplierOrders->handle($ids, Auth::user(), $this->packs)->isEmpty()) {
+        if ($createSupplierOrders->handle(array_keys($packs), Auth::user(), $packs)->isEmpty()) {
             $this->addError('packs', __('Nothing to order. Set a quantity above 0 first.'));
 
             return;
@@ -161,16 +162,18 @@ class Restock extends Component
             return collect();
         }
 
+        // Product id => the supplier of the draft it is on.
         $drafted = SupplierOrderItem::whereHas('order', fn ($q) => $q->where('status', 'draft'))
-            ->with('productUnit:id,product_id')->get()->pluck('productUnit.product_id')->flip();
+            ->with('productUnit:id,product_id', 'order:id,supplier_id')->get()
+            ->mapWithKeys(fn (SupplierOrderItem $item) => [$item->productUnit->product_id => $item->order->supplier_id]);
 
         return $run->results()->with('product.supplier', 'product.units')->get()
-            ->map(fn (ForecastResult $r) => $this->row($r, $drafted->has($r->product_id)))
+            ->map(fn (ForecastResult $r) => $this->row($r, $drafted->get($r->product_id)))
             ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
     }
 
     /** @return array<string, mixed> */
-    private function row(ForecastResult $r, bool $drafted): array
+    private function row(ForecastResult $r, ?int $draftSupplierId): array
     {
         $weeks = array_map(fn ($w) => RestockReason::perWeek((float) $w), $r->forecast);
 
@@ -179,9 +182,11 @@ class Restock extends Component
         $stock = $product->stock_on_hand;
         // The unit CreateSupplierOrders will order in, and the same default quantity.
         $unit = $product->units->firstWhere(...($product->purchase_unit_id ? ['id', $product->purchase_unit_id] : ['factor', 1]));
-        $orderable = $supplier && ! $product->deactivated_at && ! $drafted && $r->suggested_quantity > 0;
+        $orderable = $supplier && ! $product->deactivated_at && ! $draftSupplierId && $r->suggested_quantity > 0;
         $moq = $supplier?->min_order_qty ?? 1;
-        $packs = $this->packs[$r->product_id] ?? max(intdiv((int) $r->suggested_quantity + $unit->factor - 1, $unit->factor), $moq);
+        // ORD-3: ordered since the run was made, so the suggestion is met: nothing more unless the Owner steps up.
+        $ordered = $product->on_order > $r->on_order_snapshot;
+        $packs = $this->packs[$r->product_id] ?? ($ordered ? 0 : max(intdiv((int) $r->suggested_quantity + $unit->factor - 1, $unit->factor), $moq));
         // D14: days left only where the product's own sales support a rate (RST-5).
         $days = $r->status === 'ok' && $r->weekly_rate > 0 ? (int) floor(max($stock, 0) * 7 / $r->weekly_rate) : null;
 
@@ -194,7 +199,8 @@ class Restock extends Component
             'leadTime' => $supplier?->lead_time_days,
             'name' => $product->name,
             'orderable' => $orderable,
-            'drafted' => $drafted,
+            'draftSupplierId' => $draftSupplierId,
+            'ordered' => $ordered,
             'inactive' => $product->deactivated_at !== null,
             'stock' => $stock,
             'low' => $stock <= $product->low_stock_threshold,

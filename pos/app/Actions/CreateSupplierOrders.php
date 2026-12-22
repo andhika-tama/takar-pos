@@ -14,17 +14,19 @@ use Illuminate\Support\Facades\DB;
 /**
  * ORD-1, UNIT-4: turns the latest restock suggestions into one draft per supplier. A product with no supplier, no
  * suggestion, or already on a draft is left out. Quantity = suggestion in whole purchase units, at least the MOQ.
- * A quantity given in $packs (purchase units) replaces the suggestion: still at least the MOQ, and 0 is not ordered.
+ * A quantity given in $packs (purchase units) replaces the suggestion: still at least the MOQ. 0, or anything that is
+ * not an integer, is not ordered.
  */
 final class CreateSupplierOrders
 {
     /**
      * @param  list<int>  $productIds
-     * @param  array<int, int>  $packs  product id => purchase units; ids outside $productIds are ignored
+     * @param  array<int, mixed>  $packs  product id => purchase units; ids outside $productIds are ignored
      * @return Collection<int, SupplierOrder> the drafts that got new lines
      */
     public function handle(array $productIds, User $owner, array $packs = []): Collection
     {
+        $packs = array_map(fn ($pack) => is_int($pack) ? $pack : 0, $packs);
         $run = ForecastRun::latestSucceeded();
         if (! $run) {
             return collect();

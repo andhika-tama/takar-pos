@@ -36,7 +36,7 @@
                             @foreach ($suppliers as $supplier)
                                 <tr wire:key="supplier-{{ $supplier->id }}" class="max-lg:flex max-lg:flex-wrap max-lg:items-center max-lg:gap-x-3 max-lg:border-t max-lg:border-line max-lg:px-5 max-lg:py-2 *:max-lg:border-0 *:max-lg:p-0">
                                     <td class="font-semibold max-lg:min-w-0 max-lg:flex-1">{{ $supplier->name }}</td>
-                                    <td class="max-lg:order-2 max-lg:basis-full max-lg:text-body-sm max-lg:text-fg-muted">{{ $supplier->whatsapp ?? __('No WhatsApp number') }}</td>
+                                    <td class="max-lg:order-2 max-lg:basis-full max-lg:text-body-sm max-lg:text-fg-muted">{{ $supplier->whatsapp ? \App\Rules\WhatsAppNumber::local($supplier->whatsapp) : __('No WhatsApp number') }}</td>
                                     <td class="max-lg:order-3 max-lg:text-body-sm max-lg:text-fg-muted">{{ $supplier->lead_time_days === null ? __('Lead time not set') : __(':days days', ['days' => $supplier->lead_time_days]) }}</td>
                                     <td class="max-lg:order-3 max-lg:text-body-sm max-lg:text-fg-muted"><span class="lg:hidden">{{ __('Min.') }}</span> {{ angka($supplier->min_order_qty) }}</td>
                                     <td class="r max-lg:order-3 max-lg:text-body-sm max-lg:text-fg-muted">{{ angka($supplier->active_count) }} <span class="lg:hidden">{{ __('products') }}</span></td>

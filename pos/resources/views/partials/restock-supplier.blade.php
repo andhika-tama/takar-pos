@@ -30,20 +30,25 @@
                 <td class="r text-fg-muted"><span class="text-body-sm lg:hidden">{{ __('Sold/day') }}</span> {{ $row['perDay'] }}</td>
                 <td>{{ $row['why'] }}</td>
                 <td class="r">
-                    @if (! $row['hasSupplier'])
+                    @if ($row['draftSupplierId'])
+                        <a href="{{ route('restock.orders', ['supplier' => $row['draftSupplierId']]) }}" class="tk-btn tk-btn--ghost px-0">{{ __('Already on a draft') }}</a>
+                    @elseif (! $row['hasSupplier'])
                         <a href="{{ route('products', ['edit' => $row['productId']]) }}" aria-label="{{ __('Choose a supplier for :name', ['name' => $row['name']]) }}"
                             class="tk-btn tk-btn--ghost px-0">{{ __('Choose a supplier') }}</a>
-                    @elseif ($row['drafted'])
-                        <a href="{{ route('restock.orders', ['supplier' => $row['supplierId']]) }}" class="tk-btn tk-btn--ghost px-0">{{ __('Already on a draft') }}</a>
                     @elseif (! $row['orderable'])
                         <span class="tk-badge tk-badge--neutral">{{ __('Inactive') }}</span>
                     @else
+                        <div class="inline-flex flex-col items-start gap-1 lg:items-end">
+                        @if ($row['ordered'])
+                            <span class="tk-badge tk-badge--neutral">{{ __('Ordered') }}</span>
+                        @endif
                         <div class="tk-stepper">
                             <button type="button" wire:click="step({{ $row['productId'] }}, -1)" @disabled($row['packs'] === 0)
                                 aria-label="{{ __('Decrease quantity of :name', ['name' => $row['name']]) }}" class="disabled:opacity-40"><x-icon.minus class="ic-sm" /></button>
                             <output class="min-w-24 text-body-sm font-bold">{{ $row['order'] }}</output>
                             <button type="button" wire:click="step({{ $row['productId'] }}, 1)"
                                 aria-label="{{ __('Increase quantity of :name', ['name' => $row['name']]) }}"><x-icon.plus class="ic-sm" /></button>
+                        </div>
                         </div>
                     @endif
                 </td>

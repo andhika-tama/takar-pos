@@ -165,6 +165,19 @@ class SupplierOrderTest extends TestCase
         $this->assertSame(4, $item->fresh()->quantity);
     }
 
+    public function test_whatsapp_numbers_read_in_the_local_form(): void
+    {
+        $supplier = Supplier::factory()->create(['whatsapp' => '6281233445566']);
+        $this->create([$this->suggested($supplier, 24)]);
+
+        foreach ([Restock::class, SupplierOrders::class, Suppliers::class] as $screen) {
+            Livewire::actingAs($this->owner)->test($screen)->assertSee('0812 3344 5566');
+        }
+        // The link and the form keep the stored value.
+        Livewire::actingAs($this->owner)->test(SupplierOrders::class)->assertSeeHtml('data-wa-number="6281233445566"');
+        Livewire::actingAs($this->owner)->test(Suppliers::class)->call('edit', $supplier->id)->assertSet('whatsapp', '6281233445566');
+    }
+
     public function test_the_order_page_offers_kirim_wa_with_a_number_and_salin_as_primary_without(): void
     {
         $with = Supplier::factory()->create(['name' => 'A Supplier', 'whatsapp' => '6281234567890']);
@@ -279,6 +292,47 @@ class SupplierOrderTest extends TestCase
 
         $this->assertCount(0, app(CreateSupplierOrders::class)->handle([$product->id], $this->owner, [$product->id => -5]));
         $this->assertSame(0, SupplierOrder::count());
+    }
+
+    // ORD-3: the forecast run stays until the next refresh, so what was just ordered must not be drafted again.
+    public function test_what_was_marked_ordered_starts_at_zero_and_is_not_drafted_again(): void
+    {
+        $product = $this->suggested(Supplier::factory()->create(['min_order_qty' => 2]), 48);
+        app(MarkOrderOrdered::class)->handle($this->create([$product])->first());
+        $page = fn () => Livewire::actingAs($this->owner)->test(Restock::class);
+
+        $page()->assertSee('Sudah dipesan')->assertSee('0 dus')
+            ->assertViewHas('suppliers', fn ($list) => [$list[0]['count'], $list[0]['cost']] === [0, 0])
+            ->call('createOrders')->assertHasErrors('packs');
+        $this->assertSame(1, SupplierOrder::count());
+
+        $page()->call('step', $product->id, 1)->assertSee('2 dus (48)')->call('createOrders')->assertHasNoErrors();
+        $this->assertSame(2, SupplierOrder::where('status', 'draft')->sole()->items()->sole()->quantity);
+    }
+
+    public function test_a_drafted_row_links_to_the_drafts_supplier_when_the_products_supplier_changed_or_was_removed(): void
+    {
+        [$drafted, $other] = [Supplier::factory()->create(), Supplier::factory()->create()];
+        $product = $this->suggested($drafted, 24);
+        $this->create([$product]);
+        $link = route('restock.orders', ['supplier' => $drafted->id]);
+
+        foreach ([$other->id, null] as $now) {
+            $product->update(['supplier_id' => $now]);
+            Livewire::actingAs($this->owner)->test(Restock::class)->assertSee('Sudah di draf')->assertSeeHtml($link)
+                ->assertDontSeeHtml(route('products', ['edit' => $product->id]));
+        }
+    }
+
+    public function test_a_quantity_that_is_not_an_integer_orders_nothing(): void
+    {
+        $supplier = Supplier::factory()->create();
+        [$text, $array, $null, $good] = [$this->suggested($supplier, 24), $this->suggested($supplier, 24), $this->suggested($supplier, 24), $this->suggested($supplier, 24)];
+
+        $orders = app(CreateSupplierOrders::class)->handle([$text->id, $array->id, $null->id, $good->id], $this->owner,
+            [$text->id => 'banyak', $array->id => [5], $null->id => null, $good->id => 3]);
+
+        $this->assertSame([3], $orders->sole()->items()->pluck('quantity')->all());
     }
 
     public function test_the_stepper_jumps_between_zero_and_the_minimum_and_creates_one_supplier_or_all(): void

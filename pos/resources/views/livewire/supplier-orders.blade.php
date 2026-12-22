@@ -28,7 +28,7 @@
                     <div class="min-w-50 flex-1">
                         <h2 id="supplier-name" class="tk-card__title">{{ $supplier->name }} <span class="tk-badge tk-badge--neutral">{{ __('Draft') }}</span></h2>
                         <p class="text-body-sm text-fg-muted">
-                            {{ $supplier->whatsapp ? __('WA :number', ['number' => $supplier->whatsapp]) : __('No WhatsApp number') }}
+                            {{ $supplier->whatsapp ? __('WA :number', ['number' => \App\Rules\WhatsAppNumber::local($supplier->whatsapp)]) : __('No WhatsApp number') }}
                             · {{ __('minimum :count purchase units per product', ['count' => angka($supplier->min_order_qty)]) }}
                             · {{ $supplier->lead_time_days === null ? __('Lead time not set') : __('usually delivers in :days days', ['days' => $supplier->lead_time_days]) }}
                         </p>
