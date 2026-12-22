@@ -72,7 +72,7 @@
             <x-icon.triangle-alert x-show="toast?.kind === 'warning'" class="ic-sm" />
             <span class="min-w-0 flex-1" x-text="toast?.text"></span>
             {{-- !!: Alpine calls a function an expression returns, which would undo at once. --}}
-            <button type="button" x-show="!!toast?.undo" @click="toast.undo()" class="tk-btn tk-btn--ghost">{{ __('Undo') }}</button>
+            <button type="button" x-show="!!toast?.undo" @click="toast?.undo?.()" class="tk-btn tk-btn--ghost">{{ __('Undo') }}</button>
             <button type="button" x-show="toast && toast.kind !== 'success'" @click="toast = null" class="tk-btn tk-btn--ghost text-current">{{ __('Close') }}</button>
         </div>
     </div>
@@ -236,101 +236,100 @@
                 </div>
             </div>
 
-            {{-- Pembayaran (PAY-2, PAY-3). Height at 360 × 560: Tunai 480 px, keypad 544 px, QRIS about 490 px, all without scrolling. --}}
-            <div x-show="view === 'pay'" x-cloak class="flex min-h-0 flex-1 flex-col">
-                <div class="flex h-14 shrink-0 items-center gap-1 border-b border-line px-2 max-sm:hidden short:h-11">
+            {{-- Pembayaran (PAY-2, PAY-3). At 360 × 560 Tunai, the keypad and QRIS fit without scrolling: short: and tests/e2e/pay.spec.js. --}}
+            <div x-show="view === 'pay'" x-cloak class="flex min-h-0 flex-1 flex-col bg-canvas">
+                <div class="flex h-14 shrink-0 items-center gap-1 border-b border-line bg-surface px-2 max-sm:hidden short:h-11">
                     <button type="button" @click="back()" :aria-disabled="locked.toString()" aria-label="{{ __('Back') }}" class="tk-iconbtn tk-iconbtn--plain">
                         <x-icon.chevron-left class="ic" />
                     </button>
                     <h2 class="px-2 text-label-lg">{{ __('Pay') }}</h2>
                 </div>
 
-                <div class="min-h-0 flex-1 overflow-y-auto">
-                    <p x-show="totals.invalid" x-cloak class="m-4 flex gap-2 rounded-md bg-danger-subtle p-3 text-body text-danger" role="alert">
-                        <x-icon.circle-x class="size-5 shrink-0" />{{ __('A discount no longer fits its price. Fix the marked discount first.') }}
-                    </p>
-                    <fieldset :disabled="locked" class="contents">
-                    <p x-show="method === 'tunai'" :class="keypad ? 'h-10' : 'h-14'" class="flex items-center justify-between px-4">
-                        <span class="text-label">{{ __('Total') }}</span>
-                        <span :class="keypad ? 'text-money-md' : 'text-money-lg'" class="tabular-nums" aria-live="polite" x-text="rupiah(totals.grand_total)"></span>
-                    </p>
+                <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+                    <fieldset :disabled="locked || unsettled" :class="{ 'gap-5 pb-5': method === 'tunai' && !keypad, 'gap-4': method === 'tunai' && keypad, 'gap-4.5 pb-5': method === 'qris' }"
+                        class="flex min-w-0 shrink-0 grow flex-col px-4 pt-5 short:gap-2 short:pt-2 short:pb-2">
+                        <p x-show="totals.invalid" x-cloak class="tk-banner tk-banner--danger" role="alert">
+                            <x-icon.circle-x class="ic-sm" />{{ __('A discount no longer fits its price. Fix the marked discount first.') }}
+                        </p>
+                        <p x-show="!keypad" :class="method === 'qris' ? 'items-center' : 'items-baseline'"
+                            class="flex flex-wrap justify-between gap-x-2 rounded-xl border border-line bg-surface px-5 py-4 short:px-3 short:py-1.5">
+                            <span class="font-semibold text-fg-muted"><span>{{ __('Total') }}</span><span x-show="method === 'tunai'"> · <span x-text="totals.count"></span> {{ __('items') }}</span></span>
+                            <span :class="method === 'qris' ? 'text-money-xl' : figureClass" class="ml-auto" aria-live="polite" x-text="rupiah(totals.grand_total)"></span>
+                        </p>
 
-                    <div x-show="!keypad" class="grid grid-cols-2 px-4 py-1.5" role="group" aria-label="{{ __('Payment method') }}">
-                        <button type="button" @click="method = 'tunai'" :aria-pressed="method === 'tunai'" :class="method === 'tunai' ? 'bg-primary text-on-primary' : 'bg-surface text-fg'"
-                            class="flex h-12 items-center justify-center gap-2 rounded-l-md border border-line-strong text-label"><x-icon.banknote class="size-5" />{{ __('Cash') }}</button>
-                        <button type="button" @click="method = 'qris'" :aria-pressed="method === 'qris'" :class="method === 'qris' ? 'bg-primary text-on-primary' : 'bg-surface text-fg'"
-                            class="flex h-12 items-center justify-center gap-2 rounded-r-md border border-l-0 border-line-strong text-label"><x-icon.qr-code class="size-5" />{{ __('QRIS') }}</button>
-                    </div>
-
-                    <template x-if="method === 'tunai' && !keypad">
-                        <div>
-                            <p class="h-5 px-4 text-body-sm text-fg-muted">{{ __('Cash received') }}</p>
-                            <div class="grid grid-cols-3 gap-2 px-4 py-2">
-                                <template x-for="(amount, i) in suggestions" :key="amount">
-                                    <button type="button" @click="paid = amount" :aria-pressed="paid === amount"
-                                        :class="paid === amount ? 'border-2 border-primary bg-primary-subtle text-primary-strong' : 'border border-line-strong bg-surface text-fg'"
-                                        class="h-12 rounded-md px-1 text-label tabular-nums" x-text="i === 0 ? text.exact : rupiah(amount)"></button>
-                                </template>
-                                <button type="button" @click="keypad = true; keyed = ''; paid = null"
-                                    class="h-12 rounded-md border border-line-strong bg-surface px-1 text-label text-fg active:bg-surface-muted">{{ __('Other amount') }}</button>
+                        <div x-show="!keypad" class="flex flex-col gap-2.5">
+                            <p id="pay-method" x-show="method === 'tunai'" class="text-[15px] font-bold short:sr-only">{{ __('Payment method') }}</p>
+                            <div :class="unsettled && 'opacity-60'" class="tk-paymethods" role="group" aria-labelledby="pay-method">
+                                <button type="button" @click="method = 'tunai'" :aria-pressed="method === 'tunai'" class="tk-paymethod"><x-icon.banknote class="ic" />{{ __('Cash') }}</button>
+                                <button type="button" @click="method = 'qris'" :aria-pressed="method === 'qris'" class="tk-paymethod"><x-icon.qr-code class="ic" />{{ __('QRIS') }}</button>
                             </div>
                         </div>
-                    </template>
 
-                    <template x-if="method === 'tunai' && keypad">
-                        <div>
-                            <label class="flex h-14 items-center justify-between gap-2 px-4">
-                                <span class="text-label">{{ __('Cash received') }}</span>
-                                <input type="text" readonly inputmode="none" :value="rupiah(paid ?? 0)"
-                                    class="h-12 w-40 rounded-md border border-line-strong bg-surface px-3 text-right text-money-md tabular-nums">
-                            </label>
-                            <div class="grid grid-cols-3 gap-2 px-4 py-1">
+                        <template x-if="method === 'tunai' && !keypad">
+                            <div class="flex flex-col gap-2.5">
+                                <p id="pay-cash" class="text-[15px] font-bold short:sr-only">{{ __('Cash received') }}</p>
+                                <div :class="unsettled && 'opacity-60'" class="tk-cashgrid grid-cols-2 short:grid-cols-3" role="group" aria-labelledby="pay-cash">
+                                    <template x-for="(amount, i) in suggestions" :key="amount">
+                                        <button type="button" @click="paid = amount" :aria-pressed="paid === amount" class="tk-cash" x-text="i === 0 ? text.exact : angka(amount)"></button>
+                                    </template>
+                                    <button type="button" @click="keypad = true; keyed = ''; paid = null" class="tk-cash">{{ __('Other amount') }}</button>
+                                </div>
+                            </div>
+                        </template>
+
+                        <template x-if="method === 'tunai' && keypad">
+                            <p class="flex justify-between gap-2 text-[15px]"><span class="text-fg-muted">{{ __('Purchase total') }}</span><b x-text="rupiah(totals.grand_total)"></b></p>
+                        </template>
+                        <template x-if="method === 'tunai' && keypad">
+                            <div class="block rounded-lg border-2 border-primary bg-surface px-4.5 py-3.5 short:flex short:items-center short:justify-between short:gap-2 short:px-3 short:py-1.5">
+                                <span class="block text-body-sm font-semibold text-fg-muted">{{ __('Customer pays') }}</span>
+                                <output :class="figureClass" class="block text-right short:text-money-md" x-text="rupiah(paid ?? 0)"></output>
+                            </div>
+                        </template>
+
+                        <p x-show="method === 'tunai'" :class="short && 'tk-change--short'" class="tk-change tk-change--big short:flex-wrap short:gap-x-2" aria-live="polite">
+                            <span class="flex items-center gap-2"><x-icon.circle-check x-show="!short" class="ic-sm" /><x-icon.circle-x x-show="short" class="ic-sm" />{{ __('Change given') }}</span>
+                            <b x-show="!short" class="ml-auto leading-11" :class="changeClass(change)" x-text="rupiah(change)"></b>
+                            <b x-show="short" class="ml-auto text-right text-money-lg leading-11 short:text-money-md short:leading-11" x-text="short"></b>
+                        </p>
+
+                        <template x-if="method === 'tunai' && keypad">
+                            <div class="tk-keypad mt-auto">
                                 <template x-for="key in ['1', '2', '3', '4', '5', '6', '7', '8', '9', '000', '0']" :key="key">
-                                    <button type="button" @click="press(key)" x-text="key"
-                                        class="h-12 rounded-md border border-line-strong bg-surface text-money-md tabular-nums active:bg-surface-muted"></button>
+                                    <button type="button" @click="press(key)" x-text="key" :class="key === '000' && 'alt'"></button>
                                 </template>
-                                <button type="button" @click="press('back')" aria-label="{{ __('Delete') }}"
-                                    class="grid h-12 place-items-center rounded-md border border-line-strong bg-surface active:bg-surface-muted"><x-icon.delete class="size-5" /></button>
+                                <button type="button" @click="press('back')" aria-label="{{ __('Delete digit') }}" class="alt grid place-items-center"><x-icon.delete class="ic" /></button>
                             </div>
-                        </div>
-                    </template>
+                        </template>
 
-                    <p x-show="method === 'tunai'" class="flex h-14 items-center justify-between gap-2 px-4" aria-live="polite">
-                        <span class="text-label">{{ __('Change given') }}</span>
-                        <span x-show="!short" :class="changeClass(change)" class="tabular-nums" x-text="rupiah(change)"></span>
-                        <span x-show="short" class="text-money-md text-warning tabular-nums" x-text="short"></span>
-                    </p>
-
-                    <template x-if="method === 'qris'">
-                        <div class="flex flex-col gap-2 px-4 pb-2">
-                            <p class="py-2 text-center text-money-xl tabular-nums" x-text="rupiah(totals.grand_total)"></p>
-                            <p class="flex gap-2 rounded-md bg-warning-subtle p-3 text-body text-warning">
-                                <x-icon.triangle-alert class="size-5 shrink-0" />
-                                <span>{{ __('Check the money-in notification on the shop phone.') }} <strong>{{ __('Do not accept a screenshot as proof of payment.') }}</strong></span>
-                            </p>
-                            <button type="button" x-show="!showReference" @click="showReference = true"
-                                class="h-11 self-start text-label text-primary underline-offset-4 hover:underline">{{ __('Add a reference (optional)') }}</button>
-                            <label x-show="showReference" class="flex flex-col gap-1">
-                                <span class="text-label">{{ __('Reference or last 4 digits') }}</span>
-                                <input type="text" x-model="reference" maxlength="32" autocomplete="off" class="h-12 rounded-md border border-line-strong bg-surface px-3 text-body">
-                            </label>
-                            <label class="flex h-12 items-center gap-3">
-                                <input type="checkbox" x-model="confirmed" class="size-6 accent-primary">
-                                <span class="text-label">{{ __('The money is in the bank app') }}</span>
-                            </label>
-                        </div>
-                    </template>
+                        <template x-if="method === 'qris'">
+                            <div class="flex flex-col gap-4.5 short:gap-2">
+                                <ol class="flex flex-col gap-3 short:gap-1">
+                                    <li class="flex gap-3 short:gap-2"><span aria-hidden="true" class="tk-steps"><span class="on"><b>1</b></span></span><span class="min-w-0 short:text-body-sm">{!! __('The customer scans the shop QRIS and pays :amount.', ['amount' => '<b x-text="rupiah(totals.grand_total)"></b>']) !!}</span></li>
+                                    <li class="flex gap-3 short:gap-2"><span aria-hidden="true" class="tk-steps"><span class="on"><b>2</b></span></span><span class="min-w-0 short:text-body-sm">{{ __('Check the money-in notification on the shop phone or in the merchant app.') }}</span></li>
+                                </ol>
+                                <p class="tk-banner tk-banner--warning short:px-3 short:py-2">
+                                    <x-icon.triangle-alert class="ic-sm" />
+                                    <span>{!! __(':warning as proof of payment. Wait for the notification.', ['warning' => '<b>'.e(__('Do not accept a screenshot')).'</b>']) !!}</span>
+                                </p>
+                                <div class="tk-field short:gap-1">
+                                    <label for="pay-reference">{{ __('Reference or last 4 digits (optional)') }}</label>
+                                    <input id="pay-reference" type="text" x-model="reference" maxlength="32" autocomplete="off" placeholder="{{ __('e.g. 4821') }}" class="tk-input">
+                                </div>
+                            </div>
+                        </template>
                     </fieldset>
                 </div>
 
-                <div class="shrink-0 border-t border-line bg-surface pb-safe shadow-sheet">
-                    <div class="flex min-h-20 flex-col justify-center gap-1 px-4 py-2">
+                <div :class="!keypad && 'bg-surface shadow-sheet'" class="shrink-0 pb-safe">
+                    <div class="flex flex-col gap-1 px-4 pt-3 pb-3.5 short:py-2">
                         <p x-show="blocked && !busy" x-cloak id="finish-reason" x-text="blocked" class="text-center text-body-sm text-fg-muted"></p>
-                        <button type="button" @click="finish()" :aria-disabled="(blocked !== null || busy).toString()" aria-describedby="finish-reason"
-                            :class="blocked || busy ? 'bg-surface-muted text-fg-muted' : 'bg-primary text-on-primary active:bg-primary-strong'"
-                            class="flex h-14 w-full items-center justify-center gap-2 rounded-md text-label-lg">
-                            <span x-show="!busy">{{ __('Finish') }}</span>
-                            <span x-show="busy" class="flex items-center gap-2"><x-icon.refresh-cw class="size-5 motion-safe:animate-spin" />{{ __('Sending…') }}</span>
+                        <p x-show="unsettled" x-cloak class="text-center text-body-sm font-semibold text-danger">{{ __('The sale was not saved. Try again.') }}</p>
+                        <button type="button" @click="method === 'qris' ? finishQris() : finish()" :aria-disabled="(blocked !== null || busy).toString()" aria-describedby="finish-reason" class="tk-btn tk-btn--primary tk-btn--lg tk-btn--block">
+                            <x-icon.check x-show="!busy" class="ic-sm" />
+                            <span x-show="!busy && method === 'tunai'">{{ __('Finish') }}</span>
+                            <span x-show="!busy && method === 'qris'" x-cloak>{{ __('The money is in the bank app') }}</span>
+                            <span x-show="busy" class="flex items-center gap-2"><x-icon.refresh-cw class="ic-sm motion-safe:animate-spin" />{{ __('Sending…') }}</span>
                         </button>
                     </div>
                 </div>

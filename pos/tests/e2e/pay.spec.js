@@ -1,0 +1,111 @@
+// The payment screen (SELL-4, SELL-10, PAY-2, PAY-3; REDESIGN.md section 7.1): Tunai, the keypad and QRIS.
+import { expect, test } from '@playwright/test';
+import { serverKeys, product, signIn } from './till.js';
+
+test.use({ serviceWorkers: 'block' });
+
+const body = (page) => page.locator('aside fieldset').locator('..');
+const finish = (page, name) => page.getByRole('button', { name, exact: true });
+
+/** The payment body does not scroll either way, and every control in it and the finish button are whole on screen, 44 px or more. */
+async function fits(page, button) {
+    expect(await body(page).evaluate((el) => [el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth, document.documentElement.scrollWidth - innerWidth])).toEqual([0, 0, 0]);
+    const controls = [...await body(page).locator('button:visible, input:visible').all(), finish(page, button)];
+    expect(controls.length).toBeGreaterThan(3);
+    for (const control of controls) {
+        await expect(control).toBeInViewport({ ratio: 1 });
+        const box = await control.boundingBox();
+        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    }
+}
+
+const fontSize = (locator) => locator.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+
+async function openPay(page, names, dus = 0) {
+    await signIn(page);
+    for (const name of names) await product(page, name).click();
+    for (let i = 0; i < dus; i++) await page.locator('[data-product-list] li').filter({ hasText: 'Teh Botol' }).getByRole('button', { name: 'dus', exact: false }).last().click();
+    await page.getByRole('button', { name: /^Bayar Rp/ }).click();
+}
+
+const THREE = ['Gula 1kg', 'Indomie Goreng', 'Produk 01'];
+
+for (const viewport of [{ width: 360, height: 560 }, { width: 360, height: 640 }]) {
+    test.describe(`SELL-10: ${viewport.width} × ${viewport.height}`, () => {
+        test.use({ viewport });
+
+        for (const [what, dus] of [['three items', 0], ['above Rp1.000.000', 9]]) {
+            test(`Tunai, the keypad and QRIS need no scrolling: ${what}`, async ({ page }) => {
+                await openPay(page, THREE, dus);
+                const total = page.locator('aside p').filter({ hasText: /^\s*Total/ }).locator('[aria-live]');
+                if (dus) await expect(total).toHaveText(/^Rp[1-9]\.\d{3}\.\d{3}$/);
+                const change = page.locator('.tk-change b:visible');
+
+                await expect(body(page).locator('.tk-cash')).toHaveCount(5);
+                await fits(page, 'Selesai');
+                await expect(change).toHaveText(/^Kurang Rp/);
+                await page.getByRole('button', { name: 'Uang pas' }).click();
+                await expect(change).toHaveText('Rp0');
+                expect(await fontSize(change)).toBeGreaterThan(await fontSize(total));
+                await fits(page, 'Selesai');
+
+                await page.getByRole('button', { name: 'Jumlah lain' }).click();
+                await fits(page, 'Selesai');
+                for (const key of ['9', '000', '000']) await page.getByRole('button', { name: key, exact: true }).click();
+                expect(await fontSize(change)).toBeGreaterThan(await fontSize(body(page).locator('output')));
+                await fits(page, 'Selesai');
+                await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).click();
+                expect(await fontSize(change)).toBeGreaterThan(await fontSize(total));
+
+                await page.getByRole('button', { name: 'QRIS' }).click();
+                await expect(page.getByLabel('Referensi atau 4 digit terakhir')).toBeVisible();
+                await fits(page, 'Uang sudah masuk');
+            });
+        }
+    });
+}
+
+test('PAY-3, SELL-4: a double tap on Uang sudah masuk makes one sale', async ({ page }) => {
+    await openPay(page, ['Produk 11']);
+    const before = (await serverKeys()).length;
+    await page.route('**/pos/checkout', async (route) => {
+        await new Promise((done) => setTimeout(done, 700));
+        await route.continue();
+    });
+    await page.getByRole('button', { name: 'QRIS' }).click();
+    await finish(page, 'Uang sudah masuk').dblclick();
+    await expect(page.getByText('Penjualan selesai')).toBeVisible();
+    expect(await serverKeys()).toHaveLength(before + 1);
+});
+
+test('SELL-4: the answer is lost and the device cannot store the sale: Coba lagi sends the same one, recorded once', async ({ page }) => {
+    await page.addInitScript(() => { indexedDB.open = () => { throw new Error('no storage'); }; });
+    await openPay(page, ['Produk 12']);
+    const before = (await serverKeys()).length;
+    let lost = false;
+    await page.route('**/pos/checkout', async (route) => {
+        if (lost) return route.continue();
+        await route.fetch(); // the server records the sale and the till never hears it
+        lost = true;
+        await route.abort();
+    });
+    await page.getByRole('button', { name: 'QRIS' }).click();
+    await finish(page, 'Uang sudah masuk').click();
+    await expect(body(page).locator('..').getByText('Transaksi belum tersimpan')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Tunai' })).toBeDisabled(); // the payment belongs to the sale that may be recorded
+    await finish(page, 'Uang sudah masuk').click();
+    await expect(page.getByText('Penjualan selesai')).toBeVisible();
+    expect(await serverKeys()).toHaveLength(before + 1);
+});
+
+test('a double tap on Urungkan undoes once and throws nothing', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await signIn(page);
+    await product(page, 'Teh Botol').click();
+    await page.locator('[role=status]').filter({ hasText: / barang$/ }).click();
+    await page.getByRole('button', { name: 'Kosongkan keranjang' }).click();
+    await page.getByRole('button', { name: 'Urungkan' }).evaluate((el) => { el.click(); el.click(); });
+    await expect(page.locator('[role=status]').filter({ hasText: / barang$/ })).toHaveText('1 barang');
+    expect(errors).toEqual([]);
+});

@@ -476,3 +476,165 @@ test('offline, links that need the server are refused with the message; online t
     t.needsConnection(event, 'owner');
     assert.equal(prevented, 2);
 });
+
+// How a payment can end (PAY-3, SELL-4; REDESIGN.md section 7.1, KasirQris).
+const refusal = { status: 422, body: { reason: 'payment', message: 'x', cart: null } };
+const brokenOutbox = () => ({ ...fakeOutbox(), add: async () => { throw new Error('full'); } });
+const paying = (method, deps, catalog) => {
+    const t = till(catalog, deps);
+    t.addUnit(11);
+    t.addUnit(11);
+    t.pay();
+    if (method === 'qris') t.method = 'qris';
+    else t.paid = 10000;
+    return t;
+};
+const indomieAt = (t, sellPrice, extra = {}) => {
+    const p = indomie();
+    p.units[0].sell_price = sellPrice;
+    return { ...t.catalog, products: [p, teh()], ...extra };
+};
+
+test('QRIS: Uang sudah masuk is not blocked, sends confirmed and the reference, and completes', async () => {
+    const sent = serve(created);
+    const t = paying('qris');
+    t.reference = ' 4821 ';
+    assert.equal(t.blocked, null);
+    await t.finishQris();
+    assert.deepEqual(sent.map((b) => b.payment), [{ method: 'qris', confirmed: true, reference: '4821' }]);
+    assert.deepEqual([t.view, t.confirmed, t.busy], ['done', false, false]);
+});
+
+test('QRIS: finish() without the confirming tap sends nothing', async () => {
+    const sent = serve(created);
+    const t = paying('qris');
+    await t.finish();
+    assert.deepEqual([sent.length, t.view, t.toast.text], [0, 'pay', 'qris_unconfirmed']);
+});
+
+test('QRIS: every ending without a sale takes the confirmation back', async () => {
+    const endings = {
+        refused: () => (serve(refusal), paying('qris')),
+        'not sent': () => (serve(new Error('lost')), paying('qris', { outbox: brokenOutbox() })),
+        'no device store': () => (serve(new Error('lost')), paying('qris')),
+        'invalid discount': () => {
+            serve();
+            const t = paying('qris');
+            assert.equal(t.openDiscount(11, null), undefined);
+            Object.assign(t, { discType: 'nominal', discText: '6000' });
+            t.applyDiscount();
+            t.load(indomieAt(t, 1000));
+            assert.equal(t.blocked, 'fix_discount');
+            return t;
+        },
+        'pricing throws': () => {
+            serve();
+            const t = paying('qris');
+            t.prepare = () => { throw new Error('invalid_discount'); };
+            return t;
+        },
+        exception: () => {
+            serve();
+            const t = paying('qris');
+            t.send = async () => { throw new Error('x'); };
+            return t;
+        },
+    };
+    for (const [name, start] of Object.entries(endings)) {
+        const t = start();
+        await t.finishQris();
+        assert.deepEqual([t.confirmed, t.busy, t.view, t.done], [false, false, 'pay', null], name);
+        assert.ok(t.toast.text, name);
+    }
+});
+
+test('QRIS: a double tap makes one sale', async () => {
+    let answer;
+    const sent = serve(new Promise((resolve) => (answer = resolve)), created);
+    const t = paying('qris');
+    const first = t.finishQris();
+    await t.finishQris();
+    assert.equal(t.busy, true);
+    answer(created);
+    await first;
+    assert.deepEqual([sent.length, t.view, t.confirmed], [1, 'done', false]);
+});
+
+test('QRIS: a sale that goes to the outbox is completed, even when the counts cannot be read', async () => {
+    serve(new Error('lost'));
+    const queued = [];
+    const t = paying('qris', { outbox: { ...fakeOutbox(queued), counts: async () => { throw new Error('x'); } } });
+    await t.finishQris();
+    assert.deepEqual([queued.length, t.view, t.done.offline, t.confirmed, t.lines.length], [1, 'done', true, false, 0]);
+});
+
+test('SELL-4: a reload while the sale is sent, the answer lost, the outbox full: the retry sends the same sale', async () => {
+    let lose;
+    const sent = serve(new Promise((resolve) => (lose = resolve)), created);
+    const t = paying('tunai', { outbox: brokenOutbox() });
+    const total = t.totals.grand_total;
+    const first = t.finish();
+    t.load(indomieAt(t, 9000)); // the 5-minute reload, with a new price
+    lose(new Error('lost'));
+    await first;
+    assert.deepEqual([t.view, t.unsettled, t.totals.grand_total, t.lines[0].line_value], ['pay', true, total, total]);
+
+    t.load(indomieAt(t, 9500)); // and the one after it
+    t.back();
+    t.pay();
+    assert.deepEqual([t.view, t.method, t.paid, t.totals.grand_total], ['pay', 'tunai', 10000, total]);
+    await t.finish();
+    assert.deepEqual(sent[1], sent[0]);
+    assert.deepEqual([t.view, t.done.receipt.grand_total, t.done.change, t.unsettled], ['done', total, 10000 - total, false]);
+    assert.deepEqual([t.catalog.products[0].units[0].sell_price, t.catalog.products[0].stock_on_hand], [9500, 28]); // the held catalog, minus this sale
+});
+
+test('SELL-4: a promo that starts before the retry changes neither what is shown nor what is sent', async () => {
+    const soon = Date.now() + 40;
+    const promo = { id: 7, name: 'P', type: 'percent', value: 5000, starts_at: new Date(soon).toISOString(), ends_at: new Date(soon + 1e6).toISOString(), product_ids: [1] };
+    const sent = serve(new Error('lost'), created);
+    const t = paying('tunai', { outbox: brokenOutbox() }, { products: [{ ...indomie(), promo_ids: [7] }, teh()], promos: [promo] });
+    const total = t.totals.grand_total;
+    await t.finish();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    t.rev++; // the 30-second tick
+    assert.equal(t.totals.grand_total, total);
+    await t.finish();
+    assert.deepEqual(sent[1], sent[0]);
+});
+
+test('SELL-4: after a lost answer a cart the Kasir changes is a new sale, on the catalog that came meanwhile', async () => {
+    const sent = serve(new Error('lost'), created);
+    const t = paying('tunai', { outbox: brokenOutbox() });
+    await t.finish();
+    t.load(indomieAt(t, 4000));
+    assert.equal(t.addUnit(11), null);
+    assert.deepEqual([t.unsettled, t.totals.grand_total], [false, 12000]);
+    t.pay();
+    assert.equal(t.paid, null);
+    t.paid = 20000;
+    await t.finish();
+    assert.notEqual(sent[1].checkout_key, sent[0].checkout_key);
+    assert.equal(sent[1].client_total, 12000);
+});
+
+test('SELL-4: a retry the server refuses was never recorded: the cart takes the new prices and a new key', async () => {
+    const sent = serve(new Error('lost'), { status: 422, body: { reason: 'price', message: 'x', cart: null } }, created);
+    const t = paying('tunai', { outbox: brokenOutbox() });
+    t.reload = async () => {};
+    await t.finish();
+    t.load(indomieAt(t, 4000));
+    await t.finish();
+    assert.deepEqual([sent[1].checkout_key === sent[0].checkout_key, t.unsettled, t.totals.grand_total], [true, false, 8000]);
+    await t.finish();
+    assert.notEqual(sent[2].checkout_key, sent[0].checkout_key);
+});
+
+test('PAY-2: the other figures step down when the change does, so the change stays the largest', () => {
+    const t = paying('tunai');
+    assert.equal(t.figureClass, 'text-money-lg');
+    t.paid = 2000000;
+    assert.deepEqual([changeClass(t.change), t.figureClass], ['text-money-lg', 'text-money-md']);
+    t.paid = null;
+    assert.equal(t.figureClass, 'text-money-lg');
+});

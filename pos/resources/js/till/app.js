@@ -44,6 +44,8 @@ export function till(deps = {}) {
     let toastTimer = null;
     let stopCamera = null;
     let db = null;
+    let attempt = null; // the sale being sent, or sent without an answer: a retry sends exactly this one (SELL-4)
+    let held = null; // the load() arguments of a catalog that came in during an attempt
     let { outbox = null, loop = null, deviceId = null } = deps;
 
     return {
@@ -70,7 +72,6 @@ export function till(deps = {}) {
         keypad: false,
         keyed: '',
         confirmed: false,
-        showReference: false,
         reference: '',
         busy: false, // a checkout request is in flight
         saleKey: null,
@@ -144,6 +145,8 @@ export function till(deps = {}) {
 
         /** fetchedAt: the device time a snapshot was fetched in this page session; only then does the skew change. */
         load(catalog, fetchedAt = null) {
+            // The server may have recorded the attempt at the old prices: the cart keeps them until that is settled.
+            if (attempt) return void (held = [catalog, fetchedAt]);
             if (fetchedAt !== null) skew = Date.parse(catalog.generated_at) - fetchedAt;
             const options = { promos: catalog.promos, taxBp: catalog.tax.enabled ? catalog.tax.rate_bp : 0, discountLimitBp: catalog.discount_limit_bp };
             if (cart) cart.rebase(catalog.products, options);
@@ -262,6 +265,12 @@ export function till(deps = {}) {
         changed() {
             this.rev++;
             this.saleKey = null; // a changed cart is a new sale attempt
+            attempt = null;
+            if (held) {
+                const args = held;
+                held = null;
+                return this.load(...args); // comes back here
+            }
             const units = {};
             const products = {};
             for (const l of cart.lines()) {
@@ -286,6 +295,12 @@ export function till(deps = {}) {
             return this.busy;
         },
 
+        /** The last try got no answer and could not be stored: only a retry of that same sale, or another cart, goes on. */
+        get unsettled() {
+            this.rev;
+            return !this.busy && attempt !== null;
+        },
+
         refuseLocked() {
             if (!this.locked) return false;
             this.say(this.text.locked, 'warning');
@@ -297,11 +312,11 @@ export function till(deps = {}) {
         },
         get lines() {
             this.rev;
-            return cart.lines();
+            return attempt?.lines ?? cart.lines();
         },
         get totals() {
             this.rev;
-            return cart.totals();
+            return attempt?.totals ?? cart.totals();
         },
         get txDiscount() {
             this.rev;
@@ -524,12 +539,12 @@ export function till(deps = {}) {
             if (this.refuseLocked()) return;
             if (this.toast?.undo) this.toast = null; // the amount being paid no longer changes under the Kasir
             this.view = 'pay';
+            if (this.unsettled) return; // its payment is part of what the server may have recorded
             this.method = 'tunai';
             this.paid = null;
             this.keypad = false;
             this.keyed = '';
             this.confirmed = false;
-            this.showReference = false;
             this.reference = '';
         },
 
@@ -553,11 +568,15 @@ export function till(deps = {}) {
             return this.paid !== null && this.change >= 0 ? null : this.text.short.replace(':amount', () => rupiah(Math.max(-this.change, 0)));
         },
 
-        /** Why Selesaikan cannot be tapped yet, or null (PAY-2, PAY-3). */
+        /** PAY-2: the change is the largest figure, so the others step down when it does. */
+        get figureClass() {
+            return !this.short && changeClass(this.change) === 'text-money-lg' ? 'text-money-md' : 'text-money-lg';
+        },
+
+        /** Why the sale cannot be finished yet, or null (PAY-2). */
         get blocked() {
             if (this.totals.invalid) return this.text.fix_discount;
-            if (this.method === 'qris') return this.confirmed ? null : this.text.qris_unconfirmed;
-            return this.short;
+            return this.method === 'qris' ? null : this.short;
         },
 
         back() {
@@ -566,9 +585,20 @@ export function till(deps = {}) {
             else this.view = 'cart';
         },
 
+        /** "Uang sudah masuk" (PAY-3): the tap confirms this one try, however it ends. */
+        async finishQris() {
+            this.confirmed = true;
+            try {
+                await this.finish();
+            } finally {
+                this.confirmed = false;
+            }
+        },
+
         async finish() {
             if (this.busy) return;
             if (this.blocked) return this.say(this.blocked, 'warning');
+            if (this.method === 'qris' && !this.confirmed) return this.say(this.text.qris_unconfirmed, 'warning');
             this.busy = true;
             try {
                 let sale;
@@ -587,6 +617,7 @@ export function till(deps = {}) {
 
         /** One body for both routes (Ruling M4-4): the checkout body plus what the sync needs. */
         prepare() {
+            if (attempt) return attempt;
             this.saleKey ??= uuid();
             const payment = this.method === 'tunai'
                 ? { method: 'tunai', paid: this.paid }
@@ -604,18 +635,19 @@ export function till(deps = {}) {
                 key, body: sale.body, receipt: this.receiptFor(sale, receiptNumber(key)),
                 products: sale.lines.map((l) => ({ product_id: l.product.id, base_quantity: l.base_quantity })),
             };
+            attempt = sale;
             const result = await submitSale(record, { fetch: (...args) => fetch(...args), outbox, url: this.urls.checkout, csrf: this.urls.csrf, online: this.online });
             if (result.status === 'sent') return this.complete(sale, result.answer);
-            if (result.status === 'failed') return this.say(this.text.not_sent, 'danger'); // the cart keeps its key
+            if (result.status === 'failed') return this.say(this.text.not_sent, 'danger'); // the attempt stays, with its key
             if (result.status === 'refused') {
                 const answer = result.answer;
-                this.saleKey = null; // refused: nothing was recorded
+                this.changed(); // refused: nothing was recorded, so the next try is a new sale
                 this.say(answer.reason ? answer.message : this.text.not_sent, 'danger');
                 if (answer.reason !== 'payment') await this.reload(); // stale prices, promos, limit, units or stock
                 return;
             }
             if (result.signin) loop?.signin();
-            await this.refreshOutbox(); // its quantities hold stock back from the next sale
+            await this.refreshOutbox().catch(() => {}); // its quantities hold stock back from the next sale; the sale is stored either way
             this.complete(sale, { number: record.receipt.number, receipt_url: null, offline: true });
             loop?.wake();
         },
@@ -646,10 +678,10 @@ export function till(deps = {}) {
                 change: body.payment.method === 'tunai' ? body.payment.paid - body.client_total : 0,
                 receipt: this.receiptFor(sale, answer.number),
             };
+            cart.clear();
+            this.changed(); // first: it may load a held catalog, which the stock comes off
             // A queued sale is held back as unsent (OFF-5) and comes off stock when it is sent; an online sale does now.
             if (!answer.offline) this.takeOffStock(lines.map((l) => ({ product_id: l.product.id, base_quantity: l.base_quantity })));
-            cart.clear();
-            this.changed();
             this.view = 'done';
         },
 
