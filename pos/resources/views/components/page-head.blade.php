@@ -30,7 +30,7 @@
 
 @if ($home)
     <header class="sticky top-0 z-20 -mx-4 flex h-14 items-center justify-between border-b border-line bg-surface px-4 lg:hidden">
-        <span class="tk-logo">{{ 'takar' }}</span>
+        <span class="tk-logo">{{ Str::lower(config('app.name')) }}</span>
         <span class="tk-avatar">{{ $user->initials() }}</span>
     </header>
     <div class="flex flex-wrap items-end justify-between gap-4">
@@ -66,7 +66,7 @@
         @if ($tabs)
             <nav class="tk-tabs px-4 lg:px-0" aria-label="{{ __('Sections') }}">
                 @foreach ($tabs as $item)
-                    <a class="tk-tab" href="{{ route($item['route'], $item['query']) }}" @if ($item === $current) aria-current="page" @endif>
+                    <a class="tk-tab focus-visible:-outline-offset-3" href="{{ route($item['route'], $item['query']) }}" @if ($item === $current) aria-current="page" @endif>
                         {{ $item['label'] }}
                         @if ($item['count'])
                             <span class="tk-count bg-surface-muted text-fg">{{ angka($item['count']) }}</span>

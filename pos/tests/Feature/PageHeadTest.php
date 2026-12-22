@@ -17,7 +17,7 @@ class PageHeadTest extends TestCase
         $html = $this->pageHead('/products', '<x-page-head title="Stok" />');
 
         $this->assertSame(1, substr_count($html, '<h1'));
-        $this->assertSame(7, substr_count($html, 'class="tk-tab"'));
+        $this->assertSame(7, substr_count($html, 'class="tk-tab '));
         $this->assertMatchesRegularExpression('~href="'.preg_quote(route('products'), '~').'"\s+aria-current="page"~', $html);
         $this->assertStringContainsString('href="'.route('home').'"', $html); // back on phones
     }
@@ -54,6 +54,27 @@ class PageHeadTest extends TestCase
         $this->assertStringContainsString('href="'.route('pos').'"', $html);
         $this->assertStringNotContainsString('tk-tabs', $html);
         $this->assertStringNotContainsString('lg:hidden', $html);
+    }
+
+    public function test_a_kasir_page_has_no_owner_menus(): void
+    {
+        $this->actingAs(User::factory()->owner()->create())->get('/closing')
+            ->assertSee('data-phone-nav', false)->assertSee('tk-side', false);
+        $this->actingAs(User::factory()->kasir()->create())->get('/closing')
+            ->assertOk()->assertDontSee('data-phone-nav', false)->assertDontSee('tk-side', false);
+    }
+
+    public function test_the_more_sheet_marks_the_current_destination(): void
+    {
+        $owner = User::factory()->owner()->create();
+
+        foreach (['/sales/rejected' => 'sales.index', '/staff' => 'staff'] as $page => $row) {
+            $html = $this->actingAs($owner)->get($page)->assertOk()->getContent();
+            $sheet = substr($html, strpos($html, 'id="more-menu"'));
+
+            $this->assertSame(1, substr_count($sheet, 'aria-current="page"'), $page);
+            $this->assertMatchesRegularExpression('~href="'.preg_quote(route($row), '~').'"\s+aria-current="page"~', $sheet, $page);
+        }
     }
 
     private function pageHead(string $uri, string $blade, ?User $user = null): string

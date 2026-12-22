@@ -5,7 +5,7 @@
     $kasirs = \App\Models\User::where('role', \App\Enums\Role::Kasir)->where('active', true)->count();
     $backup = \App\Support\Backup::lastSuccessfulAt();
     $row = fn (array $item, string $icon, ?string $sub = null, ?int $count = null, ?string $title = null) => [
-        'href' => route($item['route']), 'title' => $title ?? $item['label'], 'icon' => $icon, 'sub' => $sub, 'count' => $count,
+        'href' => route($item['route']), 'current' => request()->routeIs(...($item['routes'] ?? [$item['route']])), 'title' => $title ?? $item['label'], 'icon' => $icon, 'sub' => $sub, 'count' => $count,
     ];
     $groups = [
         '' => [
@@ -37,7 +37,7 @@
             @endif
             <div>
                 @foreach ($rows as $item)
-                    <a href="{{ $item['href'] }}" class="tk-row px-1 py-3.5">
+                    <a href="{{ $item['href'] }}" @if ($item['current']) aria-current="page" @endif class="tk-row px-1 py-3.5">
                         <span class="tk-attn__icon tk-attn__icon--neutral"><x-dynamic-component :component="'icon.'.$item['icon']" class="ic-sm" /></span>
                         <span class="tk-row__text">
                             <span class="tk-row__title">{{ $item['title'] }}</span>
