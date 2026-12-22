@@ -230,7 +230,7 @@
                             <div x-show="totals.tax_amount > 0" class="tk-totals__row"><span>{{ __('Tax') }}</span><span x-text="rupiah(totals.tax_amount)"></span></div>
                             <div class="tk-totals__grand"><span>{{ __('Total') }}</span><b aria-live="polite" x-text="rupiah(totals.grand_total)"></b></div>
                         </div>
-                        @include('partials.till-unsettled', ['id' => 'cart-unsettled'])
+                        @include('partials.till-unsettled', ['id' => 'cart-unsettled', 'class' => 'mb-2'])
                         {{-- The amount is the Total just above, so it is not read twice. --}}
                         <button type="button" @click="pay()" class="tk-btn tk-btn--primary tk-btn--lg tk-btn--block tk-btn--split"><span>{{ __('Pay') }}</span> <span aria-hidden="true" x-text="rupiah(totals.grand_total)"></span></button>
                     </div>
@@ -255,7 +255,7 @@
                         <p x-show="!keypad" :class="method === 'qris' ? 'items-center' : 'items-baseline'"
                             class="flex flex-wrap justify-between gap-x-2 rounded-xl border border-line bg-surface px-5 py-4 short:px-3 short:py-1.5">
                             <span class="font-semibold text-fg-muted"><span>{{ __('Total') }}</span><span x-show="method === 'tunai'"> · <span x-text="totals.count"></span> {{ __('items') }}</span></span>
-                            <span :class="method === 'qris' ? changeClass(totals.grand_total) : figureClass" class="ml-auto" aria-live="polite" x-text="rupiah(totals.grand_total)"></span>
+                            <span :class="method === 'qris' ? (rupiah(totals.grand_total).length > 11 ? 'text-money-lg' : 'text-money-xl') : figureClass" class="ml-auto" aria-live="polite" x-text="rupiah(totals.grand_total)"></span>
                         </p>
 
                         <div x-show="!keypad" class="flex flex-col gap-2.5">
@@ -325,7 +325,7 @@
                 <div :class="!keypad && 'bg-surface shadow-sheet'" class="shrink-0 pb-safe">
                     <div class="flex flex-col gap-1 px-4 pt-3 pb-3.5 short:py-2">
                         <p x-show="blocked && !busy" x-cloak id="finish-reason" x-text="blocked" class="text-center text-body-sm text-fg-muted"></p>
-                        @include('partials.till-unsettled', ['id' => 'finish-unsettled'])
+                        @include('partials.till-unsettled', ['id' => 'finish-unsettled', 'class' => 'mb-3'])
                         <button type="button" @click="method === 'qris' ? finishQris() : finish()" :aria-disabled="(blocked !== null || busy).toString()" :aria-describedby="unsettled ? 'finish-unsettled' : 'finish-reason'" class="tk-btn tk-btn--primary tk-btn--lg tk-btn--block">
                             <x-icon.check x-show="!busy" class="ic-sm" />
                             <span x-show="!busy && method === 'tunai'">{{ __('Finish') }}</span>
@@ -523,6 +523,7 @@
         'maybe_recorded' => __('The server has not answered. The sale may already be recorded. Tap again, do not change the cart.'),
         'total_changed' => __('The total is now :amount. Compare it with the money received.'),
         'not_sent' => __('The sale was not saved. Try again.'),
+        'not_sent_signin' => __('The sale was not saved. Try again.').' '.__('The session has ended. Sign in again so the sales can be sent.'),
         'no_connection' => __('No connection to the server. The sale is still in the cart; try again.'),
         'removed' => __('Removed'),
         'emptied' => __('Cart emptied'),

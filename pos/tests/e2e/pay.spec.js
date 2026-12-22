@@ -106,6 +106,7 @@ test('SELL-4: the answer is lost and the device cannot store the sale: the cart 
 });
 
 test('SELL-4: with a server that never answers, Buat transaksi baru frees the cart', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 560 });
     await page.addInitScript(() => { indexedDB.open = () => { throw new Error('no storage'); }; });
     await page.route('**/pos/checkout', (route) => route.abort());
     await openPay(page, ['Produk 13']);
@@ -113,7 +114,17 @@ test('SELL-4: with a server that never answers, Buat transaksi baru frees the ca
     await expect(finish(page, 'Selesai')).toHaveAccessibleDescription(''); // hidden text would be read too
     await finish(page, 'Selesai').click();
     const release = page.getByRole('button', { name: 'Buat transaksi baru' });
-    expect((await release.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    const apart = async (below) => {
+        await expect(release).toBeVisible();
+        const [upper, lower] = [await release.boundingBox(), await below.boundingBox()];
+        expect(upper.height).toBeGreaterThanOrEqual(44);
+        expect(lower.y - upper.y - upper.height).toBeGreaterThanOrEqual(16);
+        await expect(below).toBeInViewport({ ratio: 1 });
+        await expect(page.locator('aside [aria-live]').filter({ visible: true, hasText: 'Rp2.300' }).first()).toBeInViewport({ ratio: 1 });
+    };
+    await apart(finish(page, 'Selesai'));
+    await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).click();
+    await apart(page.locator('aside').getByRole('button', { name: 'Bayar', exact: true }));
     await release.click();
     await expect(release).toBeHidden();
     await page.getByRole('button', { name: 'Tambah jumlah' }).click();

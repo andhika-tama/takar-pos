@@ -34,7 +34,7 @@ function fill(target, lines, tx) {
     return refused.some(Boolean);
 }
 
-/** @param {{outbox?: object, loop?: object, deviceId?: string}} deps  set by start() in the browser, passed in by tests */
+/** @param {{outbox?: object, loop?: object, deviceId?: string, tick?: () => number}} deps  set by start() in the browser, passed in by tests */
 export function till(deps = {}) {
     let cart = null;
     let skew = 0; // server clock minus device clock, from a snapshot fetched this page session (Ruling M4-11); else 0
@@ -46,7 +46,8 @@ export function till(deps = {}) {
     let db = null;
     let attempt = null; // the sale being sent, or sent without an answer: a retry sends exactly this one (SELL-4)
     let held = null; // the load() arguments of a catalog that came in during an attempt
-    let { outbox = null, loop = null, deviceId = null } = deps;
+    let quietUntil = 0; // finish() ignores taps until then: a double tap must not answer the total warning
+    let { outbox = null, loop = null, deviceId = null, tick = () => performance.now() } = deps;
 
     return {
         catalog: null,
@@ -583,7 +584,8 @@ export function till(deps = {}) {
         /** A promo or a reload changed the total under the open QRIS screen: said at once, and on every tick until a tap has seen it. */
         checkQuote() {
             if (this.method !== 'qris' || this.view !== 'pay' || this.busy || attempt) return;
-            const total = cart.totals().grand_total;
+            const { grand_total: total, invalid } = cart.totals();
+            if (invalid) return; // that total cannot be paid; the screen says why
             if (total !== this.quote) this.sayTotal(total);
         },
 
@@ -637,7 +639,7 @@ export function till(deps = {}) {
         },
 
         async finish() {
-            if (this.busy) return;
+            if (this.busy || tick() < quietUntil) return;
             if (this.blocked) return this.say(this.blocked, 'warning');
             if (this.method === 'qris' && !this.confirmed) return this.say(this.text.qris_unconfirmed, 'warning');
             this.busy = true;
@@ -651,6 +653,7 @@ export function till(deps = {}) {
                 // Compared with the body itself, so no clock tick fits between the check and the sale.
                 if (this.method === 'qris' && !attempt && sale.body.client_total !== this.quote) {
                     this.quote = sale.body.client_total;
+                    quietUntil = tick() + 1000;
                     return this.sayTotal(this.quote);
                 }
                 await this.send(sale);
@@ -686,10 +689,24 @@ export function till(deps = {}) {
                 key, body: sale.body, receipt: this.receiptFor(sale, receiptNumber(key)),
                 products: sale.lines.map((l) => ({ product_id: l.product.id, base_quantity: l.base_quantity })),
             };
+            const unanswered = attempt !== null; // an earlier try of this sale
             if (this.online) attempt = sale; // offline it does not leave the device
-            const result = await submitSale(record, { fetch: (...args) => fetch(...args), outbox, url: this.urls.checkout, csrf: this.urls.csrf, online: this.online });
+            let signedOut = false;
+            const send = async (...args) => {
+                const response = await fetch(...args);
+                signedOut = response.type === 'opaqueredirect' || response.status === 401 || response.status === 419; // as in sync.js
+                return response;
+            };
+            const result = await submitSale(record, { fetch: send, outbox, url: this.urls.checkout, csrf: this.urls.csrf, online: this.online });
             if (result.status === 'sent') return this.complete(sale, result.answer);
-            if (result.status === 'failed') return this.sayUnsaved(); // an attempt stays, with its key
+            if (result.status === 'failed') {
+                if (!signedOut) return this.sayUnsaved(); // an attempt stays, with its key
+                this.syncState = 'signin'; // the status leads to the sign-in link, also without a sync loop
+                loop?.signin();
+                if (unanswered) return this.sayUnsaved();
+                this.changed(); // the server refused it: nothing was recorded
+                return this.say(this.text.not_sent_signin, 'danger');
+            }
             if (result.status === 'refused') {
                 const answer = result.answer;
                 this.changed(); // refused: nothing was recorded, so the next try is a new sale

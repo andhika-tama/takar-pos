@@ -330,7 +330,7 @@ function serve(...answers) {
         sent.push(JSON.parse(init.body));
         const answer = await answers.shift();
         if (answer instanceof Error) throw answer;
-        return { ok: answer.status < 300, status: answer.status, json: async () => answer.body };
+        return { ok: answer.status >= 200 && answer.status < 300, status: answer.status, type: answer.type, json: async () => answer.body };
     };
     return sent;
 }
@@ -681,8 +681,9 @@ const withPromo = (starts, ends) => ({
     promos: [{ id: 7, name: 'P', type: 'percent', value: 1000, starts_at: new Date(Date.now() + starts).toISOString(), ends_at: new Date(Date.now() + ends).toISOString(), product_ids: [1] }],
 });
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+let tick = 0; // the till's own clock for the pause after a total warning
 const quoted = (deps, catalog) => {
-    const t = paying('qris', deps, catalog);
+    const t = paying('qris', { tick: () => tick, ...deps }, catalog);
     t.text = new Proxy({}, { get: (_, key) => (key === 'total_changed' ? 'now :amount' : String(key)) });
     return t;
 };
@@ -698,6 +699,7 @@ for (const [name, promo, before, after] of [['starts', [40, 1e6], 7000, 6300], [
         assert.deepEqual([sent.length, t.view, t.confirmed, t.busy, t.toast.kind], [0, 'pay', false, false, 'warning']);
         assert.equal(t.toast.text.replace(/\s/g, ''), `now${after === 6300 ? 'Rp6.300' : 'Rp7.000'}`);
         assert.ok(t.rev > rev && t.priceRev > priceRev);
+        tick += 1000;
         await t.finishQris();
         assert.deepEqual([sent[0].client_total, t.view], [after, 'done']);
     });
@@ -713,6 +715,7 @@ test('QRIS: a reload that raises a price says so at once, and again on the tap; 
     t.toast = null; // nobody was looking
     await t.finishQris();
     assert.deepEqual([sent.length, t.toast.text], [0, 'now Rp8.000']);
+    tick += 1000;
     await t.finishQris();
     assert.equal(sent[0].client_total, 8000);
 
@@ -759,3 +762,53 @@ test('PAY-2: the other figures step down when the change does, so the change sta
     t.paid = null;
     assert.equal(t.figureClass, 'text-money-lg');
 });
+
+test('QRIS: a double tap does not get past the total warning; a tap after a second sends the new total once', async () => {
+    const sent = serve(created, created);
+    const t = quoted();
+    t.load(indomieAt(t, 4000));
+    await t.finishQris();
+    for (const ms of [80, 900]) {
+        tick += ms;
+        await t.finishQris();
+        assert.deepEqual([sent.length, t.view, t.confirmed, t.busy, t.toast.text], [0, 'pay', false, false, 'now Rp8.000']);
+    }
+    tick += 20;
+    await t.finishQris();
+    assert.deepEqual([sent.map((b) => b.client_total), t.view], [[8000], 'done']);
+});
+
+test('QRIS: no total warning while a discount no longer fits; it comes once the total can be paid', () => {
+    const t = quoted();
+    t.openDiscount(11, null);
+    Object.assign(t, { discType: 'nominal', discText: '5000' });
+    t.applyDiscount();
+    t.quote = t.totals.grand_total;
+    t.toast = null;
+    t.load(indomieAt(t, 1200));
+    t.checkQuote(); // the 30-second tick
+    assert.deepEqual([t.totals.invalid, t.toast], [true, null]);
+    t.load(indomieAt(t, 4000));
+    assert.equal(t.toast.text, 'now Rp3.000');
+});
+
+const signedOutAnswers = { 401: { status: 401 }, 419: { status: 419 }, 'login redirect': { status: 0, type: 'opaqueredirect' } };
+for (const [name, answer] of Object.entries(signedOutAnswers)) {
+    test(`failed storage, ${name}: the server refused it, so it is not saved, the cart is free and the Kasir must sign in`, async () => {
+        const sent = serve(answer);
+        const t = paying('tunai', { outbox: brokenOutbox() });
+        await t.finish();
+        assert.deepEqual([sent.length, t.unsettled, t.view, t.toast.text, t.syncState], [1, false, 'pay', 'not_sent_signin', 'signin']);
+        assert.equal(t.addUnit(11), null);
+    });
+
+    test(`failed storage, ${name} after a try without an answer: that first try may still be recorded`, async () => {
+        const sent = serve(new Error('lost'), answer, created);
+        const t = paying('tunai', { outbox: brokenOutbox() });
+        await t.finish();
+        await t.finish();
+        assert.deepEqual([t.unsettled, t.toast.text, t.syncState], [true, 'maybe_recorded', 'signin']);
+        await t.finish();
+        assert.deepEqual([sent[1], sent[2]], [sent[0], sent[0]]);
+    });
+}
