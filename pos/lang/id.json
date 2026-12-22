@@ -633,5 +633,10 @@
     "DEMO_PASSWORD must be at least 8 characters.": "DEMO_PASSWORD minimal 8 karakter.",
     "Demo shop seeded: :count sales.": "Toko demo terisi: :count penjualan.",
     "Set TAKAR_DEMO=true to seed the demo shop.": "Isi TAKAR_DEMO=true untuk mengisi toko demo.",
-    "A demo offline sale was refused: :reason": "Penjualan offline demo ditolak: :reason"
+    "A demo offline sale was refused: :reason": "Penjualan offline demo ditolak: :reason",
+    "History": "Riwayat",
+    "Gaps": "Selisih",
+    "Orders": "Pesanan",
+    "Omzet and profit": "Omzet & laba",
+    "Busy hours": "Jam ramai"
 }

@@ -38,6 +38,12 @@ class ForecastRun extends Model
     /** RST-6: what the restock page shows, even after later runs failed. */
     public static function latestSucceeded(): ?self
     {
-        return static::where('status', 'succeeded')->latest('finished_at')->latest('id')->first();
+        return static::succeeded()->first();
+    }
+
+    /** Succeeded runs, newest first. */
+    public static function succeeded(): Builder
+    {
+        return static::where('status', 'succeeded')->latest('finished_at')->latest('id');
     }
 }
