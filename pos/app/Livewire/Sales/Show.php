@@ -149,7 +149,7 @@ class Show extends Component
 
         return view('livewire.sales.show', [
             'items' => $items,
-            'returned' => $returnedRows->pluck('quantity'),
+            'returned' => $returnedRows->pluck('quantity', 'sale_item_id'),
             'preview' => $this->confirmingReturn ? $this->preview($items, $returnedRows) : null,
             'corrections' => $corrections,
             'payment' => $this->sale->payment,

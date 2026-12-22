@@ -129,7 +129,7 @@ class RejectedSalesTest extends TestCase
 
         $page = Livewire::actingAs($this->owner)->test(RejectedSales::class)
             ->assertSee('HP Kasir 1')->assertSee(__('The prices did not match the prices at the time of sale.'))
-            ->assertSee('Budi Kasir')->assertSeeInOrder(['Gula Pasir', '5 pcs'])->assertSee(rupiah(5000))->assertSee(__('QRIS'))
+            ->assertSee('Budi Kasir')->assertSeeInOrder(['Gula Pasir', '>5 pcs<', '>5.000<'], false)->assertSee(rupiah(5000))->assertSee(__('QRIS'))
             ->assertDontSee('checkout_key')->assertDontSee('"lines"');
         $page->assertSeeInOrder([__('The prices did not match the prices at the time of sale.'), __('A product was not on sale at the time of sale.')]);
     }

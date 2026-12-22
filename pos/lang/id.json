@@ -527,7 +527,6 @@
     ":count rejected offline sales": ":count penjualan offline ditolak",
     "Only the Owner can mark a rejected sale as handled.": "Hanya Pemilik yang bisa menandai penjualan ditolak sudah ditangani.",
     "This rejected sale is already handled.": "Penjualan ditolak ini sudah ditangani.",
-    "Show": "Tampilkan",
     "Not handled": "Belum ditangani",
     "No handled rejected sales yet.": "Belum ada penjualan ditolak yang sudah ditangani.",
     "Handled by :name, :time.": "Ditangani oleh :name, :time.",

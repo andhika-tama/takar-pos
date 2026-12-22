@@ -261,6 +261,36 @@ class SalesListTest extends TestCase
             ->assertViewHas('refunded', 3000)->assertSee(rupiah(0))->assertDontSeeHtml('wire:submit="returnItems"')->assertDontSee($reason);
     }
 
+    public function test_detail_counts_what_was_already_returned_on_each_line(): void
+    {
+        $sale = $this->sale(quantity: 4);
+        app(CorrectSale::class)->return($sale, [['sale_item_id' => $sale->items->first()->id, 'quantity' => 1]], 'Rusak', $this->owner);
+
+        Livewire::actingAs($this->owner)->test(Show::class, ['sale' => $sale])
+            ->assertSee('1 diretur')->assertSee('maksimal 3')->assertDontSee('maksimal 4')
+            ->assertSeeHtml('data-max="3"');
+    }
+
+    public function test_the_list_runs_the_same_number_of_queries_for_more_sales(): void
+    {
+        $queries = function (): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            Livewire::actingAs($this->owner)->test(Index::class)->assertOk();
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+        $this->sale();
+        $one = $queries();
+
+        $returned = $this->sale();
+        $this->sale();
+        app(CorrectSale::class)->return($returned, [['sale_item_id' => $returned->items->first()->id, 'quantity' => 1]], 'Rusak', $this->owner);
+
+        $this->assertSame($one, $queries());
+    }
+
     private function soldAt(Sale $sale, string $utc): void
     {
         DB::statement('ALTER TABLE sales DISABLE TRIGGER USER');

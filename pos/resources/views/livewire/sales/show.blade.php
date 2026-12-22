@@ -154,8 +154,8 @@
                                                         <x-icon.minus class="ic-sm" />
                                                     </button>
                                                     <output x-text="$wire.quantities[{{ $item->id }}] || 0">0</output>
-                                                    <button type="button" aria-label="{{ __('Increase :name', ['name' => $item->product_name]) }}"
-                                                        @click="$wire.quantities[{{ $item->id }}] = String(Math.min({{ $left($item) }}, (Number($wire.quantities[{{ $item->id }}]) || 0) + 1))">
+                                                    <button type="button" data-max="{{ $left($item) }}" aria-label="{{ __('Increase :name', ['name' => $item->product_name]) }}"
+                                                        @click="$wire.quantities[{{ $item->id }}] = String(Math.min(Number($el.dataset.max), (Number($wire.quantities[{{ $item->id }}]) || 0) + 1))">
                                                         <x-icon.plus class="ic-sm" />
                                                     </button>
                                                 </div>
