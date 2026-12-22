@@ -87,7 +87,13 @@
     </p>
 @endif
 
-{{-- A form that closes or empties after a save says so here. The key makes each save a new notice, so it scrolls into view and is read again. --}}
+{{-- A form that closes or empties after a save says so here, without moving the page: the notice sticks below the phone
+     header and its tabs (at the top of the scroller from 1024 px; a dialog stays above it). It leaves by itself; a promo's
+     below-cost warning stays until the next action. The key makes each save a new notice, so it is read again. --}}
+@php($stick = 'sticky z-10 lg:top-0 '.($tabs ? 'top-[calc(64px+var(--takar-control))]' : 'top-16'))
 @if (session('notice'))
-    <x-banner :tone="'success'" role="status" wire:key="notice-{{ uniqid() }}" x-data x-init="$el.closest('main').scrollTo(0, 0)">{{ session('notice') }}</x-banner>
+    <x-banner :tone="'success'" :class="$stick" role="status" wire:key="notice-{{ uniqid() }}" x-data="{ shown: true }" x-init="setTimeout(() => shown = false, 5000)" x-show="shown">{{ session('notice') }}</x-banner>
+@endif
+@if (session('belowCost'))
+    <x-banner :tone="'warning'" :class="$stick" role="status">{{ session('belowCost') }}</x-banner>
 @endif

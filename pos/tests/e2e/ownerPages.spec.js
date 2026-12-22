@@ -28,3 +28,27 @@ test('owner pages do not scroll sideways or away from the menu at 1024 and 390 p
     }
     expect(wide).toEqual([]);
 });
+
+test('the saved notice shows where the owner is after saving a low row, then leaves', async ({ page }) => {
+    await signIn(page, OWNER);
+    for (const width of [390, 1280]) {
+        await page.setViewportSize({ width, height: 400 });
+        await page.goto('/products');
+        const row = page.locator('[data-product]').last();
+        const name = await row.textContent();
+        await row.click();
+        await page.getByRole('button', { name: 'Simpan', exact: true }).click();
+        const notice = page.getByRole('status').filter({ hasText: `${name.trim()} tersimpan.` });
+        await expect(row).toBeFocused();
+        await expect(notice).toBeInViewport({ ratio: 1 });
+        await expect(row).toBeInViewport();
+        // The row is low, so the page stayed scrolled; nothing covers the notice.
+        expect(await page.evaluate(() => document.querySelector('main').scrollTop), `${width} px`).toBeGreaterThan(0);
+        expect(await notice.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+        }), `${width} px: covered`).toBe(true);
+        await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/notice-${width}.png` });
+        await expect(notice).toBeHidden({ timeout: 8000 });
+    }
+});

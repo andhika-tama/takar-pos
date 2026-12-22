@@ -51,6 +51,10 @@ class SavedNoticeTest extends TestCase
     {
         Livewire::test(Staff::class)->call('create')->set('name', 'Rina')->call('save')
             ->assertHasErrors('password')->assertDontSee('Rina tersimpan.');
+
+        Category::factory()->create(['name' => 'Sembako']);
+        Livewire::test(Categories::class)->call('create')->set('name', 'Sembako')->call('save')
+            ->assertHasErrors('name')->assertDontSee('Sembako tersimpan.');
     }
 
     public function test_goods_received_and_an_adjustment_say_that_they_were_saved(): void

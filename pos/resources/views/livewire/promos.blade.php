@@ -23,9 +23,6 @@
             @error('promo')
                 <x-banner :tone="'danger'">{{ $message }}</x-banner>
             @enderror
-            @if (session('belowCost'))
-                <x-banner :tone="'warning'" role="status">{{ session('belowCost') }}</x-banner>
-            @endif
 
             @if ($counts[''] === 0)
                 <p class="text-body text-fg-muted">{{ __('No promos yet.') }}</p>
