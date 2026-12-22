@@ -1,6 +1,6 @@
 // The till page (Alpine, bundled with Livewire): products, cart, payment and the finished sale. GET /pos embeds the
 // catalog (#till-catalog) and the translated messages (#till-text); no Indonesian is written here.
-import { createCart, cashSuggestions, parseDiscount, percentText } from './cart.js';
+import { createCart, cashSuggestions, overLimit, parseDiscount, percentText } from './cart.js';
 import { filterProducts } from './search.js';
 import { angka, rupiah } from './money.js';
 import { receiptLines } from './receipt.js';
@@ -23,11 +23,24 @@ const uuid = () => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-10000000000
 /** SELL-10: the change figure steps down from money-xl to money-lg above Rp999.999, so it fits beside its label at 360 px. */
 export const changeClass = (amount) => (rupiah(amount).length > 9 ? 'text-money-lg' : 'text-money-xl');
 
+/** Puts lines and discounts into a cart through its own rules, quantities first; true when a discount was refused. */
+function fill(target, lines, tx) {
+    for (const l of lines) {
+        target.add(l.product, l.unit);
+        target.setQty(l.unit.id, l.quantity);
+    }
+    const refused = lines.filter((l) => l.manual_discount).map((l) => target.setItemDiscount(l.unit.id, l.manual_discount));
+    if (tx && lines.length) refused.push(target.setTxDiscount(tx));
+    return refused.some(Boolean);
+}
+
 /** @param {{outbox?: object, loop?: object, deviceId?: string}} deps  set by start() in the browser, passed in by tests */
 export function till(deps = {}) {
     let cart = null;
     let skew = 0; // server clock minus device clock, from a snapshot fetched this page session (Ruling M4-11); else 0
     let unsent = new Map(); // product id -> base quantity in this device's unsent sales; they hold stock back (OFF-5)
+    const clock = () => new Date(Date.now() + skew);
+    let trial = null; // a copy of what the open discount editor is about; it prices the draft
     let toastTimer = null;
     let stopCamera = null;
     let db = null;
@@ -50,6 +63,8 @@ export function till(deps = {}) {
         discType: 'percent',
         discText: '',
         discError: '',
+        discName: '', // the product being discounted
+        discBase: 0, // the amount the discount applies to
         method: 'tunai',
         paid: null,
         keypad: false,
@@ -90,6 +105,7 @@ export function till(deps = {}) {
             setInterval(() => { // a promo may start or end, and another tab may send or queue sales, while the page is open
                 this.rev++;
                 this.priceRev++;
+                this.refreshDiscount();
                 this.refreshOutbox();
             }, 30000);
             setInterval(() => this.online && this.reload(true), 300000); // OFF-11: refresh the data every 5 minutes online
@@ -131,10 +147,15 @@ export function till(deps = {}) {
             if (fetchedAt !== null) skew = Date.parse(catalog.generated_at) - fetchedAt;
             const options = { promos: catalog.promos, taxBp: catalog.tax.enabled ? catalog.tax.rate_bp : 0, discountLimitBp: catalog.discount_limit_bp };
             if (cart) cart.rebase(catalog.products, options);
-            else cart = createCart({ ...options, available: (p) => availableBaseQty(p, this.catalog, unsent.get(p.id) ?? 0), owner: catalog.user.role === 'owner', now: () => new Date(Date.now() + skew) });
+            else cart = createCart({ ...options, available: (p) => this.available(p), owner: catalog.user.role === 'owner', now: clock });
             this.catalog = catalog;
             this.priceRev++;
             this.changed();
+        },
+
+        /** OFF-5: base units of a product this device may still sell. */
+        available(product) {
+            return availableBaseQty(product, this.catalog, unsent.get(product.id) ?? 0);
         },
 
         /**
@@ -252,6 +273,7 @@ export function till(deps = {}) {
                 for (const id in kept) if (!(id in next)) delete kept[id];
                 Object.assign(kept, next);
             }
+            this.refreshDiscount();
         },
 
         rupiah,
@@ -284,6 +306,12 @@ export function till(deps = {}) {
         get txDiscount() {
             this.rev;
             return cart.txDiscount();
+        },
+        /** What the promos and the item discounts take off, for the cart's totals. */
+        get savings() {
+            const sum = { promo: 0, item: 0 };
+            for (const l of this.lines) sum[l.promo ? 'promo' : 'item'] += l.item_discount;
+            return sum;
         },
         unitPrice(product, unit) {
             this.priceRev;
@@ -363,27 +391,123 @@ export function till(deps = {}) {
 
         step(line, by) {
             if (this.refuseLocked()) return;
-            const code = cart.setQty(line.unit.id, line.quantity + by);
-            if (code) return this.say(this.refusal(code, line.product), 'danger');
+            const quantity = line.quantity + by;
+            const tx = cart.txDiscount();
+            const code = cart.setQty(line.unit.id, quantity);
+            let note = null;
+            // The cart refuses every change while any line is over its stock; less must still get the Kasir out.
+            if (code === 'stock' && by < 0) {
+                note = this.restore(cart.lines().map((l) => (l.unit.id === line.unit.id ? { ...l, quantity } : l)).filter((l) => l.quantity), tx);
+            } else if (code) return this.say(this.refusal(code, line.product), 'danger');
             this.changed();
-            if (line.quantity + by === 0) {
-                const { product, unit, manual_discount: discount } = line;
-                this.say(this.text.removed, 'success', () => {
-                    if (this.refuseLocked()) return;
-                    if (!cart.add(product, unit) && discount) cart.setItemDiscount(unit.id, discount);
-                    this.changed();
-                    this.toast = null;
-                });
-                if (!this.lines.length && this.view === 'cart') this.view = 'sell';
+            if (quantity === 0) {
+                const lost = this.lines.length ? null : tx; // the transaction discount goes with the last line
+                this.say(note ? `${this.text.removed} · ${note}` : this.text.removed, note ? 'warning' : 'success', () => this.putBack([{ ...line, quantity: 1 }], lost));
+            } else if (note) this.say(note, 'warning');
+            if (!this.lines.length && this.view === 'cart') this.view = 'sell';
+        },
+
+        /**
+         * Rebuilds the cart from these lines, on today's catalog and within the stock. Returns what came back smaller (or
+         * not at all) and whether a discount no longer applies, as text for a toast; null when all of it came back.
+         */
+        restore(lines, tx) {
+            const fresh = lines.map((l) => {
+                const product = this.catalog.products.find((p) => p.id === l.product.id);
+                const unit = product?.units.find((u) => u.id === l.unit.id);
+                return { ...l, ...(unit && { product, unit }), sold: !!unit };
+            });
+            const left = new Map();
+            const fits = new Map();
+            // The largest units first, so a shortage takes loose pieces before a whole dus.
+            for (const l of [...fresh].sort((a, b) => b.unit.factor - a.unit.factor)) {
+                const free = left.get(l.product.id) ?? this.available(l.product);
+                const quantity = l.sold ? Math.min(l.quantity, Math.floor(free / l.unit.factor)) : 0;
+                left.set(l.product.id, free - quantity * l.unit.factor);
+                fits.set(l.unit.id, quantity);
             }
+            const kept = fresh.map((l) => ({ ...l, quantity: fits.get(l.unit.id) })).filter((l) => l.quantity);
+            const reduced = fresh.filter((l) => fits.get(l.unit.id) < l.quantity).map((l) => `${l.product.name} ${angka(fits.get(l.unit.id))} ${l.unit.name}`);
+            cart.clear();
+            const dropped = fill(cart, kept, tx);
+            return [reduced.length && this.text.stock_adjusted.replace(':items', () => reduced.join(', ')), dropped && this.text.discount_dropped].filter(Boolean).join(' ') || null;
+        },
+
+        /** "Kosongkan keranjang": no question first, but Urungkan brings everything back. */
+        emptyCart() {
+            if (this.refuseLocked()) return;
+            const lines = cart.lines();
+            const tx = cart.txDiscount();
+            cart.clear();
+            this.changed();
+            if (this.view === 'cart') this.view = 'sell';
+            this.say(this.text.emptied, 'success', () => this.putBack(lines, tx));
+        },
+
+        /** Undo of a removal or of emptyCart(): what was added since stays, counted together with what comes back. */
+        putBack(lines, tx) {
+            if (this.refuseLocked()) return;
+            const added = cart.lines();
+            const same = (l) => (other) => other.unit.id === l.unit.id;
+            const merged = lines.map((l) => {
+                const now = added.find(same(l));
+                return now ? { ...l, quantity: l.quantity + now.quantity, manual_discount: now.manual_discount ?? l.manual_discount } : l;
+            });
+            const note = this.restore([...merged, ...added.filter((l) => !lines.some(same(l)))], cart.txDiscount() ?? tx);
+            this.changed();
+            if (note) this.say(note, 'warning');
+            else this.toast = null;
         },
 
         openDiscount(target, current) {
             if (this.refuseLocked()) return;
             this.editing = target;
             this.discType = current?.type ?? 'percent';
-            this.discText = current ? (current.type === 'percent' ? percentText(current.value).replace('%', '') : String(current.value)) : '';
+            this.discText = current ? (current.type === 'percent' ? percentText(current.value).replace('%', '') : angka(current.value)) : '';
             this.discError = '';
+            this.refreshDiscount();
+        },
+
+        /** Also on Escape, Back or a tap outside: the draft is dropped. */
+        closeDiscount() {
+            this.editing = null;
+            this.discText = '';
+            this.discError = '';
+        },
+
+        /** The open editor follows the cart, and closes when its line is gone or got a promo (PROMO-5). */
+        refreshDiscount() {
+            if (this.editing === null) return;
+            const tx = this.editing === 'tx';
+            const lines = tx ? cart.lines() : cart.lines().filter((l) => l.unit.id === this.editing && !l.promo).map((l) => ({ ...l, manual_discount: null }));
+            if (!lines.length) return this.closeDiscount();
+            const { promos, tax } = this.catalog;
+            // No stock or limit here: the copy only prices. An item's price is shown without tax, like its cart line.
+            trial = createCart({ promos, taxBp: tx && tax.enabled ? tax.rate_bp : 0, owner: true, now: clock, available: () => Infinity });
+            fill(trial, lines, null);
+            this.discName = tx ? '' : lines[0].product.name;
+            this.discBase = trial.totals().net_total;
+        },
+
+        /** The price (or the transaction's total) with the draft, by the cart's own pricing; null when it cannot be applied. */
+        get discountPreview() {
+            this.rev;
+            if (this.editing === null) return null;
+            const none = !this.discText.trim();
+            const d = none ? null : parseDiscount(this.discType, this.discText);
+            if (!none && !d) return null;
+            const { user, discount_limit_bp: limit } = this.catalog;
+            if (user.role !== 'owner' && overLimit(d, this.discBase, limit)) return null;
+            const code = this.editing === 'tx' ? trial.setTxDiscount(d) : trial.setItemDiscount(this.editing, d);
+            return code ? null : trial.totals().grand_total;
+        },
+
+        /** PROMO-7: the most a Kasir may take off, rounded down as overLimit() measures it; null for the Owner. */
+        get discountLimit() {
+            const { user, discount_limit_bp: limit } = this.catalog;
+            if (user.role === 'owner') return null;
+            const most = Number((BigInt(this.discBase) * BigInt(limit)) / 10000n);
+            return this.text.discount_max.replace(':percent', () => percentText(limit)).replace(':amount', () => rupiah(most));
         },
 
         applyDiscount(clear = false) {
@@ -392,12 +516,13 @@ export function till(deps = {}) {
             if (!clear && !d) return (this.discError = this.text.invalid_number);
             const code = this.editing === 'tx' ? cart.setTxDiscount(d) : cart.setItemDiscount(this.editing, d);
             if (code) return (this.discError = this.refusal(code));
+            this.closeDiscount();
             this.changed();
-            this.editing = null;
         },
 
         pay() {
             if (this.refuseLocked()) return;
+            if (this.toast?.undo) this.toast = null; // the amount being paid no longer changes under the Kasir
             this.view = 'pay';
             this.method = 'tunai';
             this.paid = null;

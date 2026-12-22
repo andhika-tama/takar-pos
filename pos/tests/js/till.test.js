@@ -59,3 +59,226 @@ test('the counts follow add, step, remove, undo, load() without a unit, and comp
     t.complete(t.prepare(), { number: 'OFF-1', offline: true });
     assert.deepEqual(counts(t), [0, 0, 0, 0, 0]);
 });
+
+// "Kosongkan keranjang", its Undo, the way out of a cart over its stock, and the discount editor (REDESIGN.md section 7.1).
+const DAY = 86400000;
+const promo = (ids, value = 1000) => ({ id: 7, name: 'Promo', type: 'percent', value, starts_at: new Date(Date.now() - DAY).toISOString(), ends_at: new Date(Date.now() + DAY).toISOString(), product_ids: ids });
+const shop = (overrides = {}) => {
+    const t = till();
+    t.text = {
+        emptied: 'emptied', removed: 'removed', stock: 'stock :name', locked: 'locked', stock_adjusted: 'left :items', discount_dropped: 'dropped',
+        discount_limit: 'max :percent', discount_max: ':percent (:amount)', invalid_number: 'number', promo: 'promo',
+    };
+    const grosir = product(3, 100);
+    grosir.units[0].tiers = [{ min_qty: 10, unit_price: 900 }];
+    const products = [product(1, 100), product(2, 50), grosir];
+    t.load({ products, promos: [], tax: { enabled: false, rate_bp: 0 }, discount_limit_bp: 10000, user: { role: 'kasir' }, generated_at: new Date().toISOString(), ...overrides });
+    return t;
+};
+const put = (t, unit, n) => { for (let i = 0; i < n; i++) assert.equal(t.addUnit(unit), null); };
+const discount = (t, target, type, text) => {
+    t.openDiscount(target, null);
+    Object.assign(t, { discType: type, discText: text });
+    t.applyDiscount();
+    assert.equal(t.discError, '');
+};
+const lineOf = (t, unit) => t.lines.find((l) => l.unit.id === unit);
+const cartOf = (t) => t.lines.map((l) => [l.unit.id, l.quantity, l.manual_discount, l.price_source]);
+const stock = (t, left, extra = {}) => t.load({ ...t.catalog, ...extra, products: t.catalog.products.map((p) => ({ ...p, stock_on_hand: left[p.id] ?? p.stock_on_hand })) });
+
+test('emptying and undoing brings back quantities, units, promo and grosir lines and every discount', () => {
+    const t = shop();
+    t.load({ ...t.catalog, promos: [promo([2])], products: t.catalog.products.map((p) => (p.id === 2 ? { ...p, promo_ids: [7] } : p)) });
+    put(t, 10, 3);
+    put(t, 11, 1);
+    put(t, 20, 2);
+    put(t, 30, 10);
+    discount(t, 10, 'nominal', '500');
+    discount(t, 30, 'percent', '12,5');
+    discount(t, 'tx', 'nominal', '1.000');
+    const before = [cartOf(t), t.txDiscount, t.totals, counts(t)];
+    assert.deepEqual(before[0].map((l) => l[3]), ['normal', 'normal', 'promo', 'tier']);
+    Object.assign(t, { view: 'cart', saleKey: 'k' });
+
+    t.emptyCart();
+    assert.deepEqual([t.lines, t.txDiscount, t.saleKey, t.view, t.toast.text], [[], null, null, 'sell', 'emptied']);
+    assert.deepEqual(counts(t), [0, 0, 0, 0, 0]);
+    t.toast.undo();
+    assert.deepEqual([cartOf(t), t.txDiscount, t.totals, counts(t)], before);
+    assert.equal(t.toast, null);
+});
+
+test('undo keeps what was added after the cart was emptied', () => {
+    const t = shop();
+    put(t, 10, 3);
+    discount(t, 'tx', 'percent', '10');
+    t.emptyCart();
+    const { undo } = t.toast;
+    put(t, 10, 1);
+    put(t, 20, 2);
+    undo();
+    assert.deepEqual(t.lines.map((l) => [l.unit.id, l.quantity]), [[10, 4], [20, 2]]);
+    assert.deepEqual(t.txDiscount, { type: 'percent', value: 1000 });
+});
+
+test('undo says which lines came back smaller or not at all, and which discount no longer applies', () => {
+    const t = shop();
+    put(t, 10, 5);
+    put(t, 20, 2);
+    put(t, 31, 1);
+    discount(t, 20, 'percent', '50');
+    t.emptyCart();
+    const { undo } = t.toast;
+    stock(t, { 1: 2 }, { discount_limit_bp: 1000 });
+    t.load({ ...t.catalog, products: t.catalog.products.map((p) => (p.id === 3 ? { ...p, units: [p.units[0]] } : p)) });
+    undo();
+    assert.deepEqual(t.lines.map((l) => [l.unit.id, l.quantity, l.manual_discount]), [[10, 2, null], [20, 2, null]]);
+    assert.deepEqual([t.toast.kind, t.toast.text], ['warning', 'left P1 2 pcs, P3 0 dus dropped']);
+});
+
+test('emptying and its undo are refused while a sale is being sent; paying ends the undo', () => {
+    const t = shop();
+    put(t, 10, 2);
+    t.busy = true;
+    t.emptyCart();
+    assert.deepEqual([t.lines.length, t.toast.text], [1, 'locked']);
+    t.busy = false;
+    t.emptyCart();
+    const { undo } = t.toast;
+    t.busy = true;
+    undo();
+    assert.deepEqual([t.lines, t.toast.text], [[], 'locked']);
+    t.busy = false;
+    put(t, 10, 1);
+    t.emptyCart();
+    put(t, 10, 1);
+    t.pay();
+    assert.equal(t.toast, null);
+});
+
+test('one line over its stock: minus brings it to what is available and says so; adding stays refused', () => {
+    const t = shop();
+    put(t, 10, 5);
+    put(t, 20, 2);
+    discount(t, 20, 'percent', '10');
+    discount(t, 'tx', 'nominal', '100');
+    stock(t, { 1: 2 });
+    assert.equal(lineOf(t, 10).quantity, 5); // a reload never reduces by itself
+    assert.equal(t.addUnit(20), 'stock');
+    t.step(lineOf(t, 20), 1);
+    assert.equal(lineOf(t, 20).quantity, 2);
+
+    t.step(lineOf(t, 10), -1);
+    assert.deepEqual(cartOf(t).map((l) => l.slice(0, 3)), [[10, 2, null], [20, 2, { type: 'percent', value: 1000 }]]);
+    assert.deepEqual(t.txDiscount, { type: 'nominal', value: 100 });
+    assert.deepEqual([t.toast.kind, t.toast.text], ['warning', 'left P1 2 pcs']);
+    assert.equal(t.addUnit(20), null);
+});
+
+test('two lines over their stock: a minus and a removal both get out', () => {
+    for (const removed of [false, true]) {
+        const t = shop();
+        put(t, 10, removed ? 1 : 5);
+        put(t, 20, 4);
+        put(t, 30, 1);
+        stock(t, { 1: removed ? 0 : 3, 2: 1 });
+        t.step(lineOf(t, 10), -1);
+        assert.deepEqual(t.lines.map((l) => [l.unit.id, l.quantity]), removed ? [[20, 1], [30, 1]] : [[10, 3], [20, 1], [30, 1]]);
+        assert.equal(t.toast.text, removed ? 'removed · left P2 1 pcs' : 'left P1 3 pcs, P2 1 pcs');
+        assert.equal(t.toast.kind, 'warning');
+    }
+});
+
+test('stock zero: a minus takes the line out, says so and leaves the empty cart view', () => {
+    const t = shop();
+    put(t, 10, 3);
+    discount(t, 'tx', 'percent', '10');
+    t.view = 'cart';
+    stock(t, { 1: 0 });
+    t.step(lineOf(t, 10), -1);
+    assert.deepEqual([t.lines, t.txDiscount, t.view, t.toast.text], [[], null, 'sell', 'left P1 0 pcs']);
+});
+
+test('a product in two units over its stock gives up pieces before a whole dus, in the same order', () => {
+    const t = shop();
+    put(t, 10, 8);
+    put(t, 11, 1);
+    stock(t, { 1: 26 });
+    t.step(lineOf(t, 10), -1);
+    assert.deepEqual(t.lines.map((l) => [l.unit.id, l.quantity]), [[10, 2], [11, 1]]);
+    assert.equal(t.toast.text, 'left P1 2 pcs');
+});
+
+test('undoing the removal of the last line brings its discount and the transaction discount back', () => {
+    const t = shop();
+    put(t, 10, 1);
+    discount(t, 10, 'percent', '10');
+    discount(t, 'tx', 'nominal', '100');
+    const before = [cartOf(t), t.txDiscount];
+    t.step(lineOf(t, 10), -1);
+    assert.deepEqual([t.lines, t.txDiscount], [[], null]);
+    t.toast.undo();
+    assert.deepEqual([cartOf(t), t.txDiscount], before);
+});
+
+const draft = (t, type, text) => {
+    Object.assign(t, { discType: type, discText: text });
+    return t.discountPreview;
+};
+
+test('the price the discount editor shows is the one the cart charges after Apply', () => {
+    const t = shop({ tax: { enabled: true, rate_bp: 1100 } });
+    put(t, 10, 3);
+    put(t, 30, 11); // grosir: 11 × 900
+    for (const [type, text] of [['nominal', '1.234'], ['percent', '12,5']]) {
+        t.openDiscount(30, lineOf(t, 30).manual_discount);
+        assert.equal(t.discBase, 9900);
+        const shown = draft(t, type, text);
+        assert.notEqual(shown, lineOf(t, 30).line_value - lineOf(t, 30).item_discount); // a draft leaves the cart alone
+        t.applyDiscount();
+        assert.equal(shown, lineOf(t, 30).line_value - lineOf(t, 30).item_discount);
+    }
+    t.openDiscount('tx', null);
+    assert.equal(t.discBase, t.totals.net_total);
+    const shown = draft(t, 'percent', '7,5');
+    t.applyDiscount();
+    assert.equal(shown, t.totals.grand_total);
+    t.openDiscount('tx', t.txDiscount);
+    const without = draft(t, 'percent', '');
+    t.applyDiscount(true);
+    assert.equal(without, t.totals.grand_total);
+});
+
+test('the editor shows no price for what cannot be applied, and the limit to a Kasir only', () => {
+    const t = shop({ discount_limit_bp: 1000 });
+    put(t, 10, 3);
+    t.openDiscount(10, null);
+    assert.equal(t.discountLimit, '10% (Rp300)');
+    assert.deepEqual([draft(t, 'nominal', '300'), draft(t, 'nominal', '301'), draft(t, 'percent', '11'), draft(t, 'percent', 'x')], [2700, null, null, null]);
+
+    const o = shop({ discount_limit_bp: 1000, user: { role: 'owner' } });
+    put(o, 10, 3);
+    o.openDiscount(10, null);
+    assert.equal(o.discountLimit, null);
+    assert.deepEqual([draft(o, 'nominal', '3000'), draft(o, 'nominal', '3001')], [0, null]);
+});
+
+test('closing the editor drops the draft; it closes when its line goes or gets a promo', () => {
+    const t = shop();
+    put(t, 10, 1);
+    put(t, 20, 1);
+    t.openDiscount(10, null);
+    Object.assign(t, { discText: '5', discError: 'x' });
+    t.closeDiscount();
+    assert.deepEqual([t.editing, t.discText, t.discError], [null, '', '']);
+
+    t.openDiscount(10, null);
+    stock(t, { 2: 40 });
+    assert.equal(t.editing, 10); // an ordinary reload leaves it open
+    t.load({ ...t.catalog, promos: [promo([1])], products: t.catalog.products.map((p) => (p.id === 1 ? { ...p, promo_ids: [7] } : p)) });
+    assert.equal(t.editing, null);
+
+    t.openDiscount(20, null);
+    t.load({ ...t.catalog, products: t.catalog.products.filter((p) => p.id !== 2) });
+    assert.equal(t.editing, null);
+});

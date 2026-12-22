@@ -395,7 +395,6 @@
     "Decrease quantity": "Kurangi jumlah",
     "Increase quantity": "Tambah jumlah",
     "Rupiah": "Rupiah",
-    "Apply": "Terapkan",
     "Remove discount": "Hapus diskon",
     "Payment method": "Cara bayar",
     "Cash received": "Uang diterima",
@@ -909,5 +908,17 @@
     "Add 1 :unit :name": "Tambah 1 :unit :name",
     "in the cart": "di keranjang",
     "You are offline.": "Sedang offline.",
-    "You can keep selling; sales are sent automatically when the connection returns. Do not clear the browser data.": "Penjualan tetap bisa dilakukan dan dikirim otomatis saat koneksi kembali. Jangan hapus data browser."
+    "You can keep selling; sales are sent automatically when the connection returns. Do not clear the browser data.": "Penjualan tetap bisa dilakukan dan dikirim otomatis saat koneksi kembali. Jangan hapus data browser.",
+    "Empty": "Kosongkan",
+    "Empty the cart": "Kosongkan keranjang",
+    "Cart emptied": "Keranjang dikosongkan",
+    "Not enough stock, now in the cart: :items.": "Stok tidak cukup, sekarang di keranjang: :items.",
+    "A discount that no longer applies was removed.": "Diskon yang tidak berlaku lagi dihapus.",
+    "At most :percent for a Kasir (:amount).": "Maksimal :percent untuk kasir (:amount).",
+    "Amount off": "Potongan",
+    "Apply discount": "Terapkan diskon",
+    "Price after discount": "Harga setelah diskon",
+    "Total after discount": "Total setelah diskon",
+    "Promo savings": "Hemat promo",
+    "A promo takes no other discount": "Promo tidak bisa didiskon lagi"
 }

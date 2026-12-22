@@ -71,7 +71,8 @@
             <x-icon.circle-x x-show="toast?.kind === 'danger'" class="ic-sm" />
             <x-icon.triangle-alert x-show="toast?.kind === 'warning'" class="ic-sm" />
             <span class="min-w-0 flex-1" x-text="toast?.text"></span>
-            <button type="button" x-show="toast?.undo" @click="toast.undo()" class="tk-btn tk-btn--ghost">{{ __('Undo') }}</button>
+            {{-- !!: Alpine calls a function an expression returns, which would undo at once. --}}
+            <button type="button" x-show="!!toast?.undo" @click="toast.undo()" class="tk-btn tk-btn--ghost">{{ __('Undo') }}</button>
             <button type="button" x-show="toast && toast.kind !== 'success'" @click="toast = null" class="tk-btn tk-btn--ghost text-current">{{ __('Close') }}</button>
         </div>
     </div>
@@ -164,79 +165,73 @@
         <aside :class="view === 'sell' ? 'hidden sm:flex' : 'flex'" class="min-h-0 w-full flex-col bg-surface sm:w-80 sm:shrink-0 sm:border-l sm:border-line lg:w-95">
             {{-- Keranjang: its own view on phones, the right pane from 640 px. --}}
             <div x-show="view === 'sell' || view === 'cart'" class="flex min-h-0 flex-1 flex-col">
-                <div class="flex h-14 shrink-0 items-center border-b border-line px-4 max-sm:hidden short:h-11">
+                <div class="flex h-14 shrink-0 items-center justify-between border-b border-line pr-2 pl-4 max-sm:hidden short:h-11">
                     <h2 class="text-label-lg">{{ __('Cart') }} <span class="font-semibold text-fg-muted">· <span x-text="totals.count"></span> {{ __('items') }}</span></h2>
+                    <button type="button" x-show="lines.length" @click="emptyCart()" class="tk-btn tk-btn--ghost text-danger sm:max-lg:px-2 short:h-11">{{ __('Empty') }}</button>
                 </div>
 
-                <div class="min-h-0 flex-1 overflow-y-auto">
+                <div class="min-h-0 flex-1 overflow-y-auto max-sm:bg-canvas">
                     <p x-show="!lines.length" class="p-4 text-body text-fg-muted">{{ __('The cart is empty. Tap a product to add it.') }}</p>
-                    <ul class="divide-y divide-line">
+                    <ul>
                         <template x-for="line in lines" :key="line.unit.id">
-                            <li class="px-4 py-2">
-                                <div class="flex items-start justify-between gap-2">
-                                    <span class="line-clamp-2 text-label" x-text="line.product.name"></span>
-                                    <span class="text-money-sm tabular-nums" x-text="rupiah(line.line_value)"></span>
-                                </div>
-                                <p class="text-body-sm text-fg-muted tabular-nums"
-                                    x-text="line.quantity + ' ' + line.unit.name + (line.unit.factor > 1 ? ' (' + line.base_quantity + ' ' + baseName(line.product) + ')' : '') + ' × ' + angka(line.unit_price)"></p>
+                            <li class="tk-cline max-sm:bg-surface sm:py-3">
+                                <span class="tk-cline__name line-clamp-2 wrap-anywhere sm:text-[15px]" x-text="line.product.name"></span>
+                                <span class="tk-cline__total sm:text-[16px]" x-text="rupiah(line.line_value - line.item_discount)"></span>
+                                <span class="tk-cline__calc col-span-full"
+                                    x-text="line.quantity + ' ' + line.unit.name + (line.unit.factor > 1 ? ' (' + line.base_quantity + ' ' + baseName(line.product) + ')' : '') + ' × ' + angka(line.unit_price)"></span>
                                 {{-- TIER-1: the grosir badge and the struck normal line value, like a promo tile. --}}
-                                <p x-show="line.price_source === 'tier'" class="flex items-center gap-2 text-body-sm">
-                                    <span class="inline-flex items-center gap-1 rounded-sm bg-surface-muted px-2 py-0.5 text-body-sm text-fg"><x-icon.tags class="size-4" />{{ __('Grosir') }}</span>
-                                    <s class="text-fg-muted tabular-nums" x-text="rupiah(line.unit.sell_price * line.quantity)"></s>
+                                <p x-show="line.price_source === 'tier'" class="col-span-full flex items-center gap-2">
+                                    <span class="tk-badge tk-badge--grosir"><x-icon.tags class="ic-xs" />{{ __('Grosir') }}</span>
+                                    <s class="text-body-sm text-fg-muted" x-text="rupiah(line.unit.sell_price * line.quantity)"></s>
                                 </p>
-                                <p x-show="line.promo" class="flex items-center justify-between gap-2 text-body-sm">
-                                    <span class="flex items-center gap-1"><x-icon.tag class="size-4" /><span x-text="line.promo?.name"></span></span>
-                                    <span class="flex items-center gap-1 tabular-nums"><x-icon.lock class="size-4" /><span x-text="'−' + rupiah(line.item_discount)"></span></span>
+                                <p x-show="line.promo" class="tk-cline__promo gap-2">
+                                    <span class="flex min-w-0 items-center gap-1.5"><x-icon.tag class="ic-xs" /><span class="min-w-0 wrap-anywhere" x-text="line.promo?.name"></span></span>
+                                    <span class="shrink-0" x-text="'−' + rupiah(line.item_discount)"></span>
                                 </p>
-                                <p x-show="line.manual_discount" class="flex items-center justify-between gap-2 text-body-sm">
+                                <p x-show="line.manual_discount && !line.discount_invalid" class="col-span-full flex justify-between gap-2 text-body-sm">
                                     <span>{{ __('Discount') }}</span>
-                                    <span class="tabular-nums" x-text="'−' + rupiah(line.item_discount)"></span>
+                                    <span x-text="'−' + rupiah(line.item_discount)"></span>
                                 </p>
-                                <p x-show="line.discount_invalid" class="flex items-center gap-1 text-body-sm text-danger"><x-icon.circle-x class="size-4 shrink-0" />{{ __('The discount is more than the amount it applies to.') }}</p>
-                                <div class="mt-1 flex items-center justify-between gap-2">
-                                    <div class="flex items-center gap-2">
-                                        <button type="button" @click="step(line, -1)" aria-label="{{ __('Decrease quantity') }}" class="grid size-11 place-items-center rounded-md border border-line-strong bg-surface active:bg-surface-muted">
-                                            <x-icon.minus class="size-5" />
-                                        </button>
-                                        <span class="min-w-8 text-center text-money-md tabular-nums" x-text="line.quantity"></span>
-                                        <button type="button" @click="step(line, 1)" aria-label="{{ __('Increase quantity') }}" class="grid size-11 place-items-center rounded-md border border-line-strong bg-surface active:bg-surface-muted">
-                                            <x-icon.plus class="size-5" />
-                                        </button>
+                                <p x-show="line.discount_invalid" class="tk-field__error col-span-full"><x-icon.circle-x class="ic-xs" />{{ __('The discount is more than the amount it applies to.') }}</p>
+                                <div class="tk-cline__row gap-2 sm:mt-1">
+                                    <div class="tk-stepper shrink-0">
+                                        <button type="button" @click="step(line, -1)" aria-label="{{ __('Decrease quantity') }}"><x-icon.minus class="ic-sm" /></button>
+                                        <output x-text="line.quantity"></output>
+                                        <button type="button" @click="step(line, 1)" aria-label="{{ __('Increase quantity') }}"><x-icon.plus class="ic-sm" /></button>
                                     </div>
-                                    <button type="button" x-show="!line.promo && editing !== line.unit.id" @click="openDiscount(line.unit.id, line.manual_discount)"
-                                        class="h-11 px-3 text-label text-primary underline-offset-4 hover:underline">{{ __('Discount') }}</button>
+                                    <button type="button" x-show="!line.promo" @click="openDiscount(line.unit.id, line.manual_discount)" class="tk-btn tk-btn--ghost"><x-icon.percent class="ic-sm" />{{ __('Discount') }}</button>
+                                    <span x-show="line.promo" class="text-right text-body-sm text-fg-muted">{{ __('A promo takes no other discount') }}</span>
                                 </div>
-                                <template x-if="editing === line.unit.id && !line.promo">
-                                    @include('partials.till-discount')
-                                </template>
                             </li>
                         </template>
+                        <li x-show="lines.length" class="flex justify-center p-2 sm:hidden">
+                            <button type="button" @click="emptyCart()" class="tk-btn tk-btn--ghost text-danger">{{ __('Empty the cart') }}</button>
+                        </li>
                     </ul>
-
-                    <div x-show="lines.length" class="border-t border-line px-4 py-2">
-                        <div class="flex items-center justify-between gap-2">
-                            <button type="button" x-show="editing !== 'tx'" @click="openDiscount('tx', txDiscount)"
-                                class="h-11 text-label text-primary underline-offset-4 hover:underline">{{ __('Transaction discount') }}</button>
-                            <span x-show="totals.transaction_discount_amount > 0" class="text-body-sm tabular-nums" x-text="'−' + rupiah(totals.transaction_discount_amount)"></span>
-                        </div>
-                        <p x-show="totals.tx_invalid" class="flex items-center gap-1 text-body-sm text-danger"><x-icon.circle-x class="size-4 shrink-0" />{{ __('The discount is more than the amount it applies to.') }}</p>
-                        <template x-if="editing === 'tx'">
-                            @include('partials.till-discount')
-                        </template>
-                    </div>
                 </div>
 
-                <div x-show="lines.length" class="shrink-0 border-t border-line bg-surface pb-safe shadow-sheet">
-                    <div class="flex flex-col gap-1 p-3">
-                        <p x-show="totals.invalid" class="text-body-sm text-danger">{{ __('A discount no longer fits its price. Fix the marked discount first.') }}</p>
-                        <p x-show="totals.tax_amount > 0" class="flex justify-between text-body-sm text-fg-muted">
-                            <span>{{ __('Tax') }}</span><span class="tabular-nums" x-text="rupiah(totals.tax_amount)"></span>
-                        </p>
-                        <p class="flex items-center justify-between">
-                            <span class="text-label">{{ __('Total') }}</span>
-                            <span class="text-money-lg tabular-nums" aria-live="polite" x-text="rupiah(totals.grand_total)"></span>
-                        </p>
-                        <button type="button" @click="pay()" class="h-14 w-full rounded-md bg-primary text-label-lg text-on-primary active:bg-primary-strong">{{ __('Pay') }}</button>
+                <div x-show="lines.length" class="shrink-0 bg-surface pb-safe max-sm:shadow-sheet sm:border-t sm:border-line">
+                    <div class="flex flex-col gap-3.5 px-4 pt-4 pb-3.5 short:gap-2 short:py-2 sm:gap-3">
+                        <p x-show="totals.invalid" class="tk-field__error"><x-icon.circle-x class="ic-xs" />{{ __('A discount no longer fits its price. Fix the marked discount first.') }}</p>
+                        <div class="tk-totals short:gap-0.5">
+                            <div class="tk-totals__row items-center gap-2">
+                                <span>{{ __('Transaction discount') }}</span>
+                                <span class="flex items-center gap-2">
+                                    <span x-show="totals.transaction_discount_amount > 0" x-text="'−' + rupiah(totals.transaction_discount_amount)"></span>
+                                    <button type="button" @click="openDiscount('tx', txDiscount)" class="tk-btn tk-btn--ghost -my-1.5 h-11 min-w-11 px-0">
+                                        <x-icon.plus x-show="!txDiscount" class="ic-sm" /><span x-text="txDiscount ? text.edit : text.add"></span><span class="sr-only">{{ __('Transaction discount') }}</span>
+                                    </button>
+                                </span>
+                            </div>
+                            <p x-show="totals.tx_invalid" class="tk-field__error"><x-icon.circle-x class="ic-xs" />{{ __('The discount is more than the amount it applies to.') }}</p>
+                            <div class="tk-totals__row sm:hidden"><span>{{ __('Subtotal') }}</span><span x-text="rupiah(totals.gross_total)"></span></div>
+                            <div x-show="savings.promo" class="tk-totals__row"><span>{{ __('Promo savings') }}</span><span x-text="'−' + rupiah(savings.promo)"></span></div>
+                            <div x-show="savings.item" class="tk-totals__row"><span>{{ __('Item discount') }}</span><span x-text="'−' + rupiah(savings.item)"></span></div>
+                            <div x-show="totals.tax_amount > 0" class="tk-totals__row"><span>{{ __('Tax') }}</span><span x-text="rupiah(totals.tax_amount)"></span></div>
+                            <div class="tk-totals__grand"><span>{{ __('Total') }}</span><b aria-live="polite" x-text="rupiah(totals.grand_total)"></b></div>
+                        </div>
+                        {{-- The amount is the Total just above, so it is not read twice. --}}
+                        <button type="button" @click="pay()" class="tk-btn tk-btn--primary tk-btn--lg tk-btn--block tk-btn--split"><span>{{ __('Pay') }}</span> <span aria-hidden="true" x-text="rupiah(totals.grand_total)"></span></button>
                     </div>
                 </div>
             </div>
@@ -370,6 +365,8 @@
             </div>
         </aside>
     </div>
+
+    @include('partials.till-discount')
 
     {{-- SCAN-4: the camera, full screen. Not a <dialog> or popover, so scans through it follow the till's own rules. --}}
     <div x-show="cameraOn" x-cloak x-trap.noscroll="cameraOn" @keydown.escape.window="closeCamera()" role="dialog" aria-modal="true" aria-label="{{ __('Scan with camera') }}"
@@ -526,6 +523,14 @@
         'not_sent' => __('The sale was not saved. Try again.'),
         'no_connection' => __('No connection to the server. The sale is still in the cart; try again.'),
         'removed' => __('Removed'),
+        'emptied' => __('Cart emptied'),
+        'stock_adjusted' => __('Not enough stock, now in the cart: :items.'),
+        'discount_dropped' => __('A discount that no longer applies was removed.'),
+        'discount_max' => __('At most :percent for a Kasir (:amount).'),
+        'price_after' => __('Price after discount'),
+        'total_after' => __('Total after discount'),
+        'add' => __('Add'),
+        'edit' => __('Edit'),
         'exact' => __('Exact cash'),
         'locked' => __('The sale is being sent. The cart cannot change now.'),
         'fix_discount' => __('A discount no longer fits its price. Fix the marked discount first.'),
