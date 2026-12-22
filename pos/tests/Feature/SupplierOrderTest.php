@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Actions\AdjustStock;
+use App\Actions\CorrectSale;
 use App\Actions\CreateSupplierOrders;
 use App\Actions\MarkOrderOrdered;
 use App\Actions\ReceiveStock;
@@ -22,12 +24,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
+use Tests\Concerns\SellsProducts;
 use Tests\TestCase;
 
 /** ORD-1, ORD-3, UNIT-4: supplier orders from restock advice. */
 class SupplierOrderTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, SellsProducts;
 
     private User $owner;
 
@@ -308,6 +311,99 @@ class SupplierOrderTest extends TestCase
 
         $page()->call('step', $product->id, 1)->assertSee('2 dus (48)')->call('createOrders')->assertHasNoErrors();
         $this->assertSame(2, SupplierOrder::where('status', 'draft')->sole()->items()->sole()->quantity);
+    }
+
+    /** Receives whole purchase units of the product a minute from now, after the run was made. */
+    private function receive(Product $product, int $quantity = 2): void
+    {
+        $this->travel(1)->minutes();
+        app(ReceiveStock::class)->handle($product->supplier, [['product_unit_id' => $product->purchaseUnit()->id, 'quantity' => $quantity, 'unit_cost' => 24000]], $this->owner);
+    }
+
+    private function quantityShown(Product $product): int
+    {
+        $row = Livewire::actingAs($this->owner)->test(Restock::class)->viewData('toOrder')->firstWhere('productId', $product->id);
+
+        return $row['packs'];
+    }
+
+    // on_order falls back once the goods are in, while the run that suggested them is still the one shown.
+    public function test_goods_received_since_the_run_are_not_suggested_again(): void
+    {
+        $product = $this->suggested(Supplier::factory()->create(), 48);
+        app(MarkOrderOrdered::class)->handle($this->create([$product])->first());
+        $this->receive($product);
+        $this->assertSame(0, $product->fresh()->on_order);
+
+        Livewire::actingAs($this->owner)->test(Restock::class)->assertSee('Sudah masuk')->assertSee('0 dus')
+            ->call('createOrders')->assertHasErrors('packs');
+        $this->assertSame(0, SupplierOrder::where('status', 'draft')->count());
+        Livewire::actingAs($this->owner)->test(Restock::class)->call('step', $product->id, 1)->call('createOrders')->assertHasNoErrors();
+        $this->assertSame(1, SupplierOrder::where('status', 'draft')->count());
+    }
+
+    // The order pending at the run is received and a new one no larger is ordered: on_order is not above its snapshot.
+    public function test_a_receipt_covers_a_new_order_that_does_not_exceed_the_snapshot(): void
+    {
+        $product = $this->suggested(Supplier::factory()->create(), 48);
+        app(MarkOrderOrdered::class)->handle($this->create([$product])->first());
+        ForecastResult::query()->update(['on_order_snapshot' => 48]);
+        $this->receive($product);
+        app(MarkOrderOrdered::class)->handle($this->create([$product])->first());
+        $this->assertSame(48, $product->fresh()->on_order);
+
+        $this->assertSame(0, $this->quantityShown($product));
+    }
+
+    public function test_an_older_receipt_and_a_customer_return_change_nothing_and_a_new_run_suggests_again(): void
+    {
+        $product = $this->suggested(Supplier::factory()->create(), 48);
+        $this->travel(-10)->minutes();
+        $this->receive($product);
+        $this->travelBack();
+        $this->travel(1)->minutes();
+        $sale = $this->sell($this->owner, [[$product->baseUnit(), 2]]);
+        app(CorrectSale::class)->return($sale, [['sale_item_id' => $sale->items()->sole()->id, 'quantity' => 1]], 'Rusak', $this->owner);
+        app(CorrectSale::class)->void($this->sell($this->owner, [[$product->baseUnit(), 1]]), 'Salah ketik', $this->owner);
+        app(AdjustStock::class)->handle($product, 5, 'Hitung ulang', $this->owner);
+        $this->assertSame(2, $this->quantityShown($product));
+
+        $this->receive($product);
+        $this->assertSame(0, $this->quantityShown($product));
+
+        $this->travel(1)->minutes();
+        $run = ForecastRun::create(['status' => 'succeeded', 'started_at' => now(), 'finished_at' => now()]);
+        ForecastResult::sole()->replicate()->forceFill(['forecast_run_id' => $run->id])->save();
+        $this->assertSame(2, $this->quantityShown($product));
+    }
+
+    // A receipt recorded while the run was being made is after its snapshots, so it counts.
+    public function test_a_receipt_recorded_while_the_run_was_being_made_counts(): void
+    {
+        $product = $this->suggested(Supplier::factory()->create(), 48);
+        $this->receive($product);
+        $this->run->update(['finished_at' => now()->addMinutes(2)]);
+
+        $this->assertSame(0, $this->quantityShown($product));
+    }
+
+    public function test_the_advice_page_queries_do_not_grow_with_the_rows(): void
+    {
+        $supplier = Supplier::factory()->create();
+        $count = function () {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            Livewire::actingAs($this->owner)->test(Restock::class);
+
+            return count(DB::getQueryLog());
+        };
+        $this->receive($this->suggested($supplier, 48));
+        $one = $count();
+        foreach (range(1, 4) as $i) {
+            $this->receive($this->suggested($supplier, 48));
+        }
+
+        $this->assertSame($one, $count());
     }
 
     public function test_a_drafted_row_links_to_the_drafts_supplier_when_the_products_supplier_changed_or_was_removed(): void

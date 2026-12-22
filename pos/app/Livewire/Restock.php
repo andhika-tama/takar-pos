@@ -14,6 +14,7 @@ use App\Support\ReviewNotices;
 use App\Support\SlowMovers;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use Livewire\Attributes\Locked;
@@ -167,13 +168,20 @@ class Restock extends Component
             ->with('productUnit:id,product_id', 'order:id,supplier_id')->get()
             ->mapWithKeys(fn (SupplierOrderItem $item) => [$item->productUnit->product_id => $item->order->supplier_id]);
 
+        // Product ids with goods received since the run's snapshots: they are taken as the run starts, not as it ends.
+        $received = DB::table('purchase_receipts as r')
+            ->join('purchase_receipt_items as i', 'i.purchase_receipt_id', '=', 'r.id')
+            ->join('product_units as u', 'u.id', '=', 'i.product_unit_id')
+            ->where('r.created_at', '>=', $run->started_at->toIso8601String())
+            ->distinct()->pluck('u.product_id')->flip();
+
         return $run->results()->with('product.supplier', 'product.units')->get()
-            ->map(fn (ForecastResult $r) => $this->row($r, $drafted->get($r->product_id)))
+            ->map(fn (ForecastResult $r) => $this->row($r, $drafted->get($r->product_id), $received->has($r->product_id)))
             ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
     }
 
     /** @return array<string, mixed> */
-    private function row(ForecastResult $r, ?int $draftSupplierId): array
+    private function row(ForecastResult $r, ?int $draftSupplierId, bool $received): array
     {
         $weeks = array_map(fn ($w) => RestockReason::perWeek((float) $w), $r->forecast);
 
@@ -184,9 +192,13 @@ class Restock extends Component
         $unit = $product->units->firstWhere(...($product->purchase_unit_id ? ['id', $product->purchase_unit_id] : ['factor', 1]));
         $orderable = $supplier && ! $product->deactivated_at && ! $draftSupplierId && $r->suggested_quantity > 0;
         $moq = $supplier?->min_order_qty ?? 1;
-        // ORD-3: ordered since the run was made, so the suggestion is met: nothing more unless the Owner steps up.
-        $ordered = $product->on_order > $r->on_order_snapshot;
-        $packs = $this->packs[$r->product_id] ?? ($ordered ? 0 : max(intdiv((int) $r->suggested_quantity + $unit->factor - 1, $unit->factor), $moq));
+        // ORD-3: ordered or received since the run was made, so the suggestion is met: nothing more unless the Owner steps up.
+        $met = match (true) {
+            $product->on_order > $r->on_order_snapshot => __('Ordered'),
+            $received => __('Arrived'),
+            default => null,
+        };
+        $packs = $this->packs[$r->product_id] ?? ($met ? 0 : max(intdiv((int) $r->suggested_quantity + $unit->factor - 1, $unit->factor), $moq));
         // D14: days left only where the product's own sales support a rate (RST-5).
         $days = $r->status === 'ok' && $r->weekly_rate > 0 ? (int) floor(max($stock, 0) * 7 / $r->weekly_rate) : null;
 
@@ -200,7 +212,7 @@ class Restock extends Component
             'name' => $product->name,
             'orderable' => $orderable,
             'draftSupplierId' => $draftSupplierId,
-            'ordered' => $ordered,
+            'met' => $met,
             'inactive' => $product->deactivated_at !== null,
             'stock' => $stock,
             'low' => $stock <= $product->low_stock_threshold,

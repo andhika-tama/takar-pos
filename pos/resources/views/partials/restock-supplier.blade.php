@@ -39,8 +39,8 @@
                         <span class="tk-badge tk-badge--neutral">{{ __('Inactive') }}</span>
                     @else
                         <div class="inline-flex flex-col items-start gap-1 lg:items-end">
-                        @if ($row['ordered'])
-                            <span class="tk-badge tk-badge--neutral">{{ __('Ordered') }}</span>
+                        @if ($row['met'])
+                            <span class="tk-badge tk-badge--neutral">{{ $row['met'] }}</span>
                         @endif
                         <div class="tk-stepper">
                             <button type="button" wire:click="step({{ $row['productId'] }}, -1)" @disabled($row['packs'] === 0)
