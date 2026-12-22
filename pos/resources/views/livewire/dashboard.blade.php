@@ -142,12 +142,4 @@
             </section>
         </div>
     </div>
-
-    @include('livewire.reports.period-compare')
-    @include('livewire.reports.omzet-chart')
-    <div class="grid gap-6 lg:grid-cols-2">
-        @include('livewire.reports.top-products')
-        @include('livewire.reports.hourly-heatmap')
-    </div>
-    @include('livewire.reports.margins')
 </div>

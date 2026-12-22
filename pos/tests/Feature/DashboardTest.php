@@ -232,8 +232,8 @@ class DashboardTest extends TestCase
             ->assertSeeLivewire(Dashboard::class)
             ->assertSeeInOrder([__('Omzet today'), 'Rp3.000', __('This month'), 'Rp12.000', __('this week :amount', ['amount' => 'Rp4.000'])])
             ->assertSee('Gula Pasir')
-            ->assertSee(__('Sales by hour'))
-            ->assertSee(__('Gross margin per product'))
+            ->assertDontSee(__('Sales by hour'))
+            ->assertDontSee(__('Gross margin per product'))
             ->assertSee('id="notices"', false);
     }
 
@@ -284,44 +284,24 @@ class DashboardTest extends TestCase
         $this->assertNull(Money::changePercent(5_000, 0));
     }
 
-    public function test_the_chart_is_svg_with_bars_and_the_previous_period_as_a_dashed_line(): void
-    {
-        $this->sellAroundTheWeek();
-
-        $component = Livewire::actingAs($this->owner)->test(Dashboard::class);
-
-        // Current window Mon 7..Sun 13 Dec; previous window Mon 30 Nov..Sun 6 Dec.
-        $this->assertSame([1000, 0, 0, 0, 0, 0, 3000], array_column($component->viewData('bars'), 'amount'));
-        $this->assertSame([0, 6000, 0, 0, 0, 0, 2000], array_column($component->viewData('bars'), 'previous'));
-
-        $html = $component->html();
-        $this->assertMatchesRegularExpression('/<svg[^>]*role="img"/', $html);
-        $this->assertStringContainsString('<title', $html);
-        $this->assertSame(7, substr_count($html, 'class="fill-primary"'));
-        $this->assertMatchesRegularExpression('/<polyline[^>]*class="fill-none stroke-fg-muted"[^>]*stroke-width="2"[^>]*stroke-dasharray=/', $html);
-
-        $component->set('grain', 'month');
-        $this->assertSame([0, 0, 0, 0, 0, 12000], array_column($component->viewData('bars'), 'amount'));
-        $this->assertSame([0, 0, 0, 0, 0, 0], array_column($component->viewData('bars'), 'previous'));
-    }
-
+    /** Beranda keeps its own chart by day, week or month; the chart against the previous window is in OmzetReportTest. */
     public function test_the_grain_switches_the_chart_and_ignores_unknown_values(): void
     {
         $this->at('2026-12-13 10:00');
         $this->sellGula(3);
 
         Livewire::actingAs($this->owner)->test(Dashboard::class)
-            ->assertSee(__('Last 7 days'))
-            ->set('grain', 'week')->assertSee(__('Last 6 weeks'))
-            ->set('grain', 'month')->assertSee(__('Last 6 months'))
-            ->set('grain', 'year')->assertOk()->assertSee(__('Last 7 days'));
+            ->assertSee(__('Omzet, 7 days'))
+            ->set('grain', 'week')->assertSee(__('Omzet, 6 weeks'))
+            ->set('grain', 'month')->assertSee(__('Omzet, 6 months'))
+            ->set('grain', 'year')->assertOk()->assertSee(__('Omzet, 7 days'));
     }
 
     public function test_an_empty_shop_shows_empty_states(): void
     {
         $this->actingAs($this->owner)->get('/')->assertOk()
             ->assertSee('Rp0')
-            ->assertSee(__('No sales in this period yet.'));
+            ->assertSee(__('No sales today yet.'));
     }
 
     public function test_a_kasir_is_sent_to_the_till_and_cannot_call_the_component(): void

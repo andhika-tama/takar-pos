@@ -1,7 +1,7 @@
-{{-- RPT-1: sales by weekday and hour. On Beranda until Laporan takes it (T4.13). --}}
-<section aria-labelledby="heat-title" class="flex flex-col gap-3 rounded-lg bg-surface p-4">
+{{-- RPT-1: sales by weekday and hour. --}}
+<section aria-labelledby="heat-title" class="tk-card flex flex-col gap-3 p-4 lg:p-5">
     <div>
-        <h2 id="heat-title" class="text-title">{{ __('Sales by hour') }}</h2>
+        <h2 id="heat-title" class="tk-card__title">{{ __('Sales by hour') }}</h2>
         <p class="text-body-sm text-fg-muted">{{ __('Number of sales, shop time') }} · {{ $window }}</p>
     </div>
     @if ($heatRows === [])

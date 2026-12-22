@@ -837,5 +837,20 @@
     "Promo name": "Nama promo",
     "Times are in :zone.": "Waktu dalam :zone.",
     "End now: :name": "Akhiri sekarang: :name",
-    "Arrived": "Sudah masuk"
+    "Arrived": "Sudah masuk",
+    "Net of voids and returns, without sales tax.": "Bersih setelah batal dan retur, tanpa pajak penjualan.",
+    ":percent% from :year, same period": ":percent% dari :year di periode sama",
+    "average margin :percent%": "margin rata-rata :percent%",
+    "Best day": "Hari terbaik",
+    "Best week": "Minggu terbaik",
+    "Best month": "Bulan terbaik",
+    "Omzet per month": "Omzet per bulan",
+    "million rupiah": "juta rupiah",
+    ":month: up to :date": ":month: sampai :date",
+    "Cumulative omzet :year": "Omzet kumulatif :year",
+    "Estimated tax": "Perkiraan pajak",
+    "Month by month": "Bulan per bulan",
+    "Estimated PPh Final 0,5%": "Perkiraan PPh Final 0,5%",
+    "Products with the highest omzet": "Produk dengan omzet terbesar",
+    "Products below the minimum margin are flagged": "Produk di bawah margin minimum ditandai"
 }

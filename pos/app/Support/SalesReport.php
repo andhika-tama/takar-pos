@@ -22,11 +22,32 @@ final class SalesReport
     /** Above this yearly omzet the PPh Final 0,5% scheme no longer applies. */
     public const PPH_SCHEME_LIMIT = 4_800_000_000;
 
+    /** Periods per grain on Beranda and Laporan: few enough that each bar stays a usable tap target at 360 px. */
+    public const WINDOWS = ['day' => 7, 'week' => 6, 'month' => 6];
+
     private string $zone;
 
     public function __construct()
     {
         $this->zone = ShopSetting::current()->time_zone;
+    }
+
+    /** The last WINDOWS periods of the grain, ending today. */
+    public static function window(string $grain, CarbonImmutable $today): CarbonPeriod
+    {
+        $back = self::WINDOWS[$grain] - 1;
+
+        return CarbonPeriod::create(match ($grain) {
+            'day' => $today->subDays($back),
+            'week' => $today->startOfWeek(CarbonImmutable::MONDAY)->subWeeks($back),
+            'month' => $today->startOfMonth()->subMonths($back),
+        }, $today);
+    }
+
+    /** Sales of the period that were not voided; a returned sale still counts. */
+    public function salesCount(CarbonPeriod $period): int
+    {
+        return array_sum(array_merge(...$this->hourlyHeatmap($period)));
     }
 
     /** @return array<string, int> period start (Y-m-d) => net revenue, with empty periods as 0 */
