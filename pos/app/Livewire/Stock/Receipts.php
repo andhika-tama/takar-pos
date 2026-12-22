@@ -135,8 +135,7 @@ class Receipts extends Component
         return $products->flatMap(fn (Product $product) => array_map(fn (array $flag) => [
             'product' => $product->name,
             'unit' => $flag['unit'],
-            // Basis points shown as a percent with one decimal, without floats.
-            'margin' => ($flag['margin_bp'] < 0 ? '-' : '').intdiv(abs($flag['margin_bp']), 100).','.intdiv(abs($flag['margin_bp']) % 100, 10).'%',
+            'margin' => MarginGuard::percent($flag['margin_bp']),
             'suggested' => $flag['suggested_price'],
         ], MarginGuard::check($product)))->all();
     }

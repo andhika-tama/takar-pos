@@ -26,11 +26,23 @@ final class MarginGuard
             $keep = 10000 - min($min, 9999);
             $flagged[] = [
                 'unit' => $unit->name,
-                'margin_bp' => intdiv(($price - $cost) * 10000, $price),
+                'margin_bp' => self::marginBp($price, $cost),
                 'suggested_price' => intdiv($cost * 10000 + $keep * 100 - 1, $keep * 100) * 100,
             ];
         }
 
         return $flagged;
+    }
+
+    /** The margin on a sell price above zero, in basis points. */
+    public static function marginBp(int $price, int $cost): int
+    {
+        return intdiv(($price - $cost) * 10000, $price);
+    }
+
+    /** Basis points shown as a percent with one decimal, without floats. */
+    public static function percent(int $bp): string
+    {
+        return ($bp < 0 ? '-' : '').intdiv(abs($bp), 100).','.intdiv(abs($bp) % 100, 10).'%';
     }
 }

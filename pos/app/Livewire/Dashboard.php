@@ -160,8 +160,8 @@ class Dashboard extends Component
     private function notices(): array
     {
         $notices = [];
-        $add = function (string $tone, string $icon, string $text, ?string $sub, string $route) use (&$notices) {
-            $notices[] = ['tone' => $tone, 'icon' => $icon, 'text' => $text, 'sub' => $sub, 'href' => route($route)];
+        $add = function (string $tone, string $icon, string $text, ?string $sub, string $route, array $query = []) use (&$notices) {
+            $notices[] = ['tone' => $tone, 'icon' => $icon, 'text' => $text, 'sub' => $sub, 'href' => route($route, $query)];
         };
 
         if ($rejected = RejectedSync::openCount()) {
@@ -175,7 +175,8 @@ class Dashboard extends Component
         }
         if ($low = StockFilter::lowOrOut()->count()) {
             $names = StockFilter::lowOrOut()->orderBy('stock_on_hand')->orderBy('name')->limit(3)->pluck('name')->all();
-            $add('warning', 'package', __(':count products running out', ['count' => angka($low)]), $this->names($names, $low), 'products');
+            $add('warning', 'package', __(':count products running out', ['count' => angka($low)]), $this->names($names, $low), 'products',
+                ['filter' => StockFilter::low()->exists() ? 'menipis' : 'habis']);
         }
         $advice = RestockSummary::summary();
         if ($advice['count']) {

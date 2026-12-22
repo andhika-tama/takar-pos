@@ -1,88 +1,116 @@
-<div class="flex flex-col gap-4">
-    <x-page-head :title="__('Stock')">
+<div class="flex flex-col gap-4 lg:gap-6">
+    @php
+        $chips = ['' => __('All'), 'perlu' => __('Needs a look'), 'menipis' => __('Running low'), 'habis' => __('Out of stock'),
+            'margin' => __('Low margin'), 'promo' => __('Promo'), 'nonaktif' => __('Inactive')];
+    @endphp
+    <x-page-head :title="__('Stock')" :sub="__(':count active products · stock value (cost) :amount', ['count' => angka($counts['']), 'amount' => rupiah($stockValue)])">
         <x-slot:actions>
-            <button type="button" wire:click="create" class="tk-btn tk-btn--primary max-lg:size-11 max-lg:px-0">
-                <x-icon.plus class="ic-sm" /><span class="max-lg:sr-only">{{ __('Add product') }}</span>
+            <a href="{{ route('stock.receipts') }}" class="tk-btn tk-btn--secondary max-lg:hidden"><x-icon.download class="ic-sm" />{{ __('Goods received') }}</a>
+            <button type="button" wire:click="create" class="tk-btn tk-btn--primary max-lg:size-11 max-lg:bg-transparent max-lg:px-0 max-lg:text-fg">
+                <x-icon.plus class="ic-sm max-lg:size-6" /><span class="max-lg:sr-only">{{ __('Add product') }}</span>
             </button>
         </x-slot:actions>
     </x-page-head>
 
-    <div class="flex flex-wrap gap-3">
-        <a href="{{ route('exports.stock') }}" class="inline-flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">{{ __('Download Excel') }}</a>
+    <div class="flex flex-wrap items-center gap-3 max-lg:-mx-4 max-lg:-mt-4 max-lg:bg-surface max-lg:px-4 max-lg:py-3">
+        <x-product-search class="w-full lg:w-90" :placeholder="__('Search name, barcode, category')" />
+
+        <div class="tk-chips max-w-full" role="group" aria-label="{{ __('Filter') }}">
+            @foreach ($chips as $value => $label)
+                {{-- Promo and Nonaktif only when there are any; "Perlu dicek" is the phone's menipis and habis together. --}}
+                @continue(in_array($value, ['promo', 'nonaktif'], true) && ! $counts[$value] && $activeFilter !== $value)
+                @php
+                    $phoneOnly = $value === 'perlu' && $activeFilter !== 'perlu';
+                    $phoneLast = in_array($value, ['menipis', 'habis', 'promo', 'nonaktif'], true);
+                    $countClass = $value === 'perlu' ? '' : 'max-lg:hidden';
+                @endphp
+                <button type="button" wire:key="filter-{{ $value }}" wire:click="$set('filter', '{{ $value }}')" aria-pressed="{{ $activeFilter === $value ? 'true' : 'false' }}"
+                    class="tk-chip {{ $phoneOnly ? 'lg:hidden' : '' }} {{ $phoneLast ? 'max-lg:order-last' : '' }}">
+                    {{ $label }}<span class="{{ $countClass }}"> · {{ angka($counts[$value]) }}</span>
+                </button>
+            @endforeach
+        </div>
+
+        <a href="{{ route('exports.stock') }}" class="tk-btn tk-btn--ghost ml-auto max-lg:hidden"><x-icon.download class="ic-sm" />{{ __('Download Excel') }}</a>
     </div>
 
-    <x-product-search />
-
     @if ($products->isEmpty())
-        <p class="text-body text-fg-muted">{{ $search === '' ? __('No products yet.') : __('No product matches. Check the spelling, or scan its barcode.') }}</p>
+        <x-empty icon="package" :title="$search !== '' ? __('No product matches. Check the spelling, or scan its barcode.') : ($activeFilter === '' ? __('No products yet.') : __('No products match.'))" />
     @else
-        {{-- Stacked rows on phones, a real table from 1024 px. --}}
-        <table class="w-full bg-surface">
-            <thead class="sr-only lg:not-sr-only">
-                <tr class="bg-surface-muted text-left text-body-sm">
-                    <th scope="col" class="h-11 px-4">{{ __('Name') }}</th>
-                    <th scope="col" class="px-4">{{ __('Category') }}</th>
-                    <th scope="col" class="px-4 text-right">{{ __('Units and sell prices') }}</th>
-                    <th scope="col" class="px-4 text-right">{{ __('Stock') }}</th>
-                    <th scope="col" class="px-4">{{ __('Status') }}</th>
-                    <th scope="col" class="px-4"><span class="sr-only">{{ __('Actions') }}</span></th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-line">
-                @foreach ($products as $product)
-                    <tr wire:key="product-{{ $product->id }}" class="flex flex-wrap items-center gap-x-3 gap-y-1 p-4 lg:table-row lg:p-0">
-                        <td class="w-full text-label lg:h-11 lg:w-auto lg:px-4">{{ $product->name }}</td>
-                        <td class="text-body-sm text-fg-muted lg:px-4">{{ $product->category->name }}</td>
-                        <td class="w-full text-body-sm tabular-nums lg:w-auto lg:px-4 lg:text-right">
-                            @foreach ($product->units as $unit)
-                                <span class="block">
-                                    {{ $unit->name }}@if ($unit->factor > 1) ({{ angka($unit->factor) }} {{ $product->units->first()->name }})@endif
-                                    · {{ rupiah($unit->sell_price) }}
-                                </span>
-                            @endforeach
-                        </td>
-                        <td class="flex flex-wrap items-center gap-2 text-body-sm tabular-nums lg:table-cell lg:px-4 lg:text-right">
-                            <span><span class="lg:hidden">{{ __('Stock') }}: </span>{{ angka($product->stock_on_hand) }} {{ $product->units->first()->name }}</span>
-                            <x-low-stock-badge :product="$product" class="lg:ml-2" />
-                        </td>
-                        <td class="lg:px-4">
-                            @if ($product->deactivated_at)
-                                <span class="inline-flex items-center gap-1 rounded-sm bg-surface-muted px-2 py-0.5 text-body-sm text-fg">
-                                    <x-icon.info class="size-4" />{{ __('Inactive') }}
-                                </span>
-                            @else
-                                <span class="inline-flex items-center gap-1 rounded-sm bg-success-subtle px-2 py-0.5 text-body-sm text-success">
-                                    <x-icon.circle-check class="size-4" />{{ __('Active') }}
-                                </span>
-                            @endif
-                        </td>
-                        <td class="w-full pt-1 lg:w-auto lg:px-4 lg:py-1">
-                            <div class="flex gap-2 lg:justify-end">
-                                <button type="button" wire:click="edit({{ $product->id }})"
-                                    class="h-12 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted lg:h-10">
-                                    {{ __('Edit') }}
-                                </button>
-                                @if ($product->deactivated_at)
-                                    <button type="button" wire:click="activate({{ $product->id }})"
-                                        class="h-12 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted lg:h-10">
-                                        {{ __('Activate') }}
-                                    </button>
-                                @else
-                                    {{-- CAT-4: the label says what will happen. --}}
-                                    <button type="button" wire:click="confirmRemove({{ $product->id }})"
-                                        class="h-12 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted lg:h-10">
-                                        {{ $product->has_moves || $product->has_sales || $product->has_orders ? __('Deactivate') : __('Delete') }}
-                                    </button>
-                                @endif
-                            </div>
-                        </td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-
-        {{ $products->links('partials.pagination') }}
+        {{-- Stacked rows on phones, a real table from 1024 px. The name's button covers the whole row. --}}
+        <div class="tk-card overflow-hidden max-lg:-mx-4 max-lg:-mt-4 max-lg:rounded-none max-lg:border-x-0">
+            <div class="overflow-x-auto">
+                <table class="tk-table max-lg:block">
+                    <thead class="sr-only lg:not-sr-only">
+                        <tr>
+                            <th scope="col">{{ __('Product') }}</th>
+                            <th scope="col">{{ __('Unit') }}</th>
+                            <th scope="col" class="r">{{ __('Sell price') }}</th>
+                            <th scope="col" class="r">{{ __('Cost') }}</th>
+                            <th scope="col" class="r">{{ __('Margin') }}</th>
+                            <th scope="col" class="r">{{ __('Stock') }}</th>
+                            <th scope="col" class="r">{{ __('Sold/week') }}</th>
+                            <th scope="col"><span class="sr-only">{{ __('Open') }}</span></th>
+                        </tr>
+                    </thead>
+                    <tbody class="max-lg:block">
+                        @foreach ($products as $product)
+                            @php
+                                $base = $product->units->first();
+                                $barcode = $product->units->firstWhere('barcode', '!=', null)?->barcode;
+                                // The base unit's margin; when a unit is below the minimum, that unit's.
+                                $flag = $flagged[$product->id][0] ?? null;
+                                $margin = $flag ? \App\Support\MarginGuard::percent($flag['margin_bp'])
+                                    : ($base->sell_price > 0 ? \App\Support\MarginGuard::percent(\App\Support\MarginGuard::marginBp($base->sell_price, $product->cost_price)) : '—');
+                                if ($flag && $flag['unit'] !== $base->name) {
+                                    $margin = $flag['unit'].' '.$margin;
+                                }
+                                $onHand = angka($product->stock_on_hand).' '.$base->name;
+                            @endphp
+                            <tr wire:key="product-{{ $product->id }}" class="relative flex items-center gap-3 px-4 py-3 max-lg:border-b max-lg:border-line lg:table-row lg:p-0">
+                                <td class="min-w-0 flex-1 max-lg:border-0 max-lg:p-0">
+                                    <button type="button" wire:click="edit({{ $product->id }})" class="cursor-pointer text-left font-semibold after:absolute after:inset-0">{{ $product->name }}</button>
+                                    @if ($product->deactivated_at)
+                                        <span class="tk-badge tk-badge--neutral">{{ __('Inactive') }}</span>
+                                    @endif
+                                    <span class="hidden text-[13px] text-fg-muted lg:block">{{ $product->category->name }}@if ($barcode) · {{ $barcode }}@endif</span>
+                                    <span class="block text-body-sm text-fg-muted lg:hidden">{{ rupiah($base->sell_price) }} · {{ __('margin :percent', ['percent' => $margin]) }}@if ($flag) · {{ __('Low margin') }}@endif</span>
+                                </td>
+                                <td class="hidden text-fg-muted lg:table-cell">{{ $product->units->map(fn ($unit) => $unit->factor > 1 ? $unit->name.' '.angka($unit->factor) : $unit->name)->implode(' · ') }}</td>
+                                <td class="r hidden whitespace-nowrap lg:table-cell"><span class="text-money-sm">{{ rupiah($base->sell_price) }}</span></td>
+                                <td class="r hidden whitespace-nowrap text-fg-muted lg:table-cell">{{ rupiah($product->cost_price) }}</td>
+                                <td class="r hidden whitespace-nowrap lg:table-cell">
+                                    @if ($flag)
+                                        <span class="tk-badge tk-badge--warning"><x-icon.trending-down class="ic-xs" />{{ $margin }}<span class="sr-only">{{ __('Low margin') }}</span></span>
+                                    @else
+                                        {{ $margin }}
+                                    @endif
+                                </td>
+                                <td class="r whitespace-nowrap max-lg:border-0 max-lg:p-0">
+                                    {{-- STK-5: the badge carries the word. --}}
+                                    @if ($product->stock_on_hand <= 0)
+                                        <span class="tk-badge tk-badge--danger"><x-icon.circle-x class="ic-xs" />{{ __('Out of stock') }}</span>
+                                    @elseif ($product->stock_on_hand <= $product->low_stock_threshold)
+                                        <span class="tk-badge tk-badge--warning"><x-icon.triangle-alert class="ic-xs" />{{ __('Running low') }} · {{ $onHand }}</span>
+                                    @else
+                                        <span class="max-lg:font-bold">{{ $onHand }}</span>
+                                    @endif
+                                </td>
+                                <td class="r hidden lg:table-cell">{{ angka($weekly[$product->id] ?? 0) }}</td>
+                                <td class="r max-lg:border-0 max-lg:p-0"><x-icon.chevron-right class="ic-sm inline text-fg-muted lg:text-fg" /></td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3 text-body-sm">
+                <span class="text-fg-muted">{{ __(':from–:to of :total products', ['from' => angka($products->firstItem()), 'to' => angka($products->lastItem()), 'total' => angka($products->total())]) }}</span>
+                {{ $products->links('partials.pagination') }}
+            </div>
+        </div>
     @endif
+
+    <a href="{{ route('exports.stock') }}" class="tk-btn tk-btn--secondary lg:hidden"><x-icon.download class="ic-sm" />{{ __('Download Excel') }}</a>
 
     {{-- Create or edit: a full-screen view on phones, a 480 px panel on the right from 1024 px. --}}
     @if ($showForm)
@@ -206,7 +234,13 @@
             </div>
 
             <div class="shrink-0 border-t border-line bg-surface pb-safe shadow-sheet">
-                <div class="flex h-20 items-center px-4">
+                <div class="flex h-20 items-center gap-2 px-4">
+                    @if ($editing?->deactivated_at)
+                        <button type="button" wire:click="activate({{ $editing->id }})" class="tk-btn tk-btn--secondary">{{ __('Activate') }}</button>
+                    @elseif ($editing)
+                        {{-- CAT-4: the label says what will happen. --}}
+                        <button type="button" wire:click="confirmRemove({{ $editing->id }})" class="tk-btn tk-btn--ghost text-danger">{{ $used ? __('Deactivate') : __('Delete') }}</button>
+                    @endif
                     <button type="submit" class="h-12 w-full rounded-md bg-primary px-4 text-label text-on-primary active:bg-primary-strong">
                         {{ __('Save') }}
                     </button>

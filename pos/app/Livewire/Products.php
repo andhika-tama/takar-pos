@@ -7,13 +7,19 @@ use App\Models\Category;
 use App\Models\PriceChange;
 use App\Models\Product;
 use App\Models\ProductUnit;
+use App\Models\ShopSetting;
 use App\Models\Supplier;
+use App\Support\MarginGuard;
+use App\Support\RecentSales;
+use App\Support\StockFilter;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -29,6 +35,10 @@ class Products extends Component
     private const MAX_PRICE = 1_000_000_000;
 
     public const MAX_TIERS = 5;
+
+    /** D8: one of StockFilter::FILTERS; anything else shows every active product. Untyped: it comes from the address. */
+    #[Url]
+    public $filter = '';
 
     public string $name = '';
 
@@ -65,15 +75,22 @@ class Products extends Component
         $this->resetPage();
     }
 
+    public function updatingFilter(): void
+    {
+        $this->resetPage();
+    }
+
     public function scanned(string $code): void
     {
+        // A filter must not hide the product just scanned.
+        $this->filter = '';
         $this->resetPage();
         $this->scannedUnit($code);
     }
 
     public function create(): void
     {
-        $this->cancel();
+        $this->close();
         $this->units = [$this->newUnit('pcs', 1)];
         $this->showForm = true;
     }
@@ -82,7 +99,7 @@ class Products extends Component
     {
         $product = Product::findOrFail($id);
 
-        $this->cancel();
+        $this->close();
         $this->fill($product->only('name', 'category_id', 'cost_price', 'low_stock_threshold'));
         $this->supplier_id = $product->supplier_id ?? '';
         $this->units = $product->units()->whereNull('deactivated_at')->orderBy('factor')->get()
@@ -188,13 +205,25 @@ class Products extends Component
             $product->update(['purchase_unit_id' => $purchase === 1 ? null : $kept[$purchase]]);
         });
 
-        $this->cancel();
+        $this->close();
     }
 
-    /** Closes the form; the list keeps its search and page. */
+    /** Back out of the confirmation when one is open, so the form keeps its edits; otherwise out of the form. */
     public function cancel(): void
     {
-        $this->resetExcept('search', 'paginators');
+        if ($this->confirmingId) {
+            $this->confirmingId = null;
+
+            return;
+        }
+
+        $this->close();
+    }
+
+    /** Closes the form; the list keeps its search, filter and page. */
+    private function close(): void
+    {
+        $this->resetExcept('search', 'filter', 'paginators');
         $this->resetValidation();
     }
 
@@ -207,7 +236,7 @@ class Products extends Component
     public function remove(int $id): void
     {
         $product = Product::findOrFail($id);
-        $this->cancel();
+        $this->close();
 
         if ($product->hasHistory()) {
             $product->forceFill(['deactivated_at' => now()])->save();
@@ -223,7 +252,7 @@ class Products extends Component
         });
 
         // The last row of the last page is gone: show the new last page, not an empty one.
-        $last = Product::search((string) $this->search)->paginate(25)->lastPage();
+        $last = $this->listQuery()->paginate(25)->lastPage();
         if ($this->getPage() > $last) {
             $this->setPage($last);
         }
@@ -236,15 +265,38 @@ class Products extends Component
 
     public function render(): View
     {
+        $products = $this->listQuery()->with('category:id,name')
+            ->with(['units' => fn ($query) => $query->whereNull('deactivated_at')->orderBy('factor')])
+            ->paginate(25);
+        $minimum = ShopSetting::current()->min_margin_bp;
+
         return view('livewire.products', [
-            'products' => Product::with('category:id,name')
-                ->withExists(['stockMovements as has_moves', 'saleItems as has_sales', 'supplierOrderItems as has_orders'])
-                ->with(['units' => fn ($query) => $query->whereNull('deactivated_at')->orderBy('factor')])
-                ->search((string) $this->search)->orderBy('name')->paginate(25),
+            'products' => $products,
+            'activeFilter' => $this->activeFilter(),
+            'counts' => collect(StockFilter::FILTERS)->mapWithKeys(fn (string $filter) => [$filter => StockFilter::for($filter)->count()])->all(),
+            'stockValue' => StockFilter::value(),
+            'weekly' => RecentSales::perWeek($products->modelKeys()),
+            'flagged' => $products->getCollection()->mapWithKeys(fn (Product $product) => [$product->id => MarginGuard::check($product, $minimum)])->all(),
             'categories' => Category::orderBy('name')->get(),
             'suppliers' => Supplier::orderBy('name')->get(),
+            'editing' => $editing = $this->editingId ? Product::findOrFail($this->editingId) : null,
+            'used' => $editing?->hasHistory() ?? false,
             'confirming' => $this->confirmingId ? Product::findOrFail($this->confirmingId) : null,
         ])->title(__('Products'));
+    }
+
+    private function activeFilter(): string
+    {
+        return in_array($this->filter, StockFilter::FILTERS, true) ? $this->filter : '';
+    }
+
+    /** The list's products, by name. CAT-6: without a filter, a search or scan also finds an inactive product. */
+    private function listQuery(): Builder
+    {
+        $filter = $this->activeFilter();
+        $query = $filter === '' && trim((string) $this->search) !== '' ? Product::query() : StockFilter::for($filter);
+
+        return $query->search((string) $this->search)->orderBy('name');
     }
 
     /**

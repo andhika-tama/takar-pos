@@ -219,6 +219,7 @@ class CatalogTest extends TestCase
 
         $this->actingAs($this->owner);
         Livewire::test(Products::class)
+            ->call('edit', $product->id)
             ->assertSeeHtml('wire:click="confirmRemove('.$product->id.')"')
             ->call('confirmRemove', $product->id)
             ->assertSee(__('Delete :name?', ['name' => 'Kopi Kapal Api']))
@@ -239,6 +240,8 @@ class CatalogTest extends TestCase
 
         $this->actingAs($this->owner);
         Livewire::test(Products::class)
+            ->set('filter', 'nonaktif')
+            ->call('edit', $product->id)
             ->assertSeeText(__('Activate'))
             ->call('activate', $product->id);
 

@@ -285,12 +285,12 @@ class StockLedgerTest extends TestCase
         $product = Product::factory()->create(['low_stock_threshold' => 5]);
         app(AdjustStock::class)->handle($product, 5, 'Stok awal', $this->owner);
 
-        Livewire::test(Products::class)->assertSee(__('Low stock'));
+        Livewire::test(Products::class)->assertSee(__('Running low').' · 5 ');
         Livewire::test(Movements::class)->set('product_id', $product->id)->assertSee(__('Low stock'));
 
         app(AdjustStock::class)->handle($product, 1, 'Ketemu di gudang', $this->owner);
 
-        Livewire::test(Products::class)->assertDontSee(__('Low stock'));
+        Livewire::test(Products::class)->assertDontSee(__('Running low').' · 6 ');
         Livewire::test(Movements::class)->set('product_id', $product->id)->assertDontSee(__('Low stock'));
     }
 
@@ -301,6 +301,7 @@ class StockLedgerTest extends TestCase
         $this->assertTrue($product->hasHistory());
 
         Livewire::test(Products::class)
+            ->call('edit', $product->id)
             ->assertSeeText(__('Deactivate'))
             ->assertDontSeeText(__('Delete'))
             ->call('confirmRemove', $product->id)

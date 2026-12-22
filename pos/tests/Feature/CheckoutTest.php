@@ -233,6 +233,7 @@ class CheckoutTest extends TestCase
 
         $this->actingAs($this->owner);
         Livewire::test(Products::class)
+            ->call('edit', $product->id)
             ->assertSeeText(__('Deactivate'))
             ->assertDontSeeText(__('Delete'))
             ->call('confirmRemove', $product->id)

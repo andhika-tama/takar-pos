@@ -720,5 +720,12 @@
     "In the merchant app": "Di aplikasi merchant",
     "Locked by :name, :time.": "Dikunci oleh :name, :time.",
     "Send summary to the Owner": "Kirim ringkasan ke pemilik",
-    "Continue selling": "Kembali berjualan"
+    "Continue selling": "Kembali berjualan",
+    ":count active products · stock value (cost) :amount": ":count produk aktif · nilai stok (modal) :amount",
+    "Needs a look": "Perlu dicek",
+    "Running low": "Menipis",
+    "Search name, barcode, category": "Cari nama, barcode, kategori",
+    "Sold/week": "Laku/minggu",
+    "margin :percent": "margin :percent",
+    ":from–:to of :total products": ":from–:to dari :total produk"
 }
