@@ -34,6 +34,7 @@ class ExportController extends Controller
             ->where('s.sold_at', '>=', $from->toIso8601String())
             ->where('s.sold_at', '<', $to->addDay()->toIso8601String())
             ->when(ctype_digit((string) $request->query('cashier')), fn ($query) => $query->where('s.cashier_id', (int) $request->query('cashier')))
+            ->when(in_array($request->query('method'), ['tunai', 'qris'], true), fn ($query) => $query->where('p.method', $request->query('method')))
             ->selectRaw('s.id AS sale_id, s.sold_at, u.name AS cashier, p.method, i.product_name, i.unit_name, i.unit_factor, i.quantity,
                 i.unit_price, i.item_discount, i.transaction_discount_share, i.net_total, i.tax_share, i.unit_cost,
                 COALESCE(r.quantity, 0) AS returned, COALESCE(r.refund, 0) AS refund,

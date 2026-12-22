@@ -678,5 +678,18 @@
     "Best sellers today": "Terlaris hari ini",
     "by omzet": "menurut omzet",
     "See the report": "Lihat laporan",
-    "No sales today yet.": "Belum ada penjualan hari ini."
+    "No sales today yet.": "Belum ada penjualan hari ini.",
+    ":range: :count transactions · :amount net": ":range: :count transaksi · :amount bersih",
+    ":count transactions": ":count transaksi",
+    "Filter": "Saring",
+    "All dates": "Semua tanggal",
+    ":count items": ":count barang",
+    "offline": "offline",
+    "Made offline": "Dibuat offline",
+    "No.": "No.",
+    "Open": "Buka",
+    "Completed": "Selesai",
+    "= made offline, sent later": "= dibuat offline, dikirim belakangan",
+    ":from–:to of :total": ":from–:to dari :total",
+    "Paid by": "Bayar"
 }

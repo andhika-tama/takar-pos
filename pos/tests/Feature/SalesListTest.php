@@ -211,6 +211,42 @@ class SalesListTest extends TestCase
         $this->assertSame(1, $sale->corrections()->count());
     }
 
+    private function voidedAndReturned(): array
+    {
+        $kept = $this->sale(); // 3000
+        $returned = $this->sale(); // 3000, one back
+        $voided = $this->sale();
+        $qris = $this->sell($this->kasir, [[$this->product->baseUnit()->refresh(), 2]], ['payment' => ['method' => 'qris', 'confirmed' => true]]);
+        app(CorrectSale::class)->return($returned, [['sale_item_id' => $returned->items->first()->id, 'quantity' => 1]], 'Rusak', $this->owner);
+        app(CorrectSale::class)->void($voided, 'Salah input', $this->owner);
+
+        return compact('kept', 'returned', 'voided', 'qris');
+    }
+
+    public function test_the_summary_counts_sales_not_voided_and_omzet_net_of_returns_without_tax(): void
+    {
+        ShopSetting::current()->update(['tax_enabled' => true, 'tax_rate_bp' => 1100]);
+        $this->voidedAndReturned(); // net 3000 + 2000 + 2000
+
+        $list = Livewire::actingAs($this->owner)->test(Index::class)
+            ->assertViewHas('summary', ['count' => 3, 'omzet' => 7000]);
+        $list->set('method', 'qris')->assertViewHas('summary', ['count' => 1, 'omzet' => 2000]);
+        $list->set('method', 'tunai')->assertViewHas('summary', ['count' => 2, 'omzet' => 5000]);
+        $list->set('method', 'transfer')->assertViewHas('summary', ['count' => 3, 'omzet' => 7000]); // any other value is ignored
+        $list->set('cashier', $this->owner->id)->assertViewHas('summary', ['count' => 0, 'omzet' => 0]);
+    }
+
+    public function test_list_filters_by_payment_and_shows_what_is_left_of_a_returned_sale(): void
+    {
+        ['kept' => $kept, 'returned' => $returned, 'qris' => $qris] = $this->voidedAndReturned();
+
+        $list = Livewire::actingAs($this->owner)->test(Index::class)
+            ->assertSee(rupiah(2000)) // returned: 3000 - 1000
+            ->set('method', 'qris')->assertSee($qris->number)->assertDontSee($kept->number)->assertDontSee($returned->number)
+            ->assertSee(route('exports.sales', ['from' => now('Asia/Jakarta')->toDateString(), 'to' => now('Asia/Jakarta')->toDateString(), 'cashier' => '', 'method' => 'qris']));
+        $list->set('method', 'tunai')->assertSee($kept->number)->assertDontSee($qris->number);
+    }
+
     private function soldAt(Sale $sale, string $utc): void
     {
         DB::statement('ALTER TABLE sales DISABLE TRIGGER USER');

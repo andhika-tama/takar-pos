@@ -99,6 +99,22 @@ class ExportTest extends TestCase
         $this->assertSame([$voided->number, 'Dibatalkan', 2, 2000], [$rows[2]['Nomor'], $rows[2]['Status'], $rows[2]['Jumlah diretur'], $rows[2]['Pengembalian']]);
     }
 
+    public function test_sales_export_filters_by_payment_and_ignores_other_values(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-10 10:00', 'Asia/Jakarta'));
+        $p = $this->product('Teh', 1000);
+        $cash = $this->sell($this->kasir, [[$p->baseUnit()->refresh(), 1]]);
+        $qris = $this->sell($this->kasir, [[$p->baseUnit()->refresh(), 2]], ['payment' => ['method' => 'qris', 'confirmed' => true]]);
+        app(CorrectSale::class)->void($cash, 'Salah', $this->owner);
+        app(CorrectSale::class)->return($qris, [['sale_item_id' => $qris->items()->first()->id, 'quantity' => 1]], 'Rusak', $this->owner);
+        $url = '/exports/sales?from=2026-11-10&to=2026-11-10';
+
+        $this->assertSame([$qris->number], array_column($this->rows($url.'&method=qris'), 'Nomor'));
+        $this->assertSame([$cash->number], array_column($this->rows($url.'&method=tunai'), 'Nomor'));
+        $this->assertCount(2, $this->rows($url.'&method=transfer'));
+        $this->assertCount(2, $this->rows($url.'&method[]=qris'));
+    }
+
     public function test_sales_range_edges_use_the_shop_zone_and_the_cashier_filter(): void
     {
         $p = $this->product('Teh', 1000);
