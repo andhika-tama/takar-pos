@@ -27,6 +27,9 @@ class StockCount extends Component
     /** The category to start a count for; empty is the whole shop. */
     public $categoryId = '';
 
+    /** The product whose line shows the stepper; none chosen means the one counted last. Only compared, never trusted. */
+    public $current = null;
+
     /** 'finish' or 'discard' while a confirm sheet is open. */
     #[Locked]
     public ?string $confirming = null;
@@ -61,6 +64,7 @@ class StockCount extends Component
 
         $current = $count->lines()->where('product_id', $unit->product_id)->value('counted') ?? 0;
         $recordCount->handle($count, $unit->product, $current + $unit->factor);
+        $this->current = $unit->product_id;
         $this->search = '';
     }
 
@@ -72,6 +76,19 @@ class StockCount extends Component
 
         Validator::make(['quantity' => $quantity], ['quantity' => ['required', 'integer', 'min:0', 'max:1000000']], [], ['quantity' => __('Quantity')])->validate();
         $recordCount->handle($count, $product, (int) $quantity);
+        $this->current = $product->id;
+    }
+
+    /** The stepper: one more or one less than the stored count, so quick taps all count. */
+    public function step(int $productId, int $delta, RecordCount $recordCount): void
+    {
+        $count = $this->openCount();
+        abort_unless($count, 404);
+        $product = Product::findOrFail($productId);
+
+        $counted = (int) $count->lines()->where('product_id', $product->id)->value('counted');
+        $recordCount->handle($count, $product, max(0, $counted + ($delta <=> 0)));
+        $this->current = $product->id;
     }
 
     public function confirmFinish(): void
@@ -124,19 +141,22 @@ class StockCount extends Component
             ? $count->lines()->with(['product:id,name,stock_on_hand', 'product.units' => fn ($q) => $q->where('factor', 1)])->orderByDesc('counted_at')->orderByDesc('id')->get()
             : collect();
 
-        $found = collect();
-        if ($count && trim((string) $this->search) !== '') {
-            $found = Product::query()->whereNull('deactivated_at')
-                ->when($count->category_id, fn ($q) => $q->where('category_id', $count->category_id))
-                ->whereNotIn('id', $lines->pluck('product_id'))
-                ->search((string) $this->search)->orderBy('name')->limit(8)
-                ->with(['units' => fn ($q) => $q->where('factor', 1)])->get();
-        }
+        // Below the counted lines: the products still to count, or those the search finds among them.
+        // shortcut: only the first 30 by name are listed, the search finds the rest; page them if the Owner asks.
+        $inScope = $count ? Product::query()->whereNull('deactivated_at')->when($count->category_id, fn ($q) => $q->where('category_id', $count->category_id)) : null;
+        $searching = trim((string) $this->search) !== '';
+        $found = $count
+            ? (clone $inScope)->whereNotIn('id', $lines->pluck('product_id'))
+                ->search((string) $this->search)->orderBy('name')->limit($searching ? 8 : 30)
+                ->with(['units' => fn ($q) => $q->where('factor', 1)])->get()
+            : collect();
 
         return view('livewire.stock-count', [
             'count' => $count,
             'lines' => $lines,
             'found' => $found,
+            'total' => $inScope?->count() ?? 0,
+            'differences' => $lines->filter(fn ($line) => $line->difference() !== 0)->count(),
             'categories' => $count ? collect() : Category::orderBy('name')->get(['id', 'name']),
             // What finishing would do now, shown in the summary sheet; FinishCount decides again under lock.
             'summary' => $this->confirming === 'finish' ? $lines->map(function ($line) {

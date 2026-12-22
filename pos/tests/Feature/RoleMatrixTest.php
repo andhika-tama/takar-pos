@@ -89,7 +89,7 @@ class RoleMatrixTest extends TestCase
         '/settings' => [Settings::class, ['save']],
         '/stock/receipts' => [Receipts::class, ['create', 'addLine', 'removeLine', 'save', 'cancel']],
         '/stock/adjustments' => [Adjustments::class, ['create', 'save', 'cancel']],
-        '/stock/counts' => [StockCount::class, ['start', 'scanned', 'setCount', 'confirmFinish', 'finish', 'confirmDiscard', 'discard', 'cancel']],
+        '/stock/counts' => [StockCount::class, ['start', 'scanned', 'setCount', 'step', 'confirmFinish', 'finish', 'confirmDiscard', 'discard', 'cancel']],
         '/stock/gaps' => [StockGaps::class, ['close', 'previousPage', 'nextPage', 'gotoPage']],
         '/stock/movements' => [Movements::class, ['previousPage', 'nextPage', 'gotoPage']],
         '/reports/omzet' => [Omzet::class, []], // the year picker is a property update; OmzetReportTest covers it

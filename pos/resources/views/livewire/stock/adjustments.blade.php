@@ -19,11 +19,10 @@
                 @endforeach
             </x-select>
             @if ($selected)
-                @php($large = $selected->units->last())
                 <p class="text-[15px]">
                     {{ __('On hand now: :count :unit', ['count' => angka($selected->stock_on_hand), 'unit' => $unitName]) }}
-                    @if ($large->factor > 1 && $selected->stock_on_hand >= $large->factor)
-                        ({{ angka(intdiv($selected->stock_on_hand, $large->factor)) }} {{ $large->name }}@if ($selected->stock_on_hand % $large->factor) + {{ angka($selected->stock_on_hand % $large->factor) }} {{ $unitName }}@endif)
+                    @if ($breakdown = $selected->inUnits($selected->stock_on_hand))
+                        ({{ $breakdown }})
                     @endif
                 </p>
             @endif

@@ -1,33 +1,41 @@
-<div class="flex flex-col gap-6">
+<div class="flex flex-col gap-4">
     <x-page-head :title="__('Stock')" />
 
-    <p class="text-body text-fg-muted">{{ __('An offline sale sold more than was on hand. Stock stopped at zero. Count the shelf and enter the real stock to close the gap.') }}</p>
+    <x-banner>{{ __('An offline sale sold more than the recorded stock, so stock stopped at zero.') }} <b>{{ __('Count the goods on the shelf') }}</b> {{ __('and enter the real number to close the gap.') }}</x-banner>
 
     @if ($open->isEmpty())
         <p class="flex items-start gap-2 rounded-md bg-surface-muted p-3 text-body text-fg">
             <x-icon.circle-check class="mt-0.5 size-5 shrink-0" />{{ __('No open stock gaps.') }}
         </p>
     @else
-        <ul class="flex flex-col gap-3">
+        <ul class="flex flex-col gap-4">
             @foreach ($open as $gap)
                 @php($unit = $gap->product->units->first()->name)
-                <li wire:key="gap-{{ $gap->id }}" class="flex flex-col gap-3 rounded-lg bg-surface p-4">
-                    <div class="flex flex-col gap-1">
-                        <p class="text-label">{{ $gap->product->name }}</p>
-                        <p class="flex items-start gap-1 text-body text-warning tabular-nums">
-                            <x-icon.triangle-alert class="mt-0.5 size-5 shrink-0" />{{ __('Short by :count :unit', ['count' => angka($gap->quantity_short), 'unit' => $unit]) }}
-                        </p>
-                        <p class="text-body-sm text-fg-muted tabular-nums">
-                            <a href="{{ route('sales.show', $gap->sale_id) }}" class="inline-flex min-h-11 items-center text-primary underline underline-offset-4">{{ $gap->sale->number }}</a>
-                            · {{ $gap->device->label }} · {{ waktu($gap->created_at, $timeZone) }}
-                        </p>
-                        <p class="text-body-sm text-fg-muted tabular-nums">{{ __('On hand now: :count :unit', ['count' => angka($gap->product->stock_on_hand), 'unit' => $unit]) }}</p>
+                <li wire:key="gap-{{ $gap->id }}" class="tk-card overflow-hidden">
+                    <div class="flex flex-wrap items-center gap-4 px-5 py-4">
+                        <span class="tk-attn__icon tk-attn__icon--warning"><x-icon.triangle-alert class="ic-sm" /></span>
+                        <div class="min-w-55 flex-1">
+                            <h2 class="tk-card__title">{{ $gap->product->name }}</h2>
+                            <p class="text-body-sm text-fg-muted">
+                                {{ __('From offline sale') }}
+                                <a href="{{ route('sales.show', $gap->sale_id) }}" class="inline-flex min-h-11 items-center text-primary underline underline-offset-4">{{ $gap->sale->number }}</a>
+                                · {{ $gap->device->label }} · {{ waktu($gap->created_at, $timeZone) }}
+                            </p>
+                        </div>
+                        <div class="sm:text-right">
+                            <p class="font-bold text-warning">{{ __('Short by :count :unit', ['count' => angka($gap->quantity_short), 'unit' => $unit]) }}</p>
+                            <p class="text-body-sm text-fg-muted">{{ __('On hand now: :count :unit', ['count' => angka($gap->product->stock_on_hand), 'unit' => $unit]) }}</p>
+                        </div>
                     </div>
 
-                    <form wire:submit="close({{ $gap->id }})" class="flex flex-col gap-3 border-t border-line pt-3">
-                        <x-field :name="'counted.'.$gap->id" :label="__('Counted stock, in :unit', ['unit' => $unit])" wire:model="counted.{{ $gap->id }}" inputmode="numeric" autocomplete="off" />
-                        <x-field :name="'reasons.'.$gap->id" :label="__('Reason')" wire:model="reasons.{{ $gap->id }}" autocomplete="off" />
-                        <button type="submit" class="h-12 self-start rounded-md bg-primary px-4 text-label text-on-primary active:bg-primary-strong">{{ __('Close gap') }}</button>
+                    <form wire:submit="close({{ $gap->id }})" class="flex flex-col gap-3 border-t border-line bg-canvas px-5 pt-3.5 pb-4.5 lg:flex-row lg:items-end">
+                        <div class="lg:w-55">
+                            <x-field :name="'counted.'.$gap->id" :label="__('Counted stock, in :unit', ['unit' => $unit])" wire:model="counted.{{ $gap->id }}" :placeholder="__('count on the shelf')" inputmode="numeric" autocomplete="off" />
+                        </div>
+                        <div class="min-w-0 lg:flex-1">
+                            <x-field :name="'reasons.'.$gap->id" :label="__('Reason')" wire:model="reasons.{{ $gap->id }}" :placeholder="__('e.g. old stock was never recorded')" autocomplete="off" />
+                        </div>
+                        <button type="submit" class="tk-btn tk-btn--primary">{{ __('Close gap') }}</button>
                     </form>
                 </li>
             @endforeach
@@ -35,22 +43,37 @@
     @endif
 
     @if ($closed->isNotEmpty())
-        <section class="flex flex-col gap-3">
-            <h2 class="text-title">{{ __('Closed gaps') }}</h2>
-            <ul class="divide-y divide-line bg-surface">
-                @foreach ($closed as $gap)
-                    <li wire:key="closed-{{ $gap->id }}" class="flex flex-col gap-1 px-4 py-3">
-                        <p class="text-label">{{ $gap->product->name }}</p>
-                        <p class="text-body tabular-nums">{{ __('Short by :count :unit', ['count' => angka($gap->quantity_short), 'unit' => $gap->product->units->first()->name]) }} · {{ __('Counted: :count', ['count' => angka($gap->counted_stock)]) }}</p>
-                        <p class="text-body-sm text-fg-muted tabular-nums">
-                            <a href="{{ route('sales.show', $gap->sale_id) }}" class="inline-flex min-h-11 items-center text-primary underline underline-offset-4">{{ $gap->sale->number }}</a>
-                            · {{ $gap->device->label }}
-                        </p>
-                        <p class="text-body-sm text-fg-muted tabular-nums">{{ __('Closed by :name, :time.', ['name' => $gap->closedBy->name, 'time' => waktu($gap->closed_at, $timeZone)]) }}</p>
-                    </li>
-                @endforeach
-            </ul>
-            {{ $closed->links('partials.pagination') }}
+        <section class="tk-card overflow-hidden">
+            <div class="tk-card__head"><h2 class="tk-card__title">{{ __('Closed gaps') }}</h2></div>
+            <table class="tk-table max-lg:block">
+                <thead class="max-lg:hidden">
+                    <tr>
+                        <th scope="col">{{ __('Product') }}</th>
+                        <th scope="col">{{ __('Closed') }}</th>
+                        <th scope="col">{{ __('Counted stock') }}</th>
+                        <th scope="col">{{ __('By') }}</th>
+                    </tr>
+                </thead>
+                <tbody class="max-lg:block">
+                    @foreach ($closed as $gap)
+                        @php($unit = $gap->product->units->first()->name)
+                        <tr wire:key="closed-{{ $gap->id }}" class="max-lg:grid max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:gap-x-3 max-lg:border-t max-lg:border-line max-lg:px-5 max-lg:py-2.5 *:max-lg:border-0 *:max-lg:p-0">
+                            <td class="max-lg:col-span-2">
+                                <span class="block font-semibold">{{ $gap->product->name }}</span>
+                                <span class="text-body-sm text-fg-muted">
+                                    {{ __('Short by :count :unit', ['count' => angka($gap->quantity_short), 'unit' => $unit]) }} ·
+                                    <a href="{{ route('sales.show', $gap->sale_id) }}" class="inline-flex min-h-11 items-center text-primary underline underline-offset-4">{{ $gap->sale->number }}</a>
+                                    · {{ $gap->device->label }}
+                                </span>
+                            </td>
+                            <td class="max-lg:text-body-sm max-lg:text-fg-muted">{{ waktu($gap->closed_at, $timeZone) }}</td>
+                            <td class="max-lg:text-right">{{ angka($gap->counted_stock) }} {{ $unit }}</td>
+                            <td class="max-lg:text-body-sm max-lg:text-fg-muted">{{ $gap->closedBy->name }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
         </section>
+        {{ $closed->links('partials.pagination') }}
     @endif
 </div>

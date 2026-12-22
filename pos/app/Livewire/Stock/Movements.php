@@ -5,6 +5,7 @@ namespace App\Livewire\Stock;
 use App\Livewire\Concerns\PicksProducts;
 use App\Models\Product;
 use App\Models\ShopSetting;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use Livewire\Attributes\Url;
@@ -19,12 +20,23 @@ class Movements extends Component
     #[Url(as: 'product')]
     public $product_id = '';
 
+    /** D12: one movement type, or all of them. */
+    #[Url]
+    public $type = '';
+
+    public const TYPES = ['sale', 'purchase', 'adjustment', 'return', 'sync_gap'];
+
     public function boot(): void
     {
         Gate::authorize('owner');
     }
 
     public function updatedProductId(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedType(): void
     {
         $this->resetPage();
     }
@@ -40,16 +52,23 @@ class Movements extends Component
 
     public function render(): View
     {
-        $product = Product::with(['units' => fn ($query) => $query->where('factor', 1)])->find((int) $this->product_id);
-        $movements = $product?->stockMovements()->with('user:id,name')->latest('id')->paginate(20);
+        $product = Product::with(['units' => fn ($query) => $query->orderBy('factor')])->find((int) $this->product_id);
+        $zone = ShopSetting::current()->time_zone;
+        $movements = $in = $out = null;
 
-        if ($movements?->isNotEmpty()) {
-            // On-hand after the newest row on this page = on-hand now minus every newer movement.
-            $after = $product->stock_on_hand - (int) $product->stockMovements()->where('id', '>', $movements->first()->id)->sum('quantity');
-            foreach ($movements as $movement) {
-                $movement->stock_after = $after;
-                $after -= $movement->quantity;
-            }
+        if ($product) {
+            // On-hand after a row = on-hand now minus every newer movement, of any type, so a filter cannot change it.
+            $movements = $product->stockMovements()->with('user:id,name')
+                ->when(in_array($this->type, self::TYPES, true), fn ($query) => $query->where('type', $this->type))
+                ->select('stock_movements.*')
+                ->selectRaw('? - coalesce((select sum(newer.quantity) from stock_movements newer where newer.product_id = stock_movements.product_id and newer.id > stock_movements.id), 0) as stock_after', [$product->stock_on_hand])
+                ->latest('id')->paginate(20);
+
+            // D12: the last 30 shop days, today included.
+            $month = $product->stockMovements()->where('created_at', '>=', CarbonImmutable::now($zone)->startOfDay()->subDays(29)->utc())
+                ->selectRaw('coalesce(sum(quantity) filter (where quantity > 0), 0) as came, coalesce(-sum(quantity) filter (where quantity < 0), 0) as went')
+                ->toBase()->first();
+            [$in, $out] = [(int) $month->came, (int) $month->went];
         }
 
         return view('livewire.stock.movements', [
@@ -57,7 +76,9 @@ class Movements extends Component
             'capped' => $products->count() >= self::PRODUCT_OPTIONS,
             'product' => $product,
             'movements' => $movements,
-            'timeZone' => ShopSetting::current()->time_zone,
+            'in' => $in,
+            'out' => $out,
+            'timeZone' => $zone,
         ])->title(__('Stock history'));
     }
 }

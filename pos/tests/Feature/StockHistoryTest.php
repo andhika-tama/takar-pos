@@ -1,0 +1,96 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Actions\AdjustStock;
+use App\Actions\CorrectSale;
+use App\Actions\ReceiveStock;
+use App\Livewire\Stock\Movements;
+use App\Livewire\StockCount as StockCountPage;
+use App\Models\Category;
+use App\Models\Product;
+use App\Models\ProductUnit;
+use App\Models\StockCount;
+use App\Models\Supplier;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\Concerns\SellsProducts;
+use Tests\TestCase;
+
+/** REDESIGN.md 7.5, D12: the stock history's 30 days and type filter; the stok opname's progress and stepper. */
+class StockHistoryTest extends TestCase
+{
+    use RefreshDatabase, SellsProducts;
+
+    private User $owner;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->owner = User::factory()->owner()->create();
+        $this->actingAs($this->owner);
+    }
+
+    /** 100 in, long ago; then 40 in, 5 and 3 sold, the 3 voided, 2 of the 5 returned, 4 adjusted away. */
+    private function history(): Product
+    {
+        $product = Product::factory()->create(['cost_price' => 500]);
+        $dus = ProductUnit::factory()->for($product)->create(['name' => 'dus', 'factor' => 40]);
+
+        $this->travelTo(now()->subDays(31));
+        app(AdjustStock::class)->handle($product, 100, 'Stok awal', $this->owner);
+        $this->travelBack();
+
+        app(ReceiveStock::class)->handle(Supplier::factory()->create(), [['product_unit_id' => $dus->id, 'quantity' => 1, 'unit_cost' => 20000]], $this->owner);
+        $returned = $this->sell($this->owner, [[$product->baseUnit(), 5]]);
+        $voided = $this->sell($this->owner, [[$product->baseUnit(), 3]]);
+        app(CorrectSale::class)->void($voided, 'Salah', $this->owner);
+        app(CorrectSale::class)->return($returned, [['sale_item_id' => $returned->items()->first()->id, 'quantity' => 2]], 'Rusak', $this->owner);
+        app(AdjustStock::class)->handle($product->refresh(), -4, 'Rusak', $this->owner);
+
+        return $product->refresh();
+    }
+
+    public function test_the_last_30_days_add_up_what_came_in_and_went_out(): void
+    {
+        $product = $this->history();
+
+        Livewire::test(Movements::class)->set('product_id', $product->id)
+            ->assertViewHas('in', 45) // 40 received, 3 back from the void, 2 returned
+            ->assertViewHas('out', 12); // 5 and 3 sold, 4 adjusted
+    }
+
+    public function test_the_type_filter_keeps_the_true_on_hand_after_each_row(): void
+    {
+        $product = $this->history();
+        $rows = fn (string $type) => Livewire::test(Movements::class)->set('product_id', $product->id)->set('type', $type)
+            ->viewData('movements')->getCollection()->map(fn ($m) => [$m->quantity, (int) $m->stock_after])->all();
+
+        $this->assertSame([[-4, 133], [-3, 132], [-5, 135]], array_values(array_filter($rows(''), fn ($row) => $row[0] < 0)));
+        $this->assertSame([[2, 137], [3, 135]], $rows('return'));
+        $this->assertSame([[40, 140]], $rows('purchase'));
+        $this->assertCount(7, $rows('bogus'));
+    }
+
+    public function test_the_count_shows_its_progress_and_the_stepper_never_goes_below_zero(): void
+    {
+        $drinks = Category::factory()->create();
+        $teh = Product::factory()->for($drinks)->create(['name' => 'Teh']);
+        Product::factory()->for($drinks)->create(['name' => 'Air']);
+        Product::factory()->for($drinks)->create(['name' => 'Lama'])->forceFill(['deactivated_at' => now()])->save();
+        Product::factory()->create(['name' => 'Sabun']);
+        $count = StockCount::create(['category_id' => $drinks->id, 'status' => 'open', 'started_by' => $this->owner->id]);
+        $counted = fn () => $count->lines()->value('counted');
+
+        $page = Livewire::test(StockCountPage::class)->assertViewHas('total', 2)
+            ->call('step', $teh->id, -1);
+        $this->assertSame(0, $counted());
+        $page->call('step', $teh->id, 1)->call('step', $teh->id, 1);
+        $this->assertSame(2, $counted());
+        // The uncounted products of this count are listed below the counted ones.
+        $page->assertViewHas('found', fn ($found) => $found->pluck('name')->all() === ['Air'])
+            ->assertSee(__('Finish count · :count differences', ['count' => 1]));
+    }
+}

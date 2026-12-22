@@ -61,6 +61,19 @@ class Product extends Model
         return $this->units()->where('factor', 1)->firstOrFail();
     }
 
+    /** "2 dus + 6 pcs": a base-unit count in the largest of the loaded units, or null when that unit does not fit once. */
+    public function inUnits(int $count): ?string
+    {
+        $units = $this->units->whereNull('deactivated_at')->sortBy('factor');
+        $large = $units->last();
+        if (! $large || $large->factor <= 1 || $count < $large->factor) {
+            return null;
+        }
+        $rest = $count % $large->factor;
+
+        return angka(intdiv($count, $large->factor)).' '.$large->name.($rest ? ' + '.angka($rest).' '.$units->first()->name : '');
+    }
+
     /** UNIT-4: the unit named by purchase_unit_id, or the base unit when none is named. */
     public function purchaseUnit(): ProductUnit
     {
