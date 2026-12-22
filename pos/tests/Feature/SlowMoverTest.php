@@ -3,8 +3,11 @@
 namespace Tests\Feature;
 
 use App\Actions\AdjustStock;
+use App\Actions\CorrectSale;
+use App\Livewire\Promos;
 use App\Livewire\Restock;
 use App\Models\Product;
+use App\Models\Sale;
 use App\Models\User;
 use App\Support\SlowMovers;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -67,8 +70,61 @@ class SlowMoverTest extends TestCase
     {
         $this->product('Kecap Lama', 4, 2500);
 
-        Livewire::actingAs($this->owner)->test(Restock::class)->assertSee('Jarang laku')->assertSee('Kecap Lama')->assertSee('Rp10.000');
+        Livewire::actingAs($this->owner)->withQueryParams(['tab' => 'jarang-laku'])->test(Restock::class)
+            ->assertSee('1 produk jarang laku')->assertSee('Kecap Lama')->assertSee('Rp10.000')->assertSee('Belum pernah')->assertDontSee('Hitung ulang');
+        // The advice tab no longer carries the list.
+        Livewire::withQueryParams([])->test(Restock::class)->assertDontSee('Kecap Lama');
 
         $this->actingAs(User::factory()->kasir()->create())->get(route('restock'))->assertForbidden();
+    }
+
+    // D17: last sale and units sold in 8 weeks, net of voids and returns.
+    public function test_history_gives_the_last_sale_and_eight_weeks_net_of_voids_and_returns(): void
+    {
+        $this->travelTo('2026-12-20 10:00:00+07:00');
+        $product = $this->product('Sirup', 100, 1000);
+        $never = $this->product('Belum', 5, 1000);
+        $this->sellOn('2026-10-01', $product, 9);       // older than 8 weeks: only a last-sale candidate
+        $this->sellOn('2026-11-01', $product, 5);
+        $returned = $this->sellOn('2026-11-10', $product, 4);
+        app(CorrectSale::class)->return($returned, [['sale_item_id' => $returned->items()->sole()->id, 'quantity' => 1]], 'Rusak', $this->owner);
+        app(CorrectSale::class)->void($this->sellOn('2026-11-18', $product, 7), 'Salah ketik', $this->owner);
+        $all = $this->sellOn('2026-11-19', $product, 2);
+        app(CorrectSale::class)->return($all, [['sale_item_id' => $all->items()->sole()->id, 'quantity' => 2]], 'Rusak', $this->owner);
+
+        $history = SlowMovers::history([$product->id, $never->id]);
+
+        $this->assertSame(8, $history[$product->id]['sold']); // 5 + 4 - 1
+        $this->assertSame('2026-11-10', $history[$product->id]['last']->setTimezone('Asia/Jakarta')->toDateString());
+        $this->assertArrayNotHasKey($never->id, $history);
+
+        Livewire::actingAs($this->owner)->withQueryParams(['tab' => 'jarang-laku'])->test(Restock::class)
+            ->assertViewHas('slow', fn ($rows) => $rows->pluck('lastDays', 'name')->all() === ['Sirup' => 40, 'Belum' => null])
+            ->assertViewHas('longest', fn (array $row) => $row['name'] === 'Sirup')
+            ->assertSee('40 hari lalu')->assertSeeHtml(route('promos', ['product' => $product->id]));
+    }
+
+    public function test_buat_promo_opens_the_promo_form_with_that_product_only_when_it_is_a_real_active_one(): void
+    {
+        $product = $this->product('Sirup', 5, 1000);
+        $off = $this->product('Nonaktif', 5, 1000);
+        $off->forceFill(['deactivated_at' => now()])->save();
+        $open = fn ($value) => Livewire::actingAs($this->owner)->withQueryParams(['product' => $value])->test(Promos::class);
+
+        $open((string) $product->id)->assertSet('showForm', true)->assertSet('product_ids', [$product->id]);
+        foreach ([(string) $off->id, '999999', 'x', ['1']] as $bad) {
+            $open($bad)->assertSet('showForm', false)->assertSet('product_ids', []);
+        }
+    }
+
+    private function sellOn(string $date, Product $product, int $quantity): Sale
+    {
+        $sale = $this->sell($this->owner, [[$product->baseUnit(), $quantity]]);
+        // sales are insert-only, so date the sale with the trigger off
+        DB::unprepared('ALTER TABLE sales DISABLE TRIGGER USER');
+        DB::table('sales')->where('id', $sale->id)->update(['sold_at' => $date.' 12:00:00+07']);
+        DB::unprepared('ALTER TABLE sales ENABLE TRIGGER USER');
+
+        return $sale->refresh();
     }
 }

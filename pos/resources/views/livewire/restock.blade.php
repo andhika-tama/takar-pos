@@ -1,5 +1,9 @@
-@php($ready = $suppliers->where('count', '>', 0)->count())
+@php($slowTab = $tab === 'jarang-laku')
+@php($ready = $slowTab ? 0 : $suppliers->where('count', '>', 0)->count())
 <div class="flex flex-col gap-6">
+@if ($slowTab)
+    <x-page-head :title="__('Restock')" :tab="$tab" />
+@else
     <x-page-head :title="__('Restock')" :sub="$updated ? __('Updated :at', ['at' => $updated]) : __('Never updated')">
         <x-slot:actions>
             <button type="button" wire:click="refreshForecasts" wire:loading.attr="disabled" @disabled($busy) class="tk-btn tk-btn--secondary max-lg:size-11 max-lg:px-0">
@@ -15,6 +19,7 @@
         </x-slot:actions>
     </x-page-head>
     <p class="-mb-3 text-body-sm text-fg-muted lg:hidden">{{ $updated ? __('Updated :at', ['at' => $updated]) : __('Never updated') }}</p>
+@endif
 
     {{-- Notices slot: what needs action (Task 33: open stock gaps). Empty when nothing does; no "all good" banner. --}}
     <section id="notices" aria-label="{{ __('Needs attention') }}" class="flex flex-col gap-2 empty:hidden">@foreach ($notices as $notice)
@@ -23,6 +28,9 @@
         </x-banner>
     @endforeach</section>
 
+@if ($slowTab)
+    @include('partials.restock-slow')
+@else
     @if ($busy)
         {{-- Polls only while a refresh is queued or running; the job never runs in this request. --}}
         <div wire:poll.10s><x-banner role="status">{{ __('The refresh has started in the background. This page loads the results when it finishes.') }}</x-banner></div>
@@ -103,23 +111,5 @@
             </details>
         @endif
     @endif
-
-    {{-- MRG-2: shown whether or not a forecast exists; it does not depend on one. --}}
-    <section id="slow" aria-labelledby="slow-title" class="flex flex-col gap-3">
-        <div>
-            <h2 id="slow-title" class="text-title">{{ __('Slow movers (:count)', ['count' => $slowMovers->count()]) }}</h2>
-            <p class="text-body-sm text-fg-muted">{{ __('In stock, no sale in the last 30 days. Biggest stock value at cost first.') }}</p>
-        </div>
-        @forelse ($slowMovers as $product)
-            <div wire:key="slow-{{ $product->id }}" class="flex items-baseline justify-between gap-3 border-b border-line py-2">
-                <div>
-                    <p class="text-label">{{ $product->name }}</p>
-                    <p class="text-body-sm text-fg-muted tabular-nums">{{ __(':count in stock (base units)', ['count' => angka($product->stock_on_hand)]) }}</p>
-                </div>
-                <p class="text-money-sm tabular-nums">{{ rupiah($product->stock_on_hand * $product->cost_price) }}</p>
-            </div>
-        @empty
-            <p class="text-body text-fg-muted">{{ __('No slow movers right now.') }}</p>
-        @endforelse
-    </section>
+@endif
 </div>

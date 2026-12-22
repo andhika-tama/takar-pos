@@ -51,6 +51,16 @@ class Promos extends Component
         Gate::authorize('owner');
     }
 
+    /** "Buat promo" on the slow movers list names a product: the form opens with it, if it is one that can be chosen. */
+    public function mount(): void
+    {
+        $id = filter_var(request()->query('product'), FILTER_VALIDATE_INT);
+        if ($id && Product::whereNull('deactivated_at')->whereKey($id)->exists()) {
+            $this->create();
+            $this->product_ids = [$id];
+        }
+    }
+
     public function create(): void
     {
         $this->cancel();

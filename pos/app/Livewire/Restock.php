@@ -6,6 +6,7 @@ use App\Actions\CreateSupplierOrders;
 use App\Jobs\RefreshForecasts;
 use App\Models\ForecastResult;
 use App\Models\ForecastRun;
+use App\Models\Product;
 use App\Models\ShopSetting;
 use App\Models\SupplierOrderItem;
 use App\Support\RestockReason;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 /**
@@ -30,6 +32,10 @@ class Restock extends Component
     /** ORD-1, D15: purchase units per product where the Owner moved the stepper; the others keep the suggestion. */
     #[Locked]
     public array $packs = [];
+
+    /** '' is the advice, 'jarang-laku' the slow movers. */
+    #[Url(except: '')]
+    public $tab = '';
 
     public function boot(): void
     {
@@ -73,6 +79,11 @@ class Restock extends Component
     public function render(): View
     {
         $zone = ShopSetting::current()->time_zone;
+        // MRG-2: the slow movers do not depend on a forecast.
+        if ($this->tab === 'jarang-laku') {
+            return $this->slowMovers($zone);
+        }
+
         $run = ForecastRun::latestSucceeded();
         $latest = ForecastRun::latest('started_at')->latest('id')->first();
 
@@ -100,7 +111,6 @@ class Restock extends Component
             'failed' => $latest?->status === 'failed' || $latest?->isStale() ? waktu($latest->finished_at ?? $latest->started_at, $zone) : null,
             'busy' => $this->queuedAt !== null || ($latest?->status === 'running' && ! $latest->isStale()),
             'hasRun' => $run !== null,
-            'slowMovers' => SlowMovers::list(),
             'toOrder' => $toOrder,
             'suppliers' => $suppliers,
             'orphans' => $toOrder->where('hasSupplier', false)->values(),
@@ -109,6 +119,28 @@ class Restock extends Component
             'notPossible' => $rows->where('group', 'impossible')->values(),
             'notNeeded' => $rows->where('group', 'none')->values(),
         ])->title(__('Restock advice'));
+    }
+
+    private function slowMovers(string $zone): View
+    {
+        $products = SlowMovers::list()->load('units');
+        $history = SlowMovers::history($products->modelKeys());
+        $today = now($zone)->startOfDay();
+        $slow = $products->map(fn (Product $product) => [
+            'id' => $product->id,
+            'name' => $product->name,
+            'stock' => angka($product->stock_on_hand).' '.$product->units->firstWhere('factor', 1)->name,
+            'lastDays' => isset($history[$product->id]) ? (int) $history[$product->id]['last']->setTimezone($zone)->startOfDay()->diffInDays($today) : null,
+            'sold' => $history[$product->id]['sold'] ?? 0,
+            'capital' => $product->stock_on_hand * $product->cost_price,
+        ]);
+
+        return view('livewire.restock', [
+            'notices' => $this->notices(),
+            'slow' => $slow,
+            // A product never sold has no day count, so it only stands here when no product has one.
+            'longest' => $slow->whereNotNull('lastDays')->sortByDesc('lastDays')->first() ?? $slow->first(),
+        ])->title(__('Slow movers'));
     }
 
     /**
