@@ -19,6 +19,7 @@
         <div class="flex flex-col gap-4 px-5 pt-1 pb-5">{{ $slot }}</div>
         {{-- -bottom-4 cancels the page's own padding, so the bar sits on the bottom menu. --}}
         <div {{ $footer->attributes->class('flex flex-wrap items-center justify-end gap-2.5 border-t border-line bg-surface px-5 py-3.5 max-lg:pb-6 max-lg:sticky max-lg:-bottom-4 max-lg:z-10 rounded-b-lg') }}>
+            <x-phone-form-errors />
             @if ($open)
                 <button type="button" wire:click="cancel" class="tk-btn tk-btn--secondary {{ $editing ? '' : 'lg:hidden' }}">{{ __('Cancel') }}</button>
             @endif

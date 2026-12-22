@@ -69,6 +69,17 @@ class SetupTest extends TestCase
         $this->assertSame(1, substr_count($component->html(), 'tk-btn--primary'));
     }
 
+    public function test_with_only_the_sale_left_the_button_leads_to_the_till(): void
+    {
+        $this->threeSteps();
+        User::factory()->kasir()->create();
+
+        Livewire::actingAs($this->owner)->test(Dashboard::class)
+            ->assertSee(__('Five steps before the shop is ready to sell. :done of 5 done.', ['done' => 4]))
+            ->assertSeeHtml('href="'.route('pos').'" class="tk-btn tk-btn--primary')
+            ->assertSee(__('Start selling'));
+    }
+
     public function test_an_inactive_product_or_kasir_does_not_finish_its_step(): void
     {
         Product::factory()->create(['deactivated_at' => now()]);

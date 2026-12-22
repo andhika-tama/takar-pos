@@ -38,7 +38,7 @@ class Suppliers extends Component
     public function create(): void
     {
         if ($this->editingId !== null) {
-            $this->cancel();
+            $this->clear();
         }
         $this->showForm = true;
     }
@@ -47,7 +47,7 @@ class Suppliers extends Component
     {
         $supplier = Supplier::findOrFail($id);
 
-        $this->cancel();
+        $this->clear();
         $this->fill([
             'name' => $supplier->name,
             'lead_time_days' => $supplier->lead_time_days ?? '',
@@ -71,7 +71,7 @@ class Suppliers extends Component
         $data['whatsapp'] = $data['whatsapp'] ? WhatsAppNumber::normalize($data['whatsapp']) : null;
         Supplier::updateOrCreate(['id' => $this->editingId], $data);
 
-        $this->cancel();
+        $this->clear();
     }
 
     /** Closes the delete sheet if one is open, leaving the form beside it; otherwise empties and closes the form. */
@@ -83,8 +83,7 @@ class Suppliers extends Component
             return;
         }
 
-        $this->reset();
-        $this->resetValidation();
+        $this->clear();
     }
 
     public function confirmDelete(int $id): void
@@ -130,5 +129,12 @@ class Suppliers extends Component
                 ->withExists('purchaseReceipts')->orderBy('name')->get(),
             'confirming' => $this->confirmingId ? Supplier::findOrFail($this->confirmingId) : null,
         ])->title(__('Suppliers'));
+    }
+
+    /** Empties the whole form and closes any sheet, so nothing typed for one row is saved to another. */
+    private function clear(): void
+    {
+        $this->reset();
+        $this->resetValidation();
     }
 }

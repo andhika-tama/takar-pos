@@ -6,7 +6,8 @@
     </x-page-head>
 
     @if (session('saved'))
-        <x-banner :tone="'success'" role="status">{{ session('saved') }}</x-banner>
+        {{-- On phones the save bar says it instead, next to the button. --}}
+        <x-banner :tone="'success'" role="status" class="max-lg:hidden">{{ session('saved') }}</x-banner>
     @endif
 
     <div class="flex max-w-215 flex-col gap-4">
@@ -72,6 +73,12 @@
 
     {{-- On phones the button stays in view above the bottom menu; -bottom-4 cancels the page's own padding. --}}
     <div class="sticky -bottom-4 z-10 -mx-4 border-t border-line bg-surface px-4 pt-3 pb-6 lg:hidden">
+        @if (session('saved'))
+            <p role="status" class="mb-2 flex items-center gap-1.5 text-body-sm font-semibold text-success">
+                <x-icon.circle-check class="ic-xs" />{{ session('saved') }}
+            </p>
+        @endif
+        <x-phone-form-errors />
         <button type="submit" class="tk-btn tk-btn--primary tk-btn--block">{{ __('Save changes') }}</button>
     </div>
 </form>

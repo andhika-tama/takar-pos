@@ -142,6 +142,18 @@ class StaffTest extends TestCase
             ->call('edit', $kasir->id)->call('create')->assertSet('name', '')->assertSet('editingId', null);
     }
 
+    public function test_no_password_typed_for_one_kasir_survives_into_another(): void
+    {
+        [$a, $b] = User::factory()->kasir()->count(2)->create()->all();
+        $typed = fn () => $this->staff()->set('password', 'sandi-lain-1')->call('confirmDeactivate', $a->id);
+
+        $typed()->call('edit', $b->id)->assertSet('password', '')->assertSet('confirmingId', null);
+        $this->staff()->call('edit', $a->id)->set('password', 'sandi-lain-1')->call('confirmDeactivate', $a->id)
+            ->call('create')->assertSet('password', '')->assertSet('name', '')->assertSet('editingId', null)->assertSet('confirmingId', null);
+        $typed()->set('name', 'Budi')->set('username', 'budi')->call('save')
+            ->assertHasNoErrors()->assertSet('password', '')->assertSet('name', '')->assertSet('confirmingId', null);
+    }
+
     public function test_the_screen_cannot_touch_the_owner_account(): void
     {
         foreach (['edit', 'confirmDeactivate', 'deactivate', 'activate'] as $action) {

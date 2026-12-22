@@ -35,7 +35,7 @@ class Categories extends Component
     public function create(): void
     {
         if ($this->editingId !== null) {
-            $this->cancel();
+            $this->clear();
         }
         $this->showForm = true;
     }
@@ -44,7 +44,7 @@ class Categories extends Component
     {
         $category = Category::findOrFail($id);
 
-        $this->cancel();
+        $this->clear();
         $this->name = $category->name;
         $this->editingId = $category->id;
         $this->showForm = true;
@@ -58,7 +58,7 @@ class Categories extends Component
 
         Category::updateOrCreate(['id' => $this->editingId], $data);
 
-        $this->cancel();
+        $this->clear();
     }
 
     /** Closes the delete sheet if one is open, leaving the form beside it; otherwise empties and closes the form. */
@@ -70,8 +70,7 @@ class Categories extends Component
             return;
         }
 
-        $this->reset();
-        $this->resetValidation();
+        $this->clear();
     }
 
     public function confirmDelete(int $id): void
@@ -105,5 +104,12 @@ class Categories extends Component
                 ->orderBy('name')->get(),
             'confirming' => $this->confirmingId ? Category::findOrFail($this->confirmingId) : null,
         ])->title(__('Categories'));
+    }
+
+    /** Empties the whole form and closes any sheet, so nothing typed for one row is saved to another. */
+    private function clear(): void
+    {
+        $this->reset();
+        $this->resetValidation();
     }
 }

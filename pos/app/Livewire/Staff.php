@@ -40,7 +40,7 @@ class Staff extends Component
     public function create(): void
     {
         if ($this->editingId !== null) {
-            $this->cancel();
+            $this->clear();
         }
         $this->showForm = true;
     }
@@ -49,7 +49,7 @@ class Staff extends Component
     {
         $kasir = $this->kasir($id);
 
-        $this->cancel();
+        $this->clear();
         $this->fill($kasir->only('name', 'username'));
         $this->editingId = $kasir->id;
         $this->showForm = true;
@@ -83,7 +83,7 @@ class Staff extends Component
             $kasir->save();
         }
 
-        $this->cancel();
+        $this->clear();
     }
 
     /** Closes the deactivate sheet if one is open, leaving the form beside it; otherwise empties and closes the form. */
@@ -95,8 +95,7 @@ class Staff extends Component
             return;
         }
 
-        $this->reset();
-        $this->resetValidation();
+        $this->clear();
     }
 
     public function confirmDeactivate(int $id): void
@@ -134,5 +133,12 @@ class Staff extends Component
     private function kasir(int $id): User
     {
         return User::where('role', Role::Kasir)->findOrFail($id);
+    }
+
+    /** Empties the whole form and closes any sheet, so nothing typed for one row is saved to another. */
+    private function clear(): void
+    {
+        $this->reset();
+        $this->resetValidation();
     }
 }

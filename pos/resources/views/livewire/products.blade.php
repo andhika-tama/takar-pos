@@ -419,7 +419,8 @@
             @endif
 
             {{-- On phones the save button stays above the bottom menu. --}}
-            <div class="sticky -bottom-4 z-10 -mx-4 mt-auto -mb-4 flex gap-2.5 border-t border-line bg-surface px-4 py-3 lg:hidden">
+            <div class="sticky -bottom-4 z-10 -mx-4 mt-auto -mb-4 flex flex-wrap gap-2.5 border-t border-line bg-surface px-4 py-3 lg:hidden">
+                <x-phone-form-errors />
                 <button type="button" wire:click="cancel" class="tk-btn tk-btn--secondary">{{ __('Cancel') }}</button>
                 <button type="submit" form="product-form" class="tk-btn tk-btn--primary flex-1">{{ __('Save') }}</button>
             </div>

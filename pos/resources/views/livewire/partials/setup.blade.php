@@ -4,7 +4,7 @@
     $next = array_key_first(array_filter($setup, fn (array $step) => ! $step['done']));
     // title, what the step asks for, what it says once done, the button's page and words
     $words = [
-        'shop' => [__('Set up your shop'), __('Fill in the name, address and time zone of the shop.'), __('Name, address and time zone are filled in.'), 'settings', __('Set up your shop')],
+        'shop' => [__('Set up your shop'), __('Fill in the name, address and time zone of the shop.'), __('The shop name is filled in.'), 'settings', __('Set up your shop')],
         'category' => [__('Add category'), __('Group the products, for example Drinks and Snacks.'), __(':count categories', ['count' => angka($setup['category']['count'])]), 'categories', __('Add category')],
         'product' => [__('Add product'), __('Fill in the name, sell price, cost and opening stock. The barcode can be scanned with a phone.'), __(':count products', ['count' => angka($setup['product']['count'])]), 'products', __('Add product')],
         'kasir' => [__('Add kasir'), __('Make an account for the person who minds the till.'), __(':count kasir', ['count' => angka($setup['kasir']['count'])]), 'staff', __('Add kasir')],

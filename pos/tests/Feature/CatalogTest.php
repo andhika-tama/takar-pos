@@ -121,6 +121,37 @@ class CatalogTest extends TestCase
         $this->assertSame(0, Supplier::count());
     }
 
+    public function test_an_open_delete_sheet_does_not_carry_one_row_into_another(): void
+    {
+        [$a, $b] = Category::factory()->count(2)->create()->all();
+        Livewire::actingAs($this->owner)->test(Categories::class)
+            ->call('edit', $a->id)->call('confirmDelete', $a->id)->call('create')
+            ->assertSet('name', '')->assertSet('editingId', null)->assertSet('confirmingId', null)
+            ->set('name', 'Baru')->call('confirmDelete', $a->id)->call('save')
+            ->assertSet('name', '')->assertSet('confirmingId', null)
+            ->call('confirmDelete', $a->id)->call('edit', $b->id)->assertSet('confirmingId', null);
+
+        [$c, $d] = Supplier::factory()->count(2)->create()->all();
+        Livewire::actingAs($this->owner)->test(Suppliers::class)
+            ->call('edit', $c->id)->set('whatsapp', '0812 3456 7890')->call('confirmDelete', $c->id)->call('create')
+            ->assertSet('whatsapp', '')->assertSet('name', '')->assertSet('editingId', null)->assertSet('confirmingId', null)
+            ->set('name', 'Baru')->set('whatsapp', '0812 3456 7890')->call('confirmDelete', $c->id)->call('save')
+            ->assertHasNoErrors()->assertSet('name', '')->assertSet('whatsapp', '')->assertSet('confirmingId', null)
+            ->call('confirmDelete', $c->id)->call('edit', $d->id)->assertSet('confirmingId', null)->assertSet('name', $d->name);
+    }
+
+    public function test_the_phone_save_bar_says_when_something_is_still_wrong(): void
+    {
+        $line = __('Something still needs correcting.');
+        Livewire::actingAs($this->owner)->test(Settings::class)
+            ->assertDontSee($line)->set('business_name', '')->call('save')->assertSee($line);
+        Livewire::actingAs($this->owner)->test(Categories::class)->call('create')->call('save')->assertSee($line);
+
+        // A refused delete has its own banner; it is nothing to correct in the form.
+        $used = Product::factory()->for(Category::factory())->create()->category;
+        Livewire::actingAs($this->owner)->test(Categories::class)->call('delete', $used->id)->assertHasErrors('delete')->assertDontSee($line);
+    }
+
     public function test_a_supplier_in_use_is_not_deleted(): void
     {
         $product = Product::factory()->for(Supplier::factory())->create();
