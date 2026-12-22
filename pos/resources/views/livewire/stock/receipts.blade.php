@@ -1,7 +1,7 @@
 <div class="flex flex-col gap-4">
     <x-page-head :title="__('Stock')">
         <x-slot:actions>
-            <button type="button" wire:click="create" class="tk-btn tk-btn--primary max-lg:size-11 max-lg:px-0">
+            <button type="button" wire:click="create" class="tk-btn tk-btn--primary max-lg:size-11 max-lg:px-0 {{ $showForm ? 'hidden' : 'lg:hidden' }}">
                 <x-icon.plus class="ic-sm" /><span class="max-lg:sr-only">{{ __('Record goods received') }}</span>
             </button>
         </x-slot:actions>
@@ -9,115 +9,115 @@
 
     {{-- MRG-1: a warning only. Takar never changes a price itself. --}}
     @if ($warnings)
-        <div role="status" class="flex items-start gap-2 rounded-md bg-warning-subtle p-3 text-body text-warning">
-            <x-icon.triangle-alert class="mt-0.5 size-5 shrink-0" />
-            <div class="flex-1">
-                <p class="text-label">{{ __('Low margin') }}</p>
-                <ul class="flex flex-col gap-1">
-                    @foreach ($warnings as $warning)
-                        <li wire:key="warning-{{ $loop->index }}">{{ __(':product (:unit): margin :margin. To keep the minimum, sell at :price or more.', ['product' => $warning['product'], 'unit' => $warning['unit'], 'margin' => $warning['margin'], 'price' => rupiah($warning['suggested'])]) }}</li>
-                    @endforeach
-                </ul>
-            </div>
+        <x-banner :tone="'warning'" role="status">
+            <p><b>{{ __('Low margin') }}</b></p>
+            <ul class="flex flex-col gap-1">
+                @foreach ($warnings as $warning)
+                    <li wire:key="warning-{{ $loop->index }}">{{ __(':product (:unit): margin :margin. To keep the minimum, sell at :price or more.', ['product' => $warning['product'], 'unit' => $warning['unit'], 'margin' => $warning['margin'], 'price' => rupiah($warning['suggested'])]) }}</li>
+                @endforeach
+            </ul>
+            <a href="{{ route('products', ['filter' => 'margin']) }}" class="tk-btn tk-btn--secondary mt-2">{{ __('Change the sell price') }}</a>
+        </x-banner>
+    @endif
+
+    <x-list-form form-first :open="$showForm" :title="__('Record goods received')" class="lg:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
+        <div class="grid gap-4 lg:grid-cols-2">
+            <x-select name="supplier_id" :label="__('Supplier')" wire:model="supplier_id">
+                <option value="">{{ __('Choose a supplier') }}</option>
+                @foreach ($suppliers as $supplier)
+                    <option value="{{ $supplier->id }}" wire:key="supplier-option-{{ $supplier->id }}">{{ $supplier->name }}</option>
+                @endforeach
+            </x-select>
+            @if ($suppliers->isEmpty())
+                <p class="-mt-2 text-body-sm text-fg-muted lg:col-span-2 lg:mt-0">
+                    {{ __('There are no suppliers yet.') }}
+                    <a href="{{ route('suppliers') }}" class="text-primary underline underline-offset-4">{{ __('Add a supplier first.') }}</a>
+                </p>
+            @endif
         </div>
-    @endif
 
-    @if ($receipts->isEmpty())
-        <p class="text-body text-fg-muted">{{ __('No goods received yet.') }}</p>
-    @else
-        <h2 class="text-title">{{ __('Latest receipts') }}</h2>
-        <ul class="divide-y divide-line bg-surface">
-            @foreach ($receipts as $receipt)
-                <li wire:key="receipt-{{ $receipt->id }}" class="flex min-h-14 items-center justify-between gap-3 px-4 py-2">
-                    <div>
-                        <p class="text-label">{{ $receipt->supplier->name }}</p>
-                        <p class="text-body-sm text-fg-muted">
-                            {{ waktu($receipt->created_at, $timeZone) }} · {{ __(':count lines', ['count' => $receipt->items->count()]) }}
-                        </p>
-                    </div>
-                    <p class="text-label tabular-nums">{{ rupiah($receipt->items->sum(fn ($item) => $item->quantity * $item->unit_cost)) }}</p>
-                </li>
-            @endforeach
-        </ul>
-    @endif
+        {{-- CAT-6: narrows every line's product choice; a scan fills the next line. --}}
+        <x-product-search :capped="$capped" />
 
-    {{-- A full-screen view on phones, a 480 px panel on the right from 1024 px. --}}
-    @if ($showForm)
-        <div class="fixed inset-0 z-30 hidden bg-scrim lg:block"></div>
-        <form wire:submit="save" role="dialog" aria-modal="true" aria-labelledby="receipt-form-title"
-            x-trap.noscroll="true" x-on:keydown.escape.window="$wire.cancel()"
-            class="fixed inset-0 z-40 flex flex-col bg-surface lg:left-auto lg:w-120 lg:border-l lg:border-line-strong">
-            <div class="flex h-14 shrink-0 items-center gap-2 border-b border-line px-2">
-                <button type="button" wire:click="cancel" aria-label="{{ __('Back') }}" class="grid size-11 place-items-center rounded-md">
-                    <x-icon.arrow-left class="size-6" />
-                </button>
-                <h2 id="receipt-form-title" class="text-title">{{ __('Record goods received') }}</h2>
-            </div>
-
-            <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-                <x-select name="supplier_id" :label="__('Supplier')" wire:model="supplier_id">
-                    <option value="">{{ __('Choose a supplier') }}</option>
-                    @foreach ($suppliers as $supplier)
-                        <option value="{{ $supplier->id }}" wire:key="supplier-option-{{ $supplier->id }}">{{ $supplier->name }}</option>
-                    @endforeach
-                </x-select>
-                @if ($suppliers->isEmpty())
-                    <p class="-mt-2 text-body-sm text-fg-muted">
-                        {{ __('There are no suppliers yet.') }}
-                        <a href="{{ route('suppliers') }}" class="text-primary underline underline-offset-4">{{ __('Add a supplier first.') }}</a>
-                    </p>
-                @endif
-
-                {{-- CAT-6: narrows every line's product choice; a scan fills the next line. --}}
-                <x-product-search :capped="$capped" />
-
-                {{-- UNIT-5: any unit; stock rises by quantity × the unit's size, and the cost per base unit is set. --}}
-                <fieldset class="flex flex-col gap-3">
-                    <legend class="pb-1 text-title">{{ __('Goods') }}</legend>
-                    @foreach ($lines as $i => $line)
-                        <div wire:key="line-{{ $i }}" class="flex flex-col gap-3 rounded-lg border border-line p-3">
-                            <x-select :name="'lines.'.$i.'.product_unit_id'" :label="__('Product and unit')" wire:model="lines.{{ $i }}.product_unit_id">
+        {{-- UNIT-5: any unit; stock rises by quantity × the unit's size, and the cost per base unit is set. --}}
+        <table class="tk-table -mx-5 w-[calc(100%+40px)] max-lg:block lg:table-fixed">
+            <colgroup><col class="w-[44%]"><col class="w-[13%]"><col class="w-[21%]"><col class="w-[14%]"><col class="w-[8%]"></colgroup>
+            <thead class="max-lg:hidden">
+                <tr>
+                    <th scope="col">{{ __('Product and unit') }}</th>
+                    <th scope="col">{{ __('Quantity') }}</th>
+                    <th scope="col" class="r">{{ __('Cost per unit') }}</th>
+                    <th scope="col" class="r">{{ __('Subtotal') }}</th>
+                    <th scope="col"><span class="sr-only">{{ __('Actions') }}</span></th>
+                </tr>
+            </thead>
+            <tbody class="max-lg:block">
+                @foreach ($lines as $i => $line)
+                    <tr wire:key="line-{{ $i }}" class="max-lg:grid max-lg:grid-cols-2 max-lg:items-start max-lg:gap-3 max-lg:border-t max-lg:border-line max-lg:px-5 max-lg:py-3 *:max-lg:border-0 *:max-lg:p-0">
+                        <td class="max-lg:col-span-2 lg:[&_label]:sr-only">
+                            <x-select :name="'lines.'.$i.'.product_unit_id'" :label="__('Product and unit')" wire:model="lines.{{ $i }}.product_unit_id" class="h-11">
                                 <option value="">{{ __('Choose a product') }}</option>
                                 @foreach ($products as $product)
                                     <optgroup label="{{ $product->name }}" wire:key="line-{{ $i }}-product-{{ $product->id }}">
                                         @foreach ($product->units as $unit)
-                                            <option value="{{ $unit->id }}">
-                                                {{ $unit->name }}@if ($unit->factor > 1) ({{ angka($unit->factor) }} {{ $product->units->first()->name }})@endif
-                                            </option>
+                                            <option value="{{ $unit->id }}">{{ $product->name }} · {{ $unit->name }}@if ($unit->factor > 1) ({{ angka($unit->factor) }} {{ $product->units->first()->name }})@endif</option>
                                         @endforeach
                                     </optgroup>
                                 @endforeach
                             </x-select>
-                            <div class="grid grid-cols-2 items-end gap-3">
-                                <x-field :name="'lines.'.$i.'.quantity'" :label="__('Quantity')" wire:model="lines.{{ $i }}.quantity" inputmode="numeric" autocomplete="off" />
-                                <x-field :name="'lines.'.$i.'.unit_cost'" money :label="__('Cost per unit')" wire:model="lines.{{ $i }}.unit_cost" inputmode="numeric" autocomplete="off" />
-                            </div>
+                        </td>
+                        <td class="lg:[&_label]:sr-only">
+                            <x-field :name="'lines.'.$i.'.quantity'" :label="__('Quantity')" wire:model.live.blur="lines.{{ $i }}.quantity" inputmode="numeric" autocomplete="off" class="h-11" />
+                        </td>
+                        <td class="lg:[&_label]:sr-only">
+                            <x-field :name="'lines.'.$i.'.unit_cost'" :label="__('Cost per unit')" wire:model.live.blur="lines.{{ $i }}.unit_cost" inputmode="numeric" autocomplete="off" class="h-11 font-semibold lg:text-right" />
+                        </td>
+                        <td class="r max-lg:flex max-lg:items-center max-lg:gap-2">
+                            <span class="text-fg-muted lg:hidden">{{ __('Subtotal') }}</span>
+                            <b>{{ $subtotals[$i] === null ? '—' : rupiah($subtotals[$i]) }}</b>
+                        </td>
+                        <td class="max-lg:text-right">
                             @if (count($lines) > 1)
-                                <div>
-                                    <button type="button" wire:click="removeLine({{ $i }})"
-                                        class="h-12 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">
-                                        {{ __('Remove line') }}
-                                    </button>
-                                </div>
+                                <button type="button" wire:click="removeLine({{ $i }})" aria-label="{{ __('Remove line') }}" class="tk-iconbtn tk-iconbtn--plain text-fg-muted">
+                                    <x-icon.trash-2 class="ic-sm" />
+                                </button>
                             @endif
-                        </div>
-                    @endforeach
-                    <div>
-                        <button type="button" wire:click="addLine"
-                            class="inline-flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">
-                            <x-icon.plus class="size-5" />{{ __('Add line') }}
-                        </button>
-                    </div>
-                </fieldset>
-            </div>
+                        </td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
 
-            <div class="shrink-0 border-t border-line bg-surface pb-safe shadow-sheet">
-                <div class="flex h-20 items-center px-4">
-                    <button type="submit" class="h-12 w-full rounded-md bg-primary px-4 text-label text-on-primary active:bg-primary-strong">
-                        {{ __('Save') }}
-                    </button>
+        <div>
+            <button type="button" wire:click="addLine" class="tk-btn tk-btn--ghost px-0"><x-icon.plus class="ic-sm" />{{ __('Add line') }}</button>
+        </div>
+
+        <x-slot:footer class="!justify-between">
+            <span class="max-lg:order-first max-lg:w-full">
+                <span class="text-body-sm text-fg-muted">{{ __('Total · :count lines', ['count' => angka(count(array_filter($subtotals, fn ($subtotal) => $subtotal !== null)))]) }}</span><br>
+                <span class="text-money-lg font-extrabold">{{ rupiah(array_sum($subtotals)) }}</span>
+            </span>
+            <button type="submit" class="tk-btn tk-btn--primary tk-btn--lg max-lg:h-12 max-lg:flex-1 max-lg:px-3 max-lg:text-base">{{ __('Save goods received') }}</button>
+        </x-slot:footer>
+
+        <x-slot:list>
+            <section class="tk-card">
+                <div class="tk-card__head"><h2 class="tk-card__title">{{ __('Latest receipts') }}</h2></div>
+                <div class="px-5 pt-1 pb-5">
+                    @if ($receipts->isEmpty())
+                        <p class="text-body text-fg-muted">{{ __('No goods received yet.') }}</p>
+                    @else
+                        <ul>
+                            @foreach ($receipts as $receipt)
+                                <li wire:key="receipt-{{ $receipt->id }}" class="border-t border-line py-2.5">
+                                    <b class="block font-semibold">{{ $receipt->supplier->name }} · {{ rupiah($receipt->items->sum(fn ($item) => $item->quantity * $item->unit_cost)) }}</b>
+                                    <span class="text-body-sm text-fg-muted">{{ waktu($receipt->created_at, $timeZone) }} · {{ __(':count lines', ['count' => $receipt->items->count()]) }} · {{ $receipt->user->name }}</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
                 </div>
-            </div>
-        </form>
-    @endif
+            </section>
+        </x-slot:list>
+    </x-list-form>
 </div>

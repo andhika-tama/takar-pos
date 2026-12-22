@@ -83,7 +83,8 @@ class Categories extends Component
     public function render(): View
     {
         return view('livewire.categories', [
-            'categories' => Category::withCount('products')->orderBy('name')->get(),
+            'categories' => Category::withCount(['products', 'products as active_count' => fn ($query) => $query->whereNull('deactivated_at')])
+                ->orderBy('name')->get(),
             'confirming' => $this->confirmingId ? Category::findOrFail($this->confirmingId) : null,
         ])->title(__('Categories'));
     }

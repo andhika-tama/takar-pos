@@ -747,5 +747,20 @@
     "Sell price history": "Riwayat harga jual",
     "First price": "harga awal",
     "Grosir prices changed": "harga grosir berubah",
-    "from :price": "dari :price"
+    "from :price": "dari :price",
+    ":count categories": ":count kategori",
+    "Edit :name": "Ubah :name",
+    "Delete :name": "Hapus :name",
+    "Category name": "Nama kategori",
+    "Categories appear as choices above the till product list.": "Kategori muncul sebagai pilihan di atas daftar produk kasir.",
+    "Change the sell price": "Ubah harga jual",
+    "Total · :count lines": "Total · :count baris",
+    "Save goods received": "Simpan barang masuk",
+    "Damaged": "Rusak",
+    "Expired": "Kedaluwarsa",
+    "Lost": "Hilang",
+    "Own use": "Dipakai sendiri",
+    "Other": "Lainnya",
+    "Stock after:": "Stok setelah:",
+    "Save adjustment": "Simpan penyesuaian"
 }

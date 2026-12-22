@@ -38,10 +38,15 @@ class Receipts extends Component
         Gate::authorize('owner');
     }
 
+    /** A wide screen shows the form without create(), so it starts with its first line. */
+    public function mount(): void
+    {
+        $this->lines = [$this->newLine()];
+    }
+
     public function create(): void
     {
         $this->cancel();
-        $this->lines = [$this->newLine()];
         $this->showForm = true;
     }
 
@@ -60,6 +65,7 @@ class Receipts extends Component
     /** A scanned unit fills the first empty line, or adds one to the line that already has it, or opens a new line. */
     public function scanned(string $code): void
     {
+        $this->showForm = true; // on a phone the scan opens the form it fills
         $unit = $this->scannedUnit($code);
         if (! $unit) {
             return;
@@ -110,18 +116,26 @@ class Receipts extends Component
     public function cancel(): void
     {
         $this->reset();
+        $this->lines = [$this->newLine()];
         $this->resetValidation();
     }
 
     public function render(): View
     {
+        // Shown while typing; a line that is not two whole numbers yet has no subtotal. save() validates for real.
+        $subtotals = array_map(function ($line) {
+            $quantity = filter_var($line['quantity'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100000]]);
+            $cost = filter_var($line['unit_cost'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 1000000000]]);
+
+            return $quantity === false || $cost === false ? null : $quantity * $cost;
+        }, $this->lines);
+
         return view('livewire.stock.receipts', [
-            'receipts' => PurchaseReceipt::with('supplier:id,name', 'items')->latest('id')->limit(20)->get(),
+            'subtotals' => $subtotals,
+            'receipts' => PurchaseReceipt::with('supplier:id,name', 'user:id,name', 'items')->latest('id')->limit(20)->get(),
             'suppliers' => Supplier::orderBy('name')->get(),
-            'products' => $products = $this->showForm
-                ? $this->productOptions(Product::whereNull('deactivated_at'), $this->chosenProductIds())
-                    ->with(['units' => fn ($query) => $query->whereNull('deactivated_at')->orderBy('factor')])->get()
-                : collect(),
+            'products' => $products = $this->productOptions(Product::whereNull('deactivated_at'), $this->chosenProductIds())
+                ->with(['units' => fn ($query) => $query->whereNull('deactivated_at')->orderBy('factor')])->get(),
             'capped' => $products->count() >= self::PRODUCT_OPTIONS,
             'timeZone' => ShopSetting::current()->time_zone,
         ])->title(__('Goods received'));

@@ -27,6 +27,13 @@ class Adjustments extends Component
 
     public $reason = '';
 
+    /** The reason chips and their note; they only write `reason`. */
+    public $chip = '';
+
+    public $note = '';
+
+    public const REASONS = ['damaged' => 'Damaged', 'expired' => 'Expired', 'lost' => 'Lost', 'own_use' => 'Own use', 'other' => 'Other'];
+
     #[Locked]
     public bool $showForm = false;
 
@@ -41,9 +48,23 @@ class Adjustments extends Component
         $this->showForm = true;
     }
 
+    /** "Rusak" or "Rusak · catatan". "Lainnya" alone leaves the reason empty, which save() refuses. */
+    public function updated(string $name): void
+    {
+        if ($name !== 'chip' && $name !== 'note') {
+            return;
+        }
+
+        $chip = is_string($this->chip) ? $this->chip : '';
+        $note = is_string($this->note) ? trim($this->note) : '';
+        $label = isset(self::REASONS[$chip]) ? __(self::REASONS[$chip]) : '';
+        $this->reason = $label === '' || ($chip === 'other' && $note === '') ? '' : implode(' · ', array_filter([$label, $note], 'strlen'));
+    }
+
     /** Adjustments are in base units, so any unit's barcode chooses its product. */
     public function scanned(string $code): void
     {
+        $this->showForm = true; // on a phone the scan opens the form it fills
         if ($unit = $this->scannedUnit($code)) {
             $this->product_id = $unit->product_id;
         }
@@ -73,13 +94,16 @@ class Adjustments extends Component
     public function render(): View
     {
         $baseUnit = fn ($query) => $query->where('factor', 1);
+        $products = $this->productOptions(Product::query(), [$this->product_id])->with(['units' => fn ($query) => $query->whereNull('deactivated_at')->orderBy('factor')])->get();
+        $selected = $products->firstWhere('id', (int) (is_scalar($this->product_id) ? $this->product_id : 0));
+        $quantity = filter_var($this->quantity, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 1000000]]);
 
         return view('livewire.stock.adjustments', [
             'adjustments' => StockMovement::where('type', 'adjustment')->latest('id')->limit(20)
                 ->with(['product:id,name', 'product.units' => $baseUnit, 'user:id,name'])->get(),
-            'products' => $products = $this->showForm
-                ? $this->productOptions(Product::query(), [$this->product_id])->with(['units' => $baseUnit])->get()
-                : collect(),
+            'products' => $products,
+            'selected' => $selected,
+            'after' => $selected && $quantity !== false ? $selected->stock_on_hand + ($this->direction === 'remove' ? -$quantity : $quantity) : null,
             'capped' => $products->count() >= self::PRODUCT_OPTIONS,
             'timeZone' => ShopSetting::current()->time_zone,
         ])->title(__('Adjustments'));

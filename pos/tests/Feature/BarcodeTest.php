@@ -100,8 +100,9 @@ class BarcodeTest extends TestCase
 
         Livewire::test(Products::class)->assertSeeHtml($picker)
             ->call('create')->assertSeeHtml('data-scan="fill"');
-        Livewire::test(Receipts::class)->assertDontSeeHtml($picker)->call('create')->assertSeeHtml($picker);
-        Livewire::test(Adjustments::class)->assertDontSeeHtml($picker)->call('create')->assertSeeHtml($picker);
+        // Their forms are on the page from the start (a wide screen); phones keep them hidden until opened.
+        Livewire::test(Receipts::class)->assertSeeHtml($picker);
+        Livewire::test(Adjustments::class)->assertSeeHtml($picker);
         Livewire::test(Movements::class)->assertSeeHtml($picker);
     }
 
@@ -168,20 +169,21 @@ class BarcodeTest extends TestCase
 
         $screens = [
             [Receipts::class, 'CV Maju Jaya', 'lines.0.product_unit_id'],
-            [Adjustments::class, 'Stok awal', 'name="reason"'],
+            [Adjustments::class, 'Stok awal', 'name="product_id"'],
         ];
+        // REDESIGN.md 5: the form is on the page without create() for a wide screen; `max-lg:hidden` hides it on phones.
+        $form = fn (string $html) => preg_match('/<form[^>]*data-list-form[^>]*>/', $html, $tag) ? $tag[0] : null;
+
         foreach ($screens as [$screen, $listed, $formField]) {
-            $html = Livewire::test($screen)
+            $page = Livewire::test($screen)
                 ->assertSee($listed)
                 ->assertDontSeeHtml('role="dialog"')
-                ->assertDontSeeHtml($formField)
-                ->call('create')
-                ->assertSeeHtml('role="dialog"')
-                ->assertSeeHtml($formField)
-                ->assertSee($listed) // the list stays behind the panel
-                ->html();
+                ->assertSeeHtml($formField);
+            $html = $page->html();
+            $this->assertStringContainsString('max-lg:hidden', $form($html), $screen);
+            $this->assertStringNotContainsString('max-lg:hidden', $form($page->call('create')->assertSee($listed)->html()), $screen);
 
-            // The action that opens the form leads the page, in focus order as on screen, and the list follows it.
+            // The action that opens the form leads the page, in focus order as on screen.
             $this->assertLessThan(strpos($html, e($listed)), strpos($html, 'wire:click="create"'), $screen);
         }
     }

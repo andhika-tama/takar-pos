@@ -16,6 +16,11 @@ class PurchaseReceipt extends Model
         return $this->belongsTo(Supplier::class);
     }
 
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(PurchaseReceiptItem::class);
