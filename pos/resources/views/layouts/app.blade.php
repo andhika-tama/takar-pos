@@ -1,5 +1,13 @@
-{{-- Owner shell: app bar and bottom navigation on phones, a 240 px sidebar from 1024 px. --}}
+{{-- REDESIGN.md section 6: a side menu from 1024 px, a bottom menu and the Lainnya sheet below that. A Kasir (at /closing)
+     gets neither. Each page brings its own title bar (x-page-head). --}}
 @props(['title'])
+
+@php
+    $user = auth()->user();
+    $menu = \App\Support\Menu::for($user);
+    $at = fn (string $key) => request()->routeIs(...$menu[$key]['routes']);
+    $signOutRefused = __('Cannot sign out: :count sales not sent yet.');
+@endphp
 
 <!doctype html>
 <html lang="id">
@@ -8,88 +16,72 @@
 </head>
 <body class="bg-canvas font-sans text-body text-fg antialiased">
 <div class="flex h-dvh flex-col lg:flex-row">
-    <aside class="hidden w-60 shrink-0 flex-col border-r border-line bg-surface lg:flex">
-        <p class="flex h-16 shrink-0 items-center px-6 text-title font-extrabold text-primary">{{ config('app.name') }}</p>
-
-        <nav aria-label="{{ __('Main menu') }}" class="flex min-h-0 flex-1 flex-col overflow-y-auto">
-            <x-nav-link :href="route('home')" :active="request()->routeIs('home')" class="flex h-12 items-center gap-3 px-6">
-                <x-icon.house class="size-6" />{{ __('Home') }}
-            </x-nav-link>
-            <x-nav-link :href="route('pos')" :active="false" class="flex h-12 items-center gap-3 px-6">
-                <x-icon.shopping-cart class="size-6" />{{ __('Sell') }}
-            </x-nav-link>
-
-            @include('partials.nav-groups')
+    @if ($menu)
+        <nav aria-label="{{ __('Main menu') }}" class="tk-side hidden shrink-0 overflow-y-auto *:shrink-0 lg:flex">
+            <div class="tk-side__brand"><span class="tk-logo">{{ Str::lower(config('app.name')) }}</span></div>
+            <a href="{{ route('pos') }}" class="tk-btn tk-btn--primary tk-side__kasir justify-start">
+                <x-icon.shopping-cart class="ic-sm" />{{ __('Start selling') }}
+            </a>
+            @foreach ($menu as $key => $destination)
+                @if ($key === 'settings')
+                    <div class="tk-side__label">{{ __('Shop') }}</div>
+                @endif
+                <x-nav-link :href="route($destination['route'])" :active="$at($key)">
+                    <x-dynamic-component :component="'icon.'.$destination['icon']" class="ic-sm" />{{ $destination['label'] }}
+                    @if ($destination['count'])
+                        <span class="tk-count">{{ angka($destination['count']) }}</span>
+                    @endif
+                </x-nav-link>
+            @endforeach
+            <div class="tk-side__foot flex-wrap">
+                <span class="tk-avatar">{{ $user->initials() }}</span>
+                <span class="min-w-0 flex-1 text-body-sm font-semibold">
+                    <span class="block truncate">{{ $user->name }}</span>
+                    <span class="block font-medium text-fg-muted">{{ __('Owner') }}</span>
+                </span>
+                <form method="POST" action="{{ route('logout') }}" data-unsent-guard="{{ $signOutRefused }}" class="contents">
+                    @csrf
+                    <button type="submit" class="tk-iconbtn tk-iconbtn--plain" aria-label="{{ __('Sign out') }}">
+                        <x-icon.log-out class="ic-sm" />
+                    </button>
+                    <x-unsent-refusal class="w-full" />
+                </form>
+            </div>
         </nav>
-
-        <form method="POST" action="{{ route('logout') }}" data-unsent-guard="{{ __('Cannot sign out: :count sales not sent yet.') }}" class="border-t border-line">
-            @csrf
-            <button type="submit" class="flex h-12 w-full items-center gap-3 px-6 text-body-sm text-fg-muted">
-                <x-icon.log-out class="size-6" />{{ __('Sign out') }}
-            </button>
-            <x-unsent-refusal class="px-6 pb-3" />
-        </form>
-    </aside>
+    @endif
 
     <div class="flex min-h-0 flex-1 flex-col">
-        <header class="flex h-14 shrink-0 items-center border-b border-line bg-surface px-4 lg:h-16 lg:px-6">
-            <h1 class="text-title lg:text-headline">{{ $title }}</h1>
-        </header>
-
-        <main class="min-h-0 flex-1 overflow-y-auto p-4 lg:p-6">
-            <div class="mx-auto max-w-180 lg:max-w-300">
-                @if (config('takar.demo'))
-                    {{-- DEMO-2: every Owner page says the figures are made up. --}}
-                    <p class="mb-4 flex items-start gap-2 rounded-md bg-surface-muted p-3 text-body text-fg">
-                        <x-icon.info class="mt-0.5 size-5 shrink-0" />{{ __('Sample data (synthetic)') }}
-                    </p>
-                @endif
+        <main class="min-h-0 flex-1 overflow-y-auto px-4 pb-4 {{ $menu ? 'lg:px-8 lg:pt-7 lg:pb-12' : '' }}">
+            <div class="mx-auto {{ $menu ? 'max-w-180 lg:max-w-300' : 'max-w-100' }}">
                 {{ $slot }}
             </div>
         </main>
 
-        {{-- Phones: Beranda, Jual, Stok, Restock and Lainnya; Lainnya opens every other page, grouped, in a bottom sheet (no JS: popover). --}}
-        <nav aria-label="{{ __('Main menu') }}" class="shrink-0 border-t border-line bg-surface pb-safe shadow-sheet lg:hidden">
-            <div class="grid h-16 grid-cols-5">
-                <x-nav-link :href="route('home')" :active="request()->routeIs('home')" class="flex flex-col items-center justify-center gap-1">
-                    <x-icon.house class="size-6" />{{ __('Home') }}
+        @if ($menu)
+            <nav data-phone-nav aria-label="{{ __('Main menu') }}"
+                class="tk-bnav relative z-20 h-[calc(var(--takar-bar)+var(--safe-bottom))] shrink-0 pb-[calc(6px+var(--safe-bottom))] lg:hidden">
+                <x-nav-link :href="route('home')" :active="$at('home')">
+                    <span class="pill"><x-icon.house class="ic-sm" /></span>{{ __('Home') }}
                 </x-nav-link>
-                <x-nav-link :href="route('pos')" :active="false" class="flex flex-col items-center justify-center gap-1">
-                    <x-icon.shopping-cart class="size-6" />{{ __('Sell') }}
+                <x-nav-link :href="route('products')" :active="$at('stock')">
+                    <span class="pill"><x-icon.package class="ic-sm" /></span>{{ __('Stock') }}
                 </x-nav-link>
-                <x-nav-link :href="route('products')" :active="request()->routeIs('products')" class="flex flex-col items-center justify-center gap-1">
-                    <x-icon.package class="size-6" />{{ __('Stock') }}
+                <x-nav-link :href="route('pos')" :active="false" class="kasir">
+                    <span class="pill"><x-icon.shopping-cart class="size-[26px]" /></span>{{ __('Sell') }}
                 </x-nav-link>
-                <x-nav-link :href="route('restock')" :active="request()->routeIs('restock', 'restock.orders')" class="flex flex-col items-center justify-center gap-1">
-                    <x-icon.truck class="size-6" />{{ __('Restock') }}
+                <x-nav-link :href="route('restock')" :active="$at('restock')">
+                    <span class="pill"><x-icon.truck class="ic-sm" /></span>{{ __('Restock') }}
                 </x-nav-link>
-                @php($moreActive = request()->routeIs('categories', 'settings', 'staff', 'suppliers', 'stock.*', 'closing', 'reports.*', 'data'))
-                <button type="button" popovertarget="more-menu"
-                    class="flex flex-col items-center justify-center gap-1 text-body-sm {{ $moreActive ? 'bg-primary-subtle text-primary-strong' : 'text-fg-muted' }}">
-                    <x-icon.menu class="size-6" />{{ __('More') }}
+                {{-- A button, so `.tk-bnav a` does not reach it. --}}
+                @php($more = ! ($at('home') || $at('stock') || $at('restock')))
+                <button type="button" popovertarget="more-menu" @if ($more) aria-current="true" @endif
+                    class="flex cursor-pointer flex-col items-center gap-0.5 text-caption tracking-normal {{ $more ? 'font-bold text-primary-strong' : 'text-fg-muted' }}">
+                    <span class="grid h-[30px] w-14 place-items-center rounded-full {{ $more ? 'bg-primary-subtle' : '' }}"><x-icon.ellipsis class="ic-sm" /></span>{{ __('More') }}
                 </button>
-            </div>
-        </nav>
-
-        <div id="more-menu" popover aria-labelledby="more-menu-title"
-            class="inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto rounded-t-lg border-0 bg-surface p-0 pb-safe text-fg shadow-sheet backdrop:bg-scrim lg:hidden">
-            <div class="flex items-center justify-between gap-2 px-4 pt-4">
-                <h2 id="more-menu-title" class="text-title">{{ __('More') }}</h2>
-                <button type="button" popovertarget="more-menu" popovertargetaction="hide" aria-label="{{ __('Close') }}" class="grid size-11 place-items-center rounded-md">
-                    <x-icon.x class="size-6" />
-                </button>
-            </div>
-            <nav aria-label="{{ __('More') }}">
-                @include('partials.nav-groups')
             </nav>
-            <form method="POST" action="{{ route('logout') }}" data-unsent-guard="{{ __('Cannot sign out: :count sales not sent yet.') }}" class="mt-4 border-t border-line">
-                @csrf
-                <button type="submit" class="flex h-12 w-full items-center gap-3 px-6 text-body-sm text-fg-muted">
-                    <x-icon.log-out class="size-6" />{{ __('Sign out') }}
-                </button>
-                <x-unsent-refusal class="px-6 pb-3" />
-            </form>
-        </div>
+
+            @include('partials.more-menu')
+        @endif
     </div>
 </div>
 </body>

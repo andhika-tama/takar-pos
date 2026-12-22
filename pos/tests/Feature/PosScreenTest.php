@@ -202,8 +202,9 @@ class PosScreenTest extends TestCase
     public function test_the_owner_phone_navigation_has_a_kasir_item(): void
     {
         $html = $this->actingAs($this->owner)->get('/')->assertOk()->assertSee('href="'.route('pos').'"', false)->getContent();
-        // "Kasir" is a common word on the page, so it must sit inside the link to the till.
-        $this->assertMatchesRegularExpression('~href="'.preg_quote(route('pos'), '~').'"[^>]*>(?:(?!</a>).)*?Kasir\s*</a>~s', $html);
+        // "Kasir" is a common word on the page, so it must sit inside the phone navigation's link to the till.
+        $this->assertSame(1, preg_match('~<nav data-phone-nav[\s\S]*?</nav>~', $html, $nav));
+        $this->assertMatchesRegularExpression('~href="'.preg_quote(route('pos'), '~').'"[^>]*>(?:(?!</a>).)*?Kasir\s*</a>~s', $nav[0]);
     }
 
     private function checkout(array $body, ?User $user = null): TestResponse

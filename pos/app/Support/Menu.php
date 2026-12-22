@@ -23,7 +23,16 @@ final class Menu
      */
     public static function for(?User $user): array
     {
-        return $user && Gate::forUser($user)->allows('owner') ? once(fn () => self::destinations()) : [];
+        if (! $user || ! Gate::forUser($user)->allows('owner')) {
+            return [];
+        }
+
+        // Once per request. Not once(): that memo outlives the request wherever one process serves several.
+        if (! request()->attributes->has(self::class)) {
+            request()->attributes->set(self::class, self::destinations());
+        }
+
+        return request()->attributes->get(self::class);
     }
 
     private static function destinations(): array

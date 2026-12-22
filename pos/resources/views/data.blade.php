@@ -2,6 +2,8 @@
      warning notice when it is older than 48 hours. --}}
 <x-layouts::app :title="__('Data & backups')">
     <div class="flex flex-col gap-6">
+        <x-page-head :title="__('Settings')" />
+
         @if ($warning)
             <p class="flex items-start gap-2 rounded-md bg-warning-subtle p-3 text-body text-warning">
                 <x-icon.triangle-alert class="mt-0.5 size-5 shrink-0" />{{ $warning }}

@@ -1,9 +1,11 @@
 <div class="flex flex-col gap-4">
-    <div>
-        <button type="button" wire:click="create" class="inline-flex h-12 items-center gap-2 rounded-md bg-primary px-4 text-label text-on-primary active:bg-primary-strong">
-            <x-icon.plus class="size-5" />{{ __('Record goods received') }}
-        </button>
-    </div>
+    <x-page-head :title="__('Stock')">
+        <x-slot:actions>
+            <button type="button" wire:click="create" class="tk-btn tk-btn--primary max-lg:size-11 max-lg:px-0">
+                <x-icon.plus class="ic-sm" /><span class="max-lg:sr-only">{{ __('Record goods received') }}</span>
+            </button>
+        </x-slot:actions>
+    </x-page-head>
 
     {{-- MRG-1: a warning only. Takar never changes a price itself. --}}
     @if ($warnings)

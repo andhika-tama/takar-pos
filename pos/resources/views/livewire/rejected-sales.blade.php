@@ -1,4 +1,6 @@
 <div class="flex flex-col gap-4">
+    <x-page-head :title="__('Sales')" />
+
     <p class="text-body text-fg-muted">{{ __('These offline sales were refused and are not in the sales list. Follow up with the Kasir by hand.') }}</p>
 
     <div role="group" aria-label="{{ __('Show') }}" class="grid grid-cols-2 overflow-hidden rounded-md border border-line-strong lg:w-96">

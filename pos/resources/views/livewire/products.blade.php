@@ -1,8 +1,13 @@
 <div class="flex flex-col gap-4">
+    <x-page-head :title="__('Stock')">
+        <x-slot:actions>
+            <button type="button" wire:click="create" class="tk-btn tk-btn--primary max-lg:size-11 max-lg:px-0">
+                <x-icon.plus class="ic-sm" /><span class="max-lg:sr-only">{{ __('Add product') }}</span>
+            </button>
+        </x-slot:actions>
+    </x-page-head>
+
     <div class="flex flex-wrap gap-3">
-        <button type="button" wire:click="create" class="inline-flex h-12 items-center gap-2 rounded-md bg-primary px-4 text-label text-on-primary active:bg-primary-strong">
-            <x-icon.plus class="size-5" />{{ __('Add product') }}
-        </button>
         <a href="{{ route('exports.stock') }}" class="inline-flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">{{ __('Download Excel') }}</a>
     </div>
 

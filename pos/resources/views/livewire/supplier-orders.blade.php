@@ -1,4 +1,6 @@
 <div class="flex flex-col gap-6">
+    <x-page-head :title="__('Restock')" />
+
     @if ($orders->isEmpty())
         <p class="text-body text-fg-muted">{{ __('No draft orders. Tick products on the restock advice and press Create order.') }}</p>
         <a href="{{ route('restock') }}" class="inline-flex h-12 items-center self-start text-label text-primary underline underline-offset-4">{{ __('Restock advice') }}</a>

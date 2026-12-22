@@ -1,4 +1,6 @@
 <div class="flex flex-col gap-4">
+    <x-page-head :title="__('Stock')" />
+
     <x-product-search :capped="$capped" />
 
     <x-select name="product_id" :label="__('Product')" wire:model.live="product_id">

@@ -1,4 +1,6 @@
 <div class="flex flex-col gap-4">
+    <x-page-head :title="__('Stock')" />
+
     @if ($result)
         <div role="status" class="flex flex-col gap-1 rounded-md bg-success-subtle p-3 text-body text-success">
             <p class="flex items-start gap-2"><x-icon.circle-check class="mt-0.5 size-5 shrink-0" />{{ __('Count finished. :count adjustments written.', ['count' => angka($result['adjusted'])]) }}</p>

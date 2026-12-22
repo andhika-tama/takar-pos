@@ -1,13 +1,5 @@
 <div class="flex flex-col gap-6">
-    @cannot('owner')
-        {{-- The Kasir gets the plain layout (no Owner menu), so the page carries its own title and way back. --}}
-        <div class="flex flex-col gap-2">
-            <a href="{{ route('pos') }}" class="inline-flex h-11 items-center gap-1 self-start text-label text-primary underline">
-                <x-icon.arrow-left class="size-5" />{{ __('Back to selling') }}
-            </a>
-            <h1 class="text-title">{{ __('Day closing') }}</h1>
-        </div>
-    @endcannot
+    <x-page-head :title="auth()->user()->can('owner') ? __('Sales') : __('Day closing')" />
 
     @can('owner')
         <x-field name="business_date" type="date" :label="__('Business date')" wire:model.live="business_date" max="{{ $today }}" />

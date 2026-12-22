@@ -1,11 +1,13 @@
 <div class="flex flex-col gap-4">
+    <x-page-head :title="$sale->number" :back="route('sales.index')" :back-label="__('History')">
+        <x-slot:actions>
+            <a href="{{ route('sales.receipt', $sale) }}" class="tk-btn tk-btn--secondary max-lg:size-11 max-lg:px-0">
+                <x-icon.printer class="ic-sm" /><span class="max-lg:sr-only">{{ __('Receipt') }}</span>
+            </a>
+        </x-slot:actions>
+    </x-page-head>
+
     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <a href="{{ route('sales.index') }}" class="inline-flex h-11 items-center gap-1 text-label text-primary underline">
-            <x-icon.arrow-left class="size-5" />{{ __('Sales') }}
-        </a>
-        <a href="{{ route('sales.receipt', $sale) }}" class="inline-flex h-11 items-center gap-1 text-label text-primary underline">
-            <x-icon.printer class="size-5" />{{ __('Receipt') }}
-        </a>
         @if ($voided)
             <span class="inline-flex items-center gap-1 rounded-sm bg-danger-subtle px-2 py-0.5 text-body-sm text-danger">
                 <x-icon.circle-x class="size-4" />{{ __('Voided') }}

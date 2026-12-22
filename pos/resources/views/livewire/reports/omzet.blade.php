@@ -1,4 +1,6 @@
 <div class="flex flex-col gap-6">
+    <x-page-head :title="__('Reports')" />
+
     <div class="lg:w-60">
         <x-select name="year" :label="__('Year')" wire:model.live="year">
             @foreach ($years as $option)

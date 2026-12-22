@@ -1,4 +1,6 @@
 <div class="flex flex-col gap-4">
+    <x-page-head :title="__('Sales')" />
+
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <x-field name="from" type="date" :label="__('From')" wire:model.live="from" />
         <x-field name="to" type="date" :label="__('Until')" wire:model.live="to" />

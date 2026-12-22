@@ -145,6 +145,6 @@ class DayClosing extends Component
             'ownerWhatsapp' => $settings->owner_whatsapp,
             'today' => $this->today(),
             'timeZone' => $settings->time_zone,
-        ])->title(__('Day closing'))->layout(Gate::allows('owner') ? 'layouts::app' : 'layouts::guest');
+        ])->title(__('Day closing'));
     }
 }

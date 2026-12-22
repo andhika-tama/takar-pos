@@ -35,7 +35,10 @@ class StaffTest extends TestCase
     {
         User::factory()->kasir()->create(['name' => 'Rina']);
 
-        $this->actingAs($this->owner)->get('/staff')->assertOk()->assertSee('Rina')->assertDontSee('Bu Sari');
+        $this->actingAs($this->owner)->get('/staff')->assertOk();
+
+        // The component alone: the side menu around the page names the signed-in Owner.
+        $this->staff()->assertSee('Rina')->assertDontSee('Bu Sari');
     }
 
     public function test_the_owner_creates_a_kasir_who_can_sign_in(): void

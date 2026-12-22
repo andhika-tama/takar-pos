@@ -1,4 +1,6 @@
 <form wire:submit="save" class="flex flex-col gap-8">
+    <x-page-head :title="__('Settings')" />
+
     @if (session('saved'))
         <p role="status" class="flex items-start gap-2 rounded-md bg-success-subtle p-3 text-body text-success">
             <x-icon.circle-check class="mt-0.5 size-5 shrink-0" />{{ session('saved') }}

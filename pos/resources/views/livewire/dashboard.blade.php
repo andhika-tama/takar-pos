@@ -1,4 +1,6 @@
 <div class="flex flex-col gap-6 lg:gap-8">
+    <x-page-head :title="__('Home')" />
+
     {{-- Notices slot: what needs action (Tasks 33, 37). Empty when nothing does; no "all good" banner. --}}
     <section id="notices" aria-label="{{ __('Needs attention') }}" class="flex flex-col gap-2 empty:hidden">@foreach ($notices as $notice)
         <div wire:key="notice-{{ $loop->index }}"

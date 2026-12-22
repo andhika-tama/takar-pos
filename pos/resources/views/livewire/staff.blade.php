@@ -1,9 +1,11 @@
 <div class="flex flex-col gap-4">
-    <div>
-        <button type="button" wire:click="create" class="h-12 rounded-md bg-primary px-4 text-label text-on-primary active:bg-primary-strong">
-            {{ __('Add kasir') }}
-        </button>
-    </div>
+    <x-page-head :title="__('Settings')">
+        <x-slot:actions>
+            <button type="button" wire:click="create" class="tk-btn tk-btn--primary max-lg:size-11 max-lg:px-0">
+                <x-icon.plus class="ic-sm" /><span class="max-lg:sr-only">{{ __('Add kasir') }}</span>
+            </button>
+        </x-slot:actions>
+    </x-page-head>
 
     @if ($kasirs->isEmpty())
         <p class="text-body text-fg-muted">{{ __('No kasir accounts yet.') }}</p>

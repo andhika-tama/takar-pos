@@ -639,5 +639,10 @@
     "Orders": "Pesanan",
     "Omzet and profit": "Omzet & laba",
     "Busy hours": "Jam ramai",
-    "Sections": "Bagian"
+    "Sections": "Bagian",
+    "Start selling": "Mulai jualan",
+    "Owner": "Pemilik",
+    ":count running": ":count berjalan",
+    ":count active kasir": ":count kasir aktif",
+    "Omzet, profit, tax": "Omzet, laba, pajak"
 }

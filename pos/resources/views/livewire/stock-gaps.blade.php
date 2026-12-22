@@ -1,4 +1,6 @@
 <div class="flex flex-col gap-6">
+    <x-page-head :title="__('Stock')" />
+
     <p class="text-body text-fg-muted">{{ __('An offline sale sold more than was on hand. Stock stopped at zero. Count the shelf and enter the real stock to close the gap.') }}</p>
 
     @if ($open->isEmpty())

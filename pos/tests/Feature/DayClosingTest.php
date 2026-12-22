@@ -396,6 +396,6 @@ class DayClosingTest extends TestCase
     public function test_kasir_reaches_the_closing_from_the_till_and_the_owner_from_the_menu(): void
     {
         $this->actingAs($this->kasir)->get('/pos')->assertSee(route('closing'), false);
-        $this->actingAs($this->owner)->get('/settings')->assertSee(route('closing'), false);
+        $this->actingAs($this->owner)->get('/sales')->assertSee(route('closing'), false); // the Tutup kasir tab of Penjualan
     }
 }
