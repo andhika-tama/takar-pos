@@ -30,6 +30,11 @@ document.addEventListener('alpine:init', () => window.Alpine.data('till', till))
 // Owner product and stock screens: search field and scans (CAT-6). See resources/js/productPicker.js.
 document.addEventListener('alpine:init', () => window.Alpine.data('productPicker', () => productPicker()));
 
+// x-page-head's tabs scroll sideways on phones: bring the current one into view.
+const showCurrentTab = () => document.querySelector('.tk-tabs [aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+showCurrentTab();
+document.addEventListener('livewire:navigated', showCurrentTab);
+
 // Show or hide a password field: <button data-password-toggle aria-controls="id" aria-pressed="false">.
 document.addEventListener('click', (event) => {
     const button = event.target.closest('[data-password-toggle]');
