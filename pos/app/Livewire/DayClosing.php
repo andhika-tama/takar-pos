@@ -88,6 +88,7 @@ class DayClosing extends Component
     public function confirmReopen(): void
     {
         Gate::authorize('owner');
+        $this->resetErrorBag();
         $this->reopening = true;
     }
 
@@ -136,10 +137,14 @@ class DayClosing extends Component
     /** The open closing of the date, or a refusal when someone reopened it while this page was open. */
     private function openClosing(): Closing
     {
-        $this->reopening = false;
+        $closing = $this->closing();
+        if (! $closing) {
+            $this->reopening = false;
+            // business_date: its notice shows on either step, and the result step is gone once the closing is reopened.
+            throw ValidationException::withMessages(['business_date' => __('This closing is already reopened.')]);
+        }
 
-        // business_date: its notice shows on either step, and the result step is gone once the closing is reopened.
-        return $this->closing() ?? throw ValidationException::withMessages(['business_date' => __('This closing is already reopened.')]);
+        return $closing;
     }
 
     public function render(): View

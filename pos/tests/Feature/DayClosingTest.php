@@ -444,6 +444,19 @@ class DayClosingTest extends TestCase
         }
     }
 
+    public function test_an_empty_reopen_reason_is_refused_inside_the_open_sheet(): void
+    {
+        $this->close(0, 0);
+
+        $screen = Livewire::actingAs($this->owner)->test(DayClosingScreen::class)->set('business_date', '2026-12-13')
+            ->call('confirmReopen')->call('reopen')
+            ->assertHasErrors('reopen_reason')->assertSet('reopening', true)->assertSee('Buka kembali tutup kasir ini?');
+
+        // The refusal belongs to that attempt: a sheet opened again starts clean.
+        $screen->call('cancel')->call('confirmReopen')->assertHasNoErrors();
+        $screen->set('reopen_reason', 'Salah hitung')->call('reopen')->assertHasNoErrors()->assertSet('reopening', false);
+    }
+
     public function test_the_owner_records_the_merchant_total_later_and_reopens_from_the_screen(): void
     {
         $this->sale(4, 'qris');
