@@ -30,6 +30,12 @@ class SupplierOrders extends Component
         Gate::authorize('owner');
     }
 
+    /** "Buat pesanan" on the advice page names the supplier whose draft to open. */
+    public function mount(): void
+    {
+        $this->supplierId = filter_var(request()->query('supplier'), FILTER_VALIDATE_INT) ?: null;
+    }
+
     public function select(int $supplierId): void
     {
         $this->cancel();

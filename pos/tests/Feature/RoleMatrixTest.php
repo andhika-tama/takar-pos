@@ -93,7 +93,7 @@ class RoleMatrixTest extends TestCase
         '/stock/gaps' => [StockGaps::class, ['close', 'previousPage', 'nextPage', 'gotoPage']],
         '/stock/movements' => [Movements::class, ['previousPage', 'nextPage', 'gotoPage']],
         '/reports/omzet' => [Omzet::class, []], // the year picker is a property update; OmzetReportTest covers it
-        '/restock' => [Restock::class, ['refreshForecasts', 'createOrders']],
+        '/restock' => [Restock::class, ['refreshForecasts', 'step', 'createOrders']],
         '/restock/orders' => [SupplierOrders::class, ['select', 'setQuantity', 'confirmOrdered', 'markOrdered', 'confirmDiscard', 'discard', 'cancel']],
     ];
 

@@ -7,12 +7,15 @@ use App\Jobs\RefreshForecasts;
 use App\Models\ForecastResult;
 use App\Models\ForecastRun;
 use App\Models\ShopSetting;
+use App\Models\SupplierOrderItem;
 use App\Support\RestockReason;
 use App\Support\ReviewNotices;
 use App\Support\SlowMovers;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 /**
@@ -24,8 +27,9 @@ class Restock extends Component
     /** When the Owner queued a refresh in this page view; cleared once a run started after it has finished. */
     public ?string $queuedAt = null;
 
-    /** Product ids ticked for a supplier order (ORD-1). */
-    public array $selected = [];
+    /** ORD-1, D15: purchase units per product where the Owner moved the stepper; the others keep the suggestion. */
+    #[Locked]
+    public array $packs = [];
 
     public function boot(): void
     {
@@ -38,17 +42,32 @@ class Restock extends Component
         $this->queuedAt = now()->toIso8601String();
     }
 
-    public function createOrders(CreateSupplierOrders $createSupplierOrders): void
+    /** The stepper jumps from the supplier's minimum straight to 0, which means not ordered. */
+    public function step(int $productId, int $direction): void
     {
-        $this->validate(['selected' => ['array'], 'selected.*' => ['integer']]);
+        $row = $this->rows()->first(fn (array $row) => $row['productId'] === $productId && $row['orderable']);
+        if (! $row) {
+            return;
+        }
 
-        if ($createSupplierOrders->handle(array_map('intval', $this->selected), Auth::user())->isEmpty()) {
-            $this->addError('selected', __('Tick at least one product that has a supplier.'));
+        $this->packs[$productId] = $direction > 0
+            ? min(max($row['packs'] + 1, $row['moq']), 100000)
+            : ($row['packs'] > $row['moq'] ? $row['packs'] - 1 : 0);
+    }
+
+    /** One supplier's draft, or every supplier's. */
+    public function createOrders(CreateSupplierOrders $createSupplierOrders, ?int $supplierId = null): void
+    {
+        $ids = $this->rows()->filter(fn (array $row) => $row['orderable'] && ($supplierId === null || $row['supplierId'] === $supplierId))
+            ->pluck('productId')->all();
+
+        if ($createSupplierOrders->handle($ids, Auth::user(), $this->packs)->isEmpty()) {
+            $this->addError('packs', __('Nothing to order. Set a quantity above 0 first.'));
 
             return;
         }
 
-        $this->redirectRoute('restock.orders', navigate: true);
+        $this->redirectRoute('restock.orders', $supplierId ? ['supplier' => $supplierId] : [], navigate: true);
     }
 
     public function render(): View
@@ -61,7 +80,18 @@ class Restock extends Component
             $this->queuedAt = null;
         }
 
-        $rows = $run ? $run->results()->with('product.supplier')->get()->map(fn (ForecastResult $r) => $this->row($r))->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE) : collect();
+        $rows = $this->rows($run);
+        $toOrder = $rows->where('group', 'order')->values();
+        // D14: one card per supplier, products without one apart.
+        $suppliers = $toOrder->where('hasSupplier', true)->groupBy('supplierId')->map(fn (Collection $group) => [
+            'id' => $group->first()['supplierId'],
+            'name' => $group->first()['supplier'],
+            'whatsapp' => $group->first()['whatsapp'],
+            'leadTime' => $group->first()['leadTime'],
+            'rows' => $group->values(),
+            'count' => $group->where('packs', '>', 0)->where('orderable', true)->count(),
+            'cost' => $group->where('orderable', true)->sum('estimate'),
+        ])->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
 
         return view('livewire.restock', [
             'notices' => $this->notices(),
@@ -71,7 +101,11 @@ class Restock extends Component
             'busy' => $this->queuedAt !== null || ($latest?->status === 'running' && ! $latest->isStale()),
             'hasRun' => $run !== null,
             'slowMovers' => SlowMovers::list(),
-            'toOrder' => $rows->where('group', 'order')->values(),
+            'toOrder' => $toOrder,
+            'suppliers' => $suppliers,
+            'orphans' => $toOrder->where('hasSupplier', false)->values(),
+            'soon' => $toOrder->filter(fn (array $row) => $row['stock'] <= 0 || ($row['days'] !== null && $row['days'] <= 2))->count(),
+            'out' => $toOrder->where('stock', '<=', 0)->pluck('name'),
             'notPossible' => $rows->where('group', 'impossible')->values(),
             'notNeeded' => $rows->where('group', 'none')->values(),
         ])->title(__('Restock advice'));
@@ -87,16 +121,65 @@ class Restock extends Component
         return ReviewNotices::list();
     }
 
+    /** The latest good run's rows, by product name. */
+    private function rows(?ForecastRun $run = null): Collection
+    {
+        $run ??= ForecastRun::latestSucceeded();
+        if (! $run) {
+            return collect();
+        }
+
+        $drafted = SupplierOrderItem::whereHas('order', fn ($q) => $q->where('status', 'draft'))
+            ->with('productUnit:id,product_id')->get()->pluck('productUnit.product_id')->flip();
+
+        return $run->results()->with('product.supplier', 'product.units')->get()
+            ->map(fn (ForecastResult $r) => $this->row($r, $drafted->has($r->product_id)))
+            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
+    }
+
     /** @return array<string, mixed> */
-    private function row(ForecastResult $r): array
+    private function row(ForecastResult $r, bool $drafted): array
     {
         $weeks = array_map(fn ($w) => RestockReason::perWeek((float) $w), $r->forecast);
+
+        $product = $r->product;
+        $supplier = $product->supplier;
+        $stock = $product->stock_on_hand;
+        // The unit CreateSupplierOrders will order in, and the same default quantity.
+        $unit = $product->units->firstWhere(...($product->purchase_unit_id ? ['id', $product->purchase_unit_id] : ['factor', 1]));
+        $orderable = $supplier && ! $product->deactivated_at && ! $drafted && $r->suggested_quantity > 0;
+        $moq = $supplier?->min_order_qty ?? 1;
+        $packs = $this->packs[$r->product_id] ?? max(intdiv((int) $r->suggested_quantity + $unit->factor - 1, $unit->factor), $moq);
+        // D14: days left only where the product's own sales support a rate (RST-5).
+        $days = $r->status === 'ok' && $r->weekly_rate > 0 ? (int) floor(max($stock, 0) * 7 / $r->weekly_rate) : null;
 
         return [
             'id' => $r->id,
             'productId' => $r->product_id,
-            'hasSupplier' => $r->product->supplier_id !== null,
-            'name' => $r->product->name,
+            'hasSupplier' => $supplier !== null,
+            'supplierId' => $product->supplier_id,
+            'whatsapp' => $supplier?->whatsapp,
+            'leadTime' => $supplier?->lead_time_days,
+            'name' => $product->name,
+            'orderable' => $orderable,
+            'drafted' => $drafted,
+            'inactive' => $product->deactivated_at !== null,
+            'stock' => $stock,
+            'low' => $stock <= $product->low_stock_threshold,
+            // A category average is not this product's own sales.
+            'perDay' => $r->weekly_rate === null || $r->method === 'CATEGORY' ? '—' : number_format($r->weekly_rate / 7, 1, ',', '.'),
+            'days' => $days,
+            'why' => match (true) {
+                $r->status === 'insufficient_data' => __('Not enough data'),
+                $stock <= 0 => __('Stock is empty'),
+                $days === null => '—',
+                $days === 0 => __('Runs out today'),
+                default => __('Runs out in about :days days', ['days' => angka($days)]),
+            },
+            'moq' => $moq,
+            'packs' => $packs,
+            'order' => angka($packs).' '.$unit->name.($unit->factor > 1 && $packs ? ' ('.angka($packs * $unit->factor).')' : ''),
+            'estimate' => $packs * $unit->factor * $product->cost_price,
             'group' => match (true) {
                 $r->suggested_quantity === null || $r->status === 'missing_lead_time' => 'impossible',
                 $r->suggested_quantity > 0 => 'order',
@@ -108,18 +191,18 @@ class Restock extends Component
             // RST-7: one weekly figure when all 4 weeks show the same, otherwise each week.
             'forecast' => match (true) {
                 $weeks === [] => null,
-                count(array_unique($weeks)) === 1 => __('Forecast :rate/week', ['rate' => $weeks[0]]),
-                default => __('Forecast per week: :weeks', ['weeks' => implode(' · ', $weeks)]),
+                count(array_unique($weeks)) === 1 => __('Predicted :rate/week', ['rate' => $weeks[0]]),
+                default => __('Predicted per week: :weeks', ['weeks' => implode(' · ', $weeks)]),
             },
             // RST-2: the 4-week moving average is always shown.
-            'baseline' => $r->baseline === [] ? __('No baseline yet') : __('Baseline :rate/week', ['rate' => RestockReason::perWeek((float) $r->baseline[0])]),
+            'baseline' => $r->baseline === [] ? __('No 4-week average yet') : __('4-week average :rate/week', ['rate' => RestockReason::perWeek((float) $r->baseline[0])]),
             'method' => match ($r->method) {
                 null => null,
                 'AVG' => __('Method: average of the weeks so far'),
                 'CATEGORY' => __('Method: category average'),
                 default => __('Method :method', ['method' => $r->method]),
             },
-            'supplier' => $r->product->supplier?->name,
+            'supplier' => $supplier?->name,
         ];
     }
 }

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Actions\AdjustStock;
+use App\Actions\CorrectSale;
 use App\Jobs\RefreshForecasts;
 use App\Livewire\Restock;
 use App\Models\ForecastResult;
@@ -14,12 +16,13 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Livewire\Livewire;
+use Tests\Concerns\SellsProducts;
 use Tests\TestCase;
 
 /** RST-2, RST-4, RST-5, RST-6, RST-7, UNIT-4: the restock page reads the latest good run and says why. */
 class RestockPageTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, SellsProducts;
 
     private User $owner;
 
@@ -110,12 +113,12 @@ class RestockPageTest extends TestCase
 
         $this->actingAs($this->owner)->get('/restock')->assertOk()
             ->assertSee('Saran dihitung Sen, 9 Nov 2026 02.00')
-            ->assertSeeInOrder(['Perlu dipesan (3)', 'Garam', 'Gula Pasir 1 kg', 'Pesan 1 dus (24 pcs)', 'Kopi Bubuk', 'Pesan 2 dus (48 pcs)'])
+            ->assertSeeInOrder(['Perlu dipesan (3)', 'Garam', 'Gula Pasir 1 kg', 'pesan 1 dus (24 pcs)', 'Kopi Bubuk', 'pesan 2 dus (48 pcs)'])
             ->assertSee('Rata-rata terjual 12/minggu, lead time supplier 5 hari, stok 8 → pesan 1 dus (24 pcs)')
             // RST-7: one weekly figure when all 4 weeks match, each week otherwise. RST-2: the baseline is always shown.
-            ->assertSee('Perkiraan 12/minggu')
-            ->assertSee('Perkiraan per minggu: 10 · 12 · 13 · 11')
-            ->assertSee('Garis dasar 11/minggu')
+            ->assertSee('Prakiraan 12/minggu')
+            ->assertSee('Prakiraan per minggu: 10 · 12 · 13 · 11')
+            ->assertSee('Rata-rata 4 minggu 11/minggu')
             ->assertSee('Metode SBA')
             ->assertSee('CV Maju Jaya')
             ->assertSee('Data belum cukup')
@@ -132,8 +135,51 @@ class RestockPageTest extends TestCase
             ->assertSee('Belum bisa dihitung (2)')
             ->assertSee('Lead time kosong')
             ->assertSee('Lead time supplier belum diisi')
-            ->assertSee('Garis dasar belum ada')
+            ->assertSee('Rata-rata 4 minggu belum ada')
             ->assertSee('Tidak ada yang perlu dipesan saat ini.');
+    }
+
+    // D14: per supplier, sold per day = weekly_rate / 7 and days left = floor(stock / that), on the stock the ledger
+    // has after a voided and a returned sale.
+    public function test_each_supplier_shows_cost_sold_per_day_and_days_left(): void
+    {
+        $run = $this->forecastRun('2026-11-09 02:00');
+        $gula = $this->store($run, 'Gula', ['weekly_rate' => 14.0, 'suggested_quantity' => 24])->product;
+        $gula->update(['cost_price' => 1000]);
+        $this->store($run, 'Kopi', ['status' => 'insufficient_data', 'method' => 'AVG', 'weekly_rate' => 7.0, 'suggested_quantity' => 2]);
+        $this->store($run, 'Minyak', ['suggested_quantity' => 3]);
+        app(AdjustStock::class)->handle($gula, 10, 'Stok awal', $this->owner);
+        $this->sell($this->owner, [[$gula->baseUnit(), 2]]);
+        app(CorrectSale::class)->void($this->sell($this->owner, [[$gula->baseUnit(), 4]]), 'Salah ketik', $this->owner);
+        $sale = $this->sell($this->owner, [[$gula->baseUnit(), 3]]);
+        app(CorrectSale::class)->return($sale, [['sale_item_id' => $sale->items()->sole()->id, 'quantity' => 1]], 'Rusak', $this->owner);
+
+        // Stock 10 - 2 - 4 + 4 - 3 + 1 = 6, at 2 a day.
+        Livewire::actingAs($this->owner)->test(Restock::class)
+            ->assertViewHas('suppliers', function ($suppliers) {
+                $rows = $suppliers->pluck('rows')->flatten(1)->keyBy('name');
+
+                return [$rows['Gula']['stock'], $rows['Gula']['perDay'], $rows['Gula']['why'], $rows['Gula']['estimate']] === [6, '2,0', 'Habis ±3 hari lagi', 24000]
+                    && $rows['Kopi']['why'] === 'Data belum cukup'
+                    && $rows['Minyak']['why'] === 'Stok habis';
+            })
+            // Kopi and Minyak have no stock, Kopi with a day count the data does not support; only the empty two count.
+            ->assertViewHas('soon', 2);
+    }
+
+    public function test_one_supplier_keeps_its_own_button_primary_and_two_add_create_all(): void
+    {
+        $run = $this->forecastRun('2026-11-09 02:00');
+        $first = $this->store($run, 'Gula');
+        $page = fn () => Livewire::actingAs($this->owner)->test(Restock::class);
+        $primary = fn (string $html) => substr_count($html, 'tk-btn--primary');
+
+        $html = $page()->assertDontSee('Buat semua pesanan')->assertSee('Buat pesanan')->html();
+        $this->assertSame(1, $primary($html));
+
+        $this->store($run, 'Kopi');
+        $html = $page()->assertSee('Buat semua pesanan')->html();
+        $this->assertSame(1, $primary($html));
     }
 
     public function test_a_failed_refresh_keeps_the_last_good_results_with_their_date(): void

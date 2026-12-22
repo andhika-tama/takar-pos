@@ -20,6 +20,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -210,19 +211,88 @@ class SupplierOrderTest extends TestCase
         $this->assertNull(SupplierOrder::find($orderB->id));
     }
 
-    public function test_the_restock_page_creates_orders_from_ticked_rows_and_disables_rows_without_supplier(): void
+    // D15: the stepper's quantities, in purchase units.
+    public function test_given_quantities_replace_the_suggestion_but_not_the_minimum_and_zero_leaves_a_product_out(): void
     {
-        $supplier = Supplier::factory()->create();
-        $ok = $this->suggested($supplier, 48, name: 'Ada Supplier');
+        $a = Supplier::factory()->create(['min_order_qty' => 3]);
+        $b = Supplier::factory()->create();
+        [$more, $under, $zero] = [$this->suggested($a, 96), $this->suggested($a, 96), $this->suggested($a, 96)];
+        $other = $this->suggested($b, 24);
+        $untouched = $this->suggested($b, 48);
+        $outside = $this->suggested($b, 24);
+
+        $orders = app(CreateSupplierOrders::class)->handle(
+            [$more->id, $under->id, $zero->id, $other->id, $untouched->id],
+            $this->owner,
+            [$more->id => 7, $under->id => 1, $zero->id => 0, $other->id => 999999, $outside->id => 9],
+        );
+
+        $this->assertCount(2, $orders);
+        $quantity = DB::table('supplier_order_items as i')->join('product_units as u', 'u.id', '=', 'i.product_unit_id')
+            ->pluck('i.quantity', 'u.product_id')->all();
+        // $outside is not among the ids, so its quantity is ignored.
+        $this->assertEquals([$more->id => 7, $under->id => 3, $other->id => 100000, $untouched->id => 2], $quantity);
+    }
+
+    public function test_a_supplier_whose_products_are_all_zero_gets_no_draft(): void
+    {
+        $product = $this->suggested(Supplier::factory()->create(), 48);
+
+        $this->assertCount(0, app(CreateSupplierOrders::class)->handle([$product->id], $this->owner, [$product->id => -5]));
+        $this->assertSame(0, SupplierOrder::count());
+    }
+
+    public function test_the_stepper_jumps_between_zero_and_the_minimum_and_creates_one_supplier_or_all(): void
+    {
+        $a = Supplier::factory()->create(['name' => 'A', 'min_order_qty' => 3]);
+        $b = Supplier::factory()->create(['name' => 'B']);
+        $one = $this->suggested($a, 24, name: 'Satu');
+        $two = $this->suggested($b, 24, name: 'Dua');
         $orphan = $this->suggested(null, 48, name: 'Tanpa Supplier');
 
-        Livewire::actingAs($this->owner)->test(Restock::class)
-            ->assertSee('Belum ada supplier')
-            ->set('selected', [$ok->id, $orphan->id])
-            ->call('createOrders')->assertRedirect(route('restock.orders'));
+        $page = Livewire::actingAs($this->owner)->test(Restock::class)->assertSee('Belum ada supplier')->assertSee('Buat semua pesanan')
+            // The suggestion of 1 dus is raised to the minimum of 3; down from there is 0, up from 0 is 3.
+            ->assertSee('3 dus (72)')
+            ->call('step', $one->id, -1)->assertSee('0 dus')
+            ->call('step', $one->id, -1)->assertSee('0 dus')
+            ->call('step', $one->id, 1)->assertSee('3 dus (72)')
+            ->call('step', $one->id, 1)->assertSee('4 dus (96)')
+            // Products that cannot be ordered take no quantity.
+            ->call('step', $orphan->id, 1)->call('step', 999999, 1)->assertSet('packs', [$one->id => 4]);
 
-        $this->assertSame(1, SupplierOrder::count());
-        $this->assertSame(1, DB::table('supplier_order_items')->count());
+        $page->call('createOrders', $a->id)->assertRedirect(route('restock.orders', ['supplier' => $a->id]));
+        $this->assertSame([[$a->id, 4]], SupplierOrder::with('items')->get()->map(fn ($o) => [$o->supplier_id, $o->items->sole()->quantity])->all());
+
+        // The drafted product is shown as such, and creating everything adds only the other supplier's draft.
+        Livewire::actingAs($this->owner)->test(Restock::class)->assertSee('Sudah di draf')->assertDontSee('Buat semua pesanan')
+            ->call('createOrders')->assertRedirect(route('restock.orders'));
+        $this->assertSame(2, SupplierOrder::count());
+        $this->assertSame(0, $two->fresh()->on_order);
+    }
+
+    public function test_the_quantities_cannot_be_written_from_the_browser_and_zero_everywhere_creates_nothing(): void
+    {
+        $product = $this->suggested(Supplier::factory()->create(), 24);
+        $page = Livewire::actingAs($this->owner)->test(Restock::class);
+
+        try {
+            $page->set('packs', [$product->id => 50]);
+            $this->fail('The quantities are set by the stepper only.');
+        } catch (CannotUpdateLockedPropertyException) {
+        }
+
+        Livewire::actingAs($this->owner)->test(Restock::class)->call('step', $product->id, -1)->call('createOrders')->assertHasErrors('packs');
+        $this->assertSame(0, SupplierOrder::count());
+    }
+
+    public function test_the_order_page_opens_the_supplier_named_in_the_address(): void
+    {
+        $a = Supplier::factory()->create(['name' => 'A Supplier']);
+        $b = Supplier::factory()->create(['name' => 'B Supplier']);
+        $this->create([$this->suggested($a, 24), $this->suggested($b, 24)]);
+
+        Livewire::actingAs($this->owner)->withQueryParams(['supplier' => $b->id])->test(SupplierOrders::class)->assertSet('supplierId', $b->id);
+        Livewire::actingAs($this->owner)->withQueryParams(['supplier' => 'x'])->test(SupplierOrders::class)->assertSet('supplierId', null);
     }
 
     public function test_a_product_on_an_order_is_deactivated_not_deleted_and_a_supplier_with_orders_is_kept(): void
