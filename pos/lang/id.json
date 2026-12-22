@@ -880,5 +880,19 @@
     "Kasir": "Kasir",
     "One is made every night.": "Backup dibuat otomatis setiap malam.",
     "Days between supplier orders": "Jarak antar belanja ke supplier",
-    "No backup yet. One is made every night.": "Belum ada backup. Backup dibuat otomatis setiap malam."
+    "No backup yet. One is made every night.": "Belum ada backup. Backup dibuat otomatis setiap malam.",
+    "Set up your shop": "Atur toko",
+    "Fill in the name, address and time zone of the shop.": "Isi nama, alamat dan zona waktu toko.",
+    "Name, address and time zone are filled in.": "Nama, alamat dan zona waktu sudah diisi.",
+    "Group the products, for example Drinks and Snacks.": "Kelompokkan produk, misalnya Minuman dan Camilan.",
+    "Fill in the name, sell price, cost and opening stock. The barcode can be scanned with a phone.": "Isi nama, harga jual, modal dan stok awal. Bisa scan barcode dari HP.",
+    "Make an account for the person who minds the till.": "Buat akun untuk karyawan yang menjaga kasir.",
+    "Try selling one item": "Coba jual satu barang",
+    "Start selling and finish one practice sale.": "Mulai jualan dan selesaikan satu penjualan percobaan.",
+    "Welcome to Takar, :name": "Selamat datang di Takar, :name",
+    "Five steps before the shop is ready to sell. :done of 5 done.": "Lima langkah sebelum toko siap berjualan. Sudah :done dari 5.",
+    "Set up the shop": "Siapkan toko",
+    "Done": "Selesai",
+    "Want to try it first? Run Takar with :demo (TAKAR_DEMO=true) to see every screen filled for a year.": "Mau mencoba dulu? Jalankan Takar dengan :demo (TAKAR_DEMO=true) untuk melihat semua layar terisi selama setahun.",
+    "sample data": "data contoh"
 }

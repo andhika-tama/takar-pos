@@ -297,8 +297,13 @@ class DashboardTest extends TestCase
             ->set('grain', 'year')->assertOk()->assertSee(__('Omzet, 7 days'));
     }
 
-    public function test_an_empty_shop_shows_empty_states(): void
+    public function test_a_day_without_sales_shows_empty_states(): void
     {
+        // A shop that has never sold gets the setup page instead (SetupTest).
+        $this->at('2026-03-01 10:00');
+        $this->sellGula(1);
+        $this->at('2026-03-10 10:00');
+
         $this->actingAs($this->owner)->get('/')->assertOk()
             ->assertSee('Rp0')
             ->assertSee(__('No sales today yet.'));

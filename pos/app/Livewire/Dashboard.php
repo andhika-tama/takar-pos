@@ -14,6 +14,7 @@ use App\Support\Money;
 use App\Support\RestockSummary;
 use App\Support\ReviewNotices;
 use App\Support\SalesReport;
+use App\Support\Setup;
 use App\Support\StockFilter;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
@@ -70,6 +71,7 @@ class Dashboard extends Component
         $series = $report->revenue(SalesReport::window($grain, $today), $grain);
 
         return view('livewire.dashboard', [
+            'setup' => Setup::steps(),
             'greeting' => $this->greeting($now->hour),
             'today' => $now->translatedFormat('l, j F Y'),
             'time' => $now->format('H.i'),

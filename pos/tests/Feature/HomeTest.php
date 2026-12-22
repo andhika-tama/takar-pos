@@ -126,6 +126,7 @@ class HomeTest extends TestCase
 
     public function test_the_greeting_follows_the_shop_clock(): void
     {
+        $this->sellGula(1); // a shop that has never sold is greeted by the setup page instead
         foreach (['10:59' => 'pagi', '11:00' => 'siang', '15:00' => 'sore', '19:00' => 'malam'] as $time => $word) {
             $this->travelTo(CarbonImmutable::parse("2026-12-19 $time", 'Asia/Jakarta'));
             $this->home()->assertSee("Selamat $word, Bu Sari");
