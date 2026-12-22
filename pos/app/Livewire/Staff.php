@@ -36,9 +36,12 @@ class Staff extends Component
         Gate::authorize('owner');
     }
 
+    /** As Categories::create(): a new row keeps what is in it, a row being edited is emptied. */
     public function create(): void
     {
-        $this->cancel();
+        if ($this->editingId !== null) {
+            $this->cancel();
+        }
         $this->showForm = true;
     }
 
@@ -83,8 +86,15 @@ class Staff extends Component
         $this->cancel();
     }
 
+    /** Closes the deactivate sheet if one is open, leaving the form beside it; otherwise empties and closes the form. */
     public function cancel(): void
     {
+        if ($this->confirmingId !== null) {
+            $this->confirmingId = null;
+
+            return;
+        }
+
         $this->reset();
         $this->resetValidation();
     }

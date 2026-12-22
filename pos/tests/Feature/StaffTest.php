@@ -133,6 +133,15 @@ class StaffTest extends TestCase
         $this->post('/login', ['username' => 'rina', 'password' => 'sandi-rina-1'])->assertRedirect('/pos');
     }
 
+    public function test_typed_text_survives_the_add_button_and_the_deactivate_sheet(): void
+    {
+        $kasir = User::factory()->kasir()->create(['name' => 'Rina']);
+
+        $this->staff()->set('name', 'Budi')->call('create')->assertSet('name', 'Budi')
+            ->call('confirmDeactivate', $kasir->id)->call('cancel')->assertSet('confirmingId', null)->assertSet('name', 'Budi')
+            ->call('edit', $kasir->id)->call('create')->assertSet('name', '')->assertSet('editingId', null);
+    }
+
     public function test_the_screen_cannot_touch_the_owner_account(): void
     {
         foreach (['edit', 'confirmDeactivate', 'deactivate', 'activate'] as $action) {

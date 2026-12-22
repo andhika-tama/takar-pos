@@ -1,120 +1,76 @@
-<div class="flex flex-col gap-4">
+<div class="flex flex-col gap-4 lg:gap-6">
     <x-page-head :title="__('Settings')">
         <x-slot:actions>
-            <button type="button" wire:click="create" class="tk-btn tk-btn--primary max-lg:size-11 max-lg:px-0">
+            <button type="button" wire:click="create" class="tk-btn tk-btn--primary max-lg:size-11 max-lg:px-0 {{ $showForm ? 'hidden' : 'lg:hidden' }}">
                 <x-icon.plus class="ic-sm" /><span class="max-lg:sr-only">{{ __('Add kasir') }}</span>
             </button>
         </x-slot:actions>
     </x-page-head>
 
-    @if ($kasirs->isEmpty())
-        <p class="text-body text-fg-muted">{{ __('No kasir accounts yet.') }}</p>
-    @else
-        {{-- Stacked rows on phones, a real table from 1024 px. --}}
-        <table class="w-full bg-surface">
-            <thead class="sr-only lg:not-sr-only">
-                <tr class="bg-surface-muted text-left text-body-sm">
-                    <th scope="col" class="h-11 px-4">{{ __('Name') }}</th>
-                    <th scope="col" class="px-4">{{ __('Username') }}</th>
-                    <th scope="col" class="px-4">{{ __('Status') }}</th>
-                    <th scope="col" class="px-4"><span class="sr-only">{{ __('Actions') }}</span></th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-line">
-                @foreach ($kasirs as $kasir)
-                    <tr wire:key="kasir-{{ $kasir->id }}" class="flex flex-wrap items-center gap-x-3 gap-y-2 p-4 lg:table-row lg:p-0">
-                        <td class="w-full text-label lg:h-11 lg:w-auto lg:px-4">{{ $kasir->name }}</td>
-                        <td class="text-body-sm text-fg-muted lg:px-4">{{ $kasir->username }}</td>
-                        <td class="lg:px-4">
-                            @if ($kasir->active)
-                                <span class="inline-flex items-center gap-1 rounded-sm bg-success-subtle px-2 py-0.5 text-body-sm text-success">
-                                    <x-icon.circle-check class="size-4" />{{ __('Active') }}
-                                </span>
-                            @else
-                                <span class="inline-flex items-center gap-1 rounded-sm bg-surface-muted px-2 py-0.5 text-body-sm text-fg">
-                                    <x-icon.info class="size-4" />{{ __('Inactive') }}
-                                </span>
-                            @endif
-                        </td>
-                        <td class="w-full lg:w-auto lg:px-4 lg:py-1">
-                            <div class="flex gap-2 lg:justify-end">
-                                <button type="button" wire:click="edit({{ $kasir->id }})"
-                                    class="h-12 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted lg:h-10">
-                                    {{ __('Edit') }}
-                                </button>
-                                @if ($kasir->active)
-                                    <button type="button" wire:click="confirmDeactivate({{ $kasir->id }})"
-                                        class="h-12 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted lg:h-10">
-                                        {{ __('Deactivate') }}
-                                    </button>
-                                @else
-                                    <button type="button" wire:click="activate({{ $kasir->id }})"
-                                        class="h-12 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted lg:h-10">
-                                        {{ __('Activate') }}
-                                    </button>
-                                @endif
-                            </div>
-                        </td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-    @endif
+    <x-list-form :open="$showForm" :editing="(bool) $editingId" :title="$editingId ? __('Edit kasir') : __('Add kasir')"
+        class="lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
+        <x-slot:list>
+            <section class="tk-card overflow-hidden">
+                @if ($kasirs->isEmpty())
+                    <p class="p-5 text-body text-fg-muted">{{ __('No kasir accounts yet.') }}</p>
+                @else
+                    <div class="tk-card__head"><h2 class="tk-card__title">{{ __(':count kasir', ['count' => angka($kasirs->count())]) }}</h2></div>
+                    {{-- Stacked rows on phones, a real table from 1024 px. --}}
+                    <table class="tk-table max-lg:block">
+                        <thead class="max-lg:hidden">
+                            <tr>
+                                <th scope="col">{{ __('Kasir') }}</th>
+                                <th scope="col">{{ __('Status') }}</th>
+                                <th scope="col"><span class="sr-only">{{ __('Actions') }}</span></th>
+                            </tr>
+                        </thead>
+                        <tbody class="max-lg:block">
+                            @foreach ($kasirs as $kasir)
+                                <tr wire:key="kasir-{{ $kasir->id }}" class="max-lg:flex max-lg:flex-wrap max-lg:items-center max-lg:gap-x-3 max-lg:gap-y-2 max-lg:border-t max-lg:border-line max-lg:px-5 max-lg:py-3 *:max-lg:border-0 *:max-lg:p-0">
+                                    <td class="max-lg:min-w-0 max-lg:flex-1">
+                                        <span class="block font-semibold">{{ $kasir->name }}</span>
+                                        <span class="block text-body-sm text-fg-muted">{{ $kasir->username }}</span>
+                                    </td>
+                                    <td>
+                                        @if ($kasir->active)
+                                            <span class="tk-badge tk-badge--success"><x-icon.check class="ic-xs" />{{ __('Active') }}</span>
+                                        @else
+                                            <span class="tk-badge tk-badge--neutral"><x-icon.info class="ic-xs" />{{ __('Inactive') }}</span>
+                                        @endif
+                                    </td>
+                                    <td class="max-lg:basis-full">
+                                        <div class="flex justify-end gap-2">
+                                            <button type="button" wire:click="edit({{ $kasir->id }})" class="tk-btn tk-btn--secondary h-11">{{ __('Edit') }}</button>
+                                            @if ($kasir->active)
+                                                <button type="button" wire:click="confirmDeactivate({{ $kasir->id }})" class="tk-btn tk-btn--secondary h-11">{{ __('Deactivate') }}</button>
+                                            @else
+                                                <button type="button" wire:click="activate({{ $kasir->id }})" class="tk-btn tk-btn--secondary h-11">{{ __('Activate') }}</button>
+                                            @endif
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                @endif
+            </section>
+        </x-slot:list>
 
-    {{-- Create or edit: a full-screen view on phones, a 480 px panel on the right from 1024 px. --}}
-    @if ($showForm)
-        <div class="fixed inset-0 z-30 hidden bg-scrim lg:block"></div>
-        <form wire:submit="save" role="dialog" aria-modal="true" aria-labelledby="staff-form-title"
-            x-trap.noscroll="true" x-on:keydown.escape.window="$wire.cancel()"
-            class="fixed inset-0 z-40 flex flex-col bg-surface lg:left-auto lg:w-120 lg:border-l lg:border-line-strong">
-            <div class="flex h-14 shrink-0 items-center gap-2 border-b border-line px-2">
-                <button type="button" wire:click="cancel" aria-label="{{ __('Back') }}" class="grid size-11 place-items-center rounded-md">
-                    <x-icon.arrow-left class="size-6" />
-                </button>
-                <h2 id="staff-form-title" class="text-title">{{ $editingId ? __('Edit kasir') : __('Add kasir') }}</h2>
-            </div>
+        <x-field name="name" :label="__('Name')" wire:model="name" autocomplete="off" :placeholder="__('e.g. Rina')" wire:key="kasir-name-{{ $editingId }}"
+            x-init="if ({{ $editingId ? 'true' : 'false' }}) $el.focus()" />
+        <x-field name="username" :label="__('Username')" :hint="__('Used to sign in. Lowercase, no spaces.')" wire:model="username" autocomplete="off" autocapitalize="none" :placeholder="__('e.g. rina')" />
+        <x-field name="password" type="password" :label="$editingId ? __('New password (optional)') : __('Password')" :hint="__('At least 8 characters.')"
+            wire:model="password" autocomplete="new-password" />
+        <p class="text-body-sm text-fg-muted">{{ __('A Kasir can only sell and close the day. Settings, stock and reports are for the Owner.') }}</p>
 
-            <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-                <x-field name="name" :label="__('Name')" wire:model="name" autocomplete="off" />
-                <x-field name="username" :label="__('Username')" wire:model="username" autocomplete="off" autocapitalize="none" />
-                <x-field name="password" type="password" :label="$editingId ? __('New password (optional)') : __('Password')"
-                    wire:model="password" autocomplete="new-password" />
-            </div>
+        <x-slot:footer>
+            <button type="submit" class="tk-btn tk-btn--primary tk-btn--block flex-1">{{ __('Save kasir') }}</button>
+        </x-slot:footer>
+    </x-list-form>
 
-            <div class="shrink-0 border-t border-line bg-surface pb-safe shadow-sheet">
-                <div class="flex h-20 items-center px-4">
-                    <button type="submit" class="h-12 w-full rounded-md bg-primary px-4 text-label text-on-primary active:bg-primary-strong">
-                        {{ __('Save') }}
-                    </button>
-                </div>
-            </div>
-        </form>
-    @endif
-
-    {{-- Deactivation is destructive, so it asks first; Escape and the scrim do not close it. --}}
     @if ($confirming)
-        <div class="fixed inset-0 z-30 bg-scrim"></div>
-        <div role="dialog" aria-modal="true" aria-labelledby="deactivate-title" x-trap.noscroll="true"
-            class="fixed inset-x-0 bottom-0 z-40 max-h-sheet overflow-y-auto rounded-t-lg bg-surface pb-safe shadow-sheet sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-120 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg">
-            <div class="flex items-start justify-between gap-2 px-4 pt-4">
-                <h2 id="deactivate-title" class="pt-2 text-title">{{ __('Deactivate :name?', ['name' => $confirming->name]) }}</h2>
-                <button type="button" wire:click="cancel" aria-label="{{ __('Close') }}" class="grid size-11 shrink-0 place-items-center rounded-md">
-                    <x-icon.x class="size-6" />
-                </button>
-            </div>
-            <p class="px-4 pt-2 text-body">
-                {{ __(':name is signed out and can no longer sign in. You can activate the account again later.', ['name' => $confirming->name]) }}
-            </p>
-            <div class="flex gap-2 p-4">
-                <button type="button" wire:click="cancel"
-                    class="h-12 flex-1 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">
-                    {{ __('Cancel') }}
-                </button>
-                <button type="button" wire:click="deactivate({{ $confirming->id }})"
-                    class="h-12 flex-1 rounded-md bg-danger px-4 text-label text-on-primary">
-                    {{ __('Deactivate') }}
-                </button>
-            </div>
-        </div>
+        <x-confirm-sheet :title="__('Deactivate :name?', ['name' => $confirming->name])" :confirm="__('Deactivate')" :action="'deactivate('.$confirming->id.')'">
+            {{ __(':name is signed out and can no longer sign in. You can activate the account again later.', ['name' => $confirming->name]) }}
+        </x-confirm-sheet>
     @endif
 </div>

@@ -48,7 +48,7 @@ class DataDownloadTest extends TestCase
 
         $this->actingAs($this->owner)->get('/data')->assertOk()
             ->assertSee(__('Download the latest backup'))
-            ->assertSee(__('Download all data (CSV)'))
+            ->assertSee(__('All data (CSV)'))
             ->assertSee('2,5 KB')
             ->assertSee(__('Last backup: :time', ['time' => waktu(now()->subHours(3), 'Asia/Jakarta')]))
             ->assertDontSee(__('More than 48 hours since the last backup.'));
