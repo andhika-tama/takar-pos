@@ -82,7 +82,7 @@
                                 <p class="text-money-md">{{ rupiah($supplier['cost']) }}</p>
                             </div>
                             <button type="button" wire:click="createOrders({{ $supplier['id'] }})" wire:loading.attr="disabled" @disabled($supplier['count'] === 0)
-                                class="tk-btn {{ $ready > 1 ? 'tk-btn--secondary' : 'tk-btn--primary' }} max-lg:w-full">{{ __('Create order') }}</button>
+                                class="tk-btn {{ $ready > 1 || $supplier['count'] === 0 ? 'tk-btn--secondary' : 'tk-btn--primary' }} max-lg:w-full">{{ __('Create order') }}</button>
                         </div>
                         @include('partials.restock-supplier', ['rows' => $supplier['rows']])
                     </section>

@@ -34,9 +34,12 @@ class Suppliers extends Component
         Gate::authorize('owner');
     }
 
+    /** As Categories::create(): a new row keeps what is in it, a row being edited is emptied. */
     public function create(): void
     {
-        $this->cancel();
+        if ($this->editingId !== null) {
+            $this->cancel();
+        }
         $this->showForm = true;
     }
 
@@ -71,8 +74,15 @@ class Suppliers extends Component
         $this->cancel();
     }
 
+    /** Closes the delete sheet if one is open, leaving the form beside it; otherwise empties and closes the form. */
     public function cancel(): void
     {
+        if ($this->confirmingId !== null) {
+            $this->confirmingId = null;
+
+            return;
+        }
+
         $this->reset();
         $this->resetValidation();
     }
@@ -85,7 +95,8 @@ class Suppliers extends Component
     public function delete(int $id): void
     {
         $supplier = Supplier::findOrFail($id);
-        $this->cancel();
+        $this->confirmingId = null;
+        $this->resetErrorBag('delete');
 
         if ($supplier->products()->exists()) {
             $this->addError('delete', __(':name is still used by products, so it cannot be deleted.', ['name' => $supplier->name]));
@@ -106,12 +117,17 @@ class Suppliers extends Component
         }
 
         $supplier->delete();
+
+        if ($this->editingId === $id) {
+            $this->cancel();
+        }
     }
 
     public function render(): View
     {
         return view('livewire.suppliers', [
-            'suppliers' => Supplier::withCount('products')->withExists('purchaseReceipts')->orderBy('name')->get(),
+            'suppliers' => Supplier::withCount(['products', 'products as active_count' => fn ($query) => $query->whereNull('deactivated_at')])
+                ->withExists('purchaseReceipts')->orderBy('name')->get(),
             'confirming' => $this->confirmingId ? Supplier::findOrFail($this->confirmingId) : null,
         ])->title(__('Suppliers'));
     }

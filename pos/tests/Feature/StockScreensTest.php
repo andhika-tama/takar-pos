@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Livewire\Categories;
+use App\Livewire\Suppliers;
+use App\Models\Supplier;
 use App\Livewire\Stock\Adjustments;
 use App\Livewire\Stock\Receipts;
 use App\Models\Category;
@@ -52,6 +54,7 @@ class StockScreensTest extends TestCase
             ->assertSet('lines.0.quantity', '7')->assertSet('showForm', true);
         Livewire::test(Adjustments::class)->set('quantity', '7')->call('create')->assertSet('quantity', '7');
         Livewire::test(Categories::class)->set('name', 'Sembako')->call('create')->assertSet('name', 'Sembako');
+        Livewire::test(Suppliers::class)->set('name', 'CV Baru')->call('create')->assertSet('name', 'CV Baru');
     }
 
     public function test_the_add_button_after_an_edit_starts_an_empty_form(): void
@@ -64,6 +67,32 @@ class StockScreensTest extends TestCase
 
         $this->assertSame('Sembako', $category->fresh()->name);
         $this->assertDatabaseHas('categories', ['name' => 'Camilan']);
+    }
+
+    // D13: the list counts active products; a supplier that any product still uses has no delete button.
+    public function test_a_supplier_counts_active_products_and_its_form_follows_the_category_rules(): void
+    {
+        $used = Supplier::factory()->create(['name' => 'Aktif']);
+        Product::factory()->for($used)->create();
+        Product::factory()->for($used)->create()->forceFill(['deactivated_at' => now()])->save();
+        $retired = Supplier::factory()->create(['name' => 'Lama']);
+        Product::factory()->for($retired)->create()->forceFill(['deactivated_at' => now()])->save();
+        $empty = Supplier::factory()->create(['name' => 'Kosong']);
+        $other = Supplier::factory()->create(['name' => 'Lain']);
+
+        Livewire::test(Suppliers::class)
+            ->assertViewHas('suppliers', fn ($list) => $list->pluck('active_count', 'name')->all() === ['Aktif' => 1, 'Kosong' => 0, 'Lain' => 0, 'Lama' => 0])
+            ->assertSeeHtml("confirmDelete({$empty->id})")
+            ->assertDontSeeHtml("confirmDelete({$used->id})")->assertDontSeeHtml("confirmDelete({$retired->id})")
+            // "+" after an edit starts an empty form, not a rename.
+            ->call('edit', $used->id)->call('create')->assertSet('editingId', null)->assertSet('name', '')->assertSet('min_order_qty', 1)
+            // The delete sheet leaves the form beside it alone.
+            ->call('edit', $used->id)->set('name', 'Aktif Jaya')
+            ->call('confirmDelete', $other->id)->call('cancel')->assertSet('name', 'Aktif Jaya')
+            ->call('confirmDelete', $other->id)->call('delete', $other->id)->assertSet('name', 'Aktif Jaya')->assertSet('editingId', $used->id)
+            ->call('confirmDelete', $used->id)->call('delete', $used->id)->assertHasErrors('delete')->assertSet('name', 'Aktif Jaya')
+            // Deleting the row in the form leaves nothing to save.
+            ->call('edit', $empty->id)->call('delete', $empty->id)->assertSet('editingId', null)->assertSet('name', '');
     }
 
     public function test_the_delete_sheet_leaves_the_form_beside_it_alone(): void
@@ -125,7 +154,7 @@ class StockScreensTest extends TestCase
 
     public function test_the_form_is_on_the_page_from_the_start_and_hidden_on_phones_until_opened(): void
     {
-        foreach ([Receipts::class, Adjustments::class, Categories::class] as $screen) {
+        foreach ([Receipts::class, Adjustments::class, Categories::class, Suppliers::class] as $screen) {
             $form = fn (string $html) => preg_match('/<form[^>]*data-list-form[^>]*>/', $html, $tag) ? $tag[0] : null;
 
             $page = Livewire::test($screen);

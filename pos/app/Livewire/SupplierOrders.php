@@ -12,7 +12,7 @@ use Illuminate\View\View;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
-/** ORD-1, ORD-3: draft supplier orders, one supplier per view. Drafts only: an ordered order is final and not listed. */
+/** ORD-1, ORD-3: draft supplier orders, one open at a time, then the last ordered ones, which are final. */
 class SupplierOrders extends Component
 {
     #[Locked]
@@ -95,11 +95,19 @@ class SupplierOrders extends Component
     {
         $orders = SupplierOrder::where('status', 'draft')->with(['supplier', 'items.productUnit.product.units'])->get()->sortBy('supplier.name', SORT_NATURAL | SORT_FLAG_CASE)->values();
         $current = $orders->firstWhere('supplier_id', $this->supplierId) ?? $orders->first();
+        // D16: whether the goods arrived is not known (receipts are not linked to orders), so only the latest five.
+        $ordered = SupplierOrder::where('status', 'ordered')->with(['supplier', 'items.productUnit.product'])->latest('ordered_at')->latest('id')->limit(5)->get();
         $shop = ShopSetting::current();
 
         return view('livewire.supplier-orders', [
             'orders' => $orders,
             'current' => $current,
+            'ordered' => $ordered,
+            // At today's cost: an order keeps quantities, not prices.
+            'cost' => $orders->concat($ordered)->mapWithKeys(fn (SupplierOrder $order) => [
+                $order->id => $order->items->sum(fn ($item) => $item->quantity * $item->productUnit->factor * $item->productUnit->product->cost_price),
+            ]),
+            'timeZone' => $shop->time_zone,
             // The shape resources/js/share/orderText.js documents: quantities in purchase units.
             'orderJson' => $current ? json_encode([
                 'shop' => $shop->business_name,

@@ -1,91 +1,79 @@
 <div class="flex flex-col gap-4">
     <x-page-head :title="__('Restock')">
         <x-slot:actions>
-            <button type="button" wire:click="create" class="tk-btn tk-btn--primary max-lg:size-11 max-lg:px-0">
+            <button type="button" wire:click="create" class="tk-btn tk-btn--primary max-lg:size-11 max-lg:px-0 {{ $showForm ? 'hidden' : 'lg:hidden' }}">
                 <x-icon.plus class="ic-sm" /><span class="max-lg:sr-only">{{ __('Add supplier') }}</span>
             </button>
         </x-slot:actions>
     </x-page-head>
 
     @error('delete')
-        <p role="alert" class="flex items-start gap-2 rounded-md bg-danger-subtle p-3 text-body text-danger">
-            <x-icon.circle-x class="mt-0.5 size-5 shrink-0" />{{ $message }}
-        </p>
+        <x-banner :tone="'danger'">{{ $message }}</x-banner>
     @enderror
 
-    @if ($suppliers->isEmpty())
-        <p class="text-body text-fg-muted">{{ __('No suppliers yet.') }}</p>
-    @else
-        {{-- Stacked rows on phones, a real table from 1024 px. --}}
-        <table class="w-full bg-surface">
-            <thead class="sr-only lg:not-sr-only">
-                <tr class="bg-surface-muted text-left text-body-sm">
-                    <th scope="col" class="h-11 px-4">{{ __('Name') }}</th>
-                    <th scope="col" class="px-4 text-right">{{ __('Lead time') }}</th>
-                    <th scope="col" class="px-4 text-right">{{ __('Minimum order') }}</th>
-                    <th scope="col" class="px-4">{{ __('WhatsApp') }}</th>
-                    <th scope="col" class="px-4"><span class="sr-only">{{ __('Actions') }}</span></th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-line">
-                @foreach ($suppliers as $supplier)
-                    <tr wire:key="supplier-{{ $supplier->id }}" class="flex flex-wrap items-center gap-x-3 gap-y-2 p-4 lg:table-row lg:p-0">
-                        <td class="w-full text-label lg:h-11 lg:w-auto lg:px-4">{{ $supplier->name }}</td>
-                        <td class="text-body-sm text-fg-muted tabular-nums lg:px-4 lg:text-right">
-                            {{ $supplier->lead_time_days === null ? __('Lead time not set') : __(':days days lead time', ['days' => $supplier->lead_time_days]) }}
-                        </td>
-                        <td class="text-body-sm text-fg-muted tabular-nums lg:px-4 lg:text-right">{{ __('Min. :qty', ['qty' => angka($supplier->min_order_qty)]) }}</td>
-                        <td class="text-body-sm text-fg-muted tabular-nums lg:px-4">{{ $supplier->whatsapp }}</td>
-                        <td class="w-full lg:w-auto lg:px-4 lg:py-1">
-                            <div class="flex gap-2 lg:justify-end">
-                                <button type="button" wire:click="edit({{ $supplier->id }})"
-                                    class="h-12 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted lg:h-10">
-                                    {{ __('Edit') }}
-                                </button>
-                                @if ($supplier->products_count === 0 && ! $supplier->purchase_receipts_exists)
-                                    <button type="button" wire:click="confirmDelete({{ $supplier->id }})"
-                                        class="h-12 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted lg:h-10">
-                                        {{ __('Delete') }}
-                                    </button>
-                                @else
-                                    <span class="self-center text-body-sm text-fg-muted">{{ $supplier->products_count ? __(':count products', ['count' => $supplier->products_count]) : __('Has goods received') }}</span>
-                                @endif
-                            </div>
-                        </td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-    @endif
+    <x-list-form :open="$showForm" :editing="(bool) $editingId" :title="$editingId ? __('Edit supplier') : __('Add supplier')"
+        class="lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
+        <x-slot:list>
+            <section class="tk-card overflow-hidden">
+                @if ($suppliers->isEmpty())
+                    <p class="p-5 text-body text-fg-muted">{{ __('No suppliers yet.') }}</p>
+                @else
+                    <div class="tk-card__head"><h2 class="tk-card__title">{{ __(':count suppliers', ['count' => angka($suppliers->count())]) }}</h2></div>
+                    {{-- Stacked rows on phones, a real table from 1024 px. --}}
+                    <table class="tk-table max-lg:block lg:table-fixed">
+                        <colgroup class="max-lg:hidden"><col class="w-[27%]"><col class="w-[24%]"><col class="w-[12%]"><col class="w-[15%]"><col class="w-[10%]"><col class="w-[12%]"></colgroup>
+                        <thead class="max-lg:hidden">
+                            <tr>
+                                <th scope="col">{{ __('Supplier') }}</th>
+                                <th scope="col">{{ __('WhatsApp') }}</th>
+                                <th scope="col">{{ __('Delivery time') }}</th>
+                                <th scope="col">{{ __('Minimum per product') }}</th>
+                                <th scope="col" class="r">{{ __('Products') }}</th>
+                                <th scope="col"><span class="sr-only">{{ __('Actions') }}</span></th>
+                            </tr>
+                        </thead>
+                        <tbody class="max-lg:block">
+                            @foreach ($suppliers as $supplier)
+                                <tr wire:key="supplier-{{ $supplier->id }}" class="max-lg:flex max-lg:flex-wrap max-lg:items-center max-lg:gap-x-3 max-lg:border-t max-lg:border-line max-lg:px-5 max-lg:py-2 *:max-lg:border-0 *:max-lg:p-0">
+                                    <td class="font-semibold max-lg:min-w-0 max-lg:flex-1">{{ $supplier->name }}</td>
+                                    <td class="max-lg:order-2 max-lg:basis-full max-lg:text-body-sm max-lg:text-fg-muted">{{ $supplier->whatsapp ?? __('No WhatsApp number') }}</td>
+                                    <td class="max-lg:order-3 max-lg:text-body-sm max-lg:text-fg-muted">{{ $supplier->lead_time_days === null ? __('Lead time not set') : __(':days days', ['days' => $supplier->lead_time_days]) }}</td>
+                                    <td class="max-lg:order-3 max-lg:text-body-sm max-lg:text-fg-muted"><span class="lg:hidden">{{ __('Min.') }}</span> {{ angka($supplier->min_order_qty) }}</td>
+                                    <td class="r max-lg:order-3 max-lg:text-body-sm max-lg:text-fg-muted">{{ angka($supplier->active_count) }} <span class="lg:hidden">{{ __('products') }}</span></td>
+                                    <td class="max-lg:order-1">
+                                        <div class="flex justify-end gap-1">
+                                            <button type="button" wire:click="edit({{ $supplier->id }})" aria-label="{{ __('Edit :name', ['name' => $supplier->name]) }}" class="tk-iconbtn tk-iconbtn--plain">
+                                                <x-icon.pencil class="ic-sm" />
+                                            </button>
+                                            {{-- A supplier any product still uses, even an inactive one, cannot be deleted. --}}
+                                            @if ($supplier->products_count === 0 && ! $supplier->purchase_receipts_exists)
+                                                <button type="button" wire:click="confirmDelete({{ $supplier->id }})" aria-label="{{ __('Delete :name', ['name' => $supplier->name]) }}" class="tk-iconbtn tk-iconbtn--plain text-fg-muted">
+                                                    <x-icon.trash-2 class="ic-sm" />
+                                                </button>
+                                            @endif
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                @endif
+            </section>
+        </x-slot:list>
 
-    @if ($showForm)
-        <div class="fixed inset-0 z-30 hidden bg-scrim lg:block"></div>
-        <form wire:submit="save" role="dialog" aria-modal="true" aria-labelledby="supplier-form-title"
-            x-trap.noscroll="true" x-on:keydown.escape.window="$wire.cancel()"
-            class="fixed inset-0 z-40 flex flex-col bg-surface lg:left-auto lg:w-120 lg:border-l lg:border-line-strong">
-            <div class="flex h-14 shrink-0 items-center gap-2 border-b border-line px-2">
-                <button type="button" wire:click="cancel" aria-label="{{ __('Back') }}" class="grid size-11 place-items-center rounded-md">
-                    <x-icon.arrow-left class="size-6" />
-                </button>
-                <h2 id="supplier-form-title" class="text-title">{{ $editingId ? __('Edit supplier') : __('Add supplier') }}</h2>
-            </div>
+        <x-field name="name" :label="__('Name')" wire:model="name" autocomplete="off" wire:key="supplier-name-{{ $editingId }}"
+            x-init="if ({{ $editingId ? 'true' : 'false' }}) $el.focus()" />
+        <x-field name="whatsapp" type="tel" :label="__('WA number (optional)')" wire:model="whatsapp" autocomplete="off" placeholder="0812 3456 7890" />
+        <div class="grid grid-cols-2 items-start gap-3">
+            <x-field name="lead_time_days" :label="__('Delivery time, days')" wire:model="lead_time_days" inputmode="numeric" autocomplete="off" placeholder="1" />
+            <x-field name="min_order_qty" :label="__('Order at least')" :hint="__('In purchase units, per product')" wire:model="min_order_qty" inputmode="numeric" autocomplete="off" />
+        </div>
+        <p class="text-body-sm text-fg-muted">{{ __('The delivery time is used to work out when to order before stock runs out.') }}</p>
 
-            <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-                <x-field name="name" :label="__('Name')" wire:model="name" autocomplete="off" />
-                <x-field name="lead_time_days" :label="__('Lead time in days (optional)')" wire:model="lead_time_days" inputmode="numeric" autocomplete="off" />
-                <x-field name="min_order_qty" :label="__('Minimum order, in purchase units')" wire:model="min_order_qty" inputmode="numeric" autocomplete="off" />
-                <x-field name="whatsapp" type="tel" :label="__('WhatsApp number (optional)')" wire:model="whatsapp" autocomplete="off" />
-            </div>
-
-            <div class="shrink-0 border-t border-line bg-surface pb-safe shadow-sheet">
-                <div class="flex h-20 items-center px-4">
-                    <button type="submit" class="h-12 w-full rounded-md bg-primary px-4 text-label text-on-primary active:bg-primary-strong">
-                        {{ __('Save') }}
-                    </button>
-                </div>
-            </div>
-        </form>
-    @endif
+        <x-slot:footer>
+            <button type="submit" class="tk-btn tk-btn--primary tk-btn--block flex-1">{{ __('Save') }}</button>
+        </x-slot:footer>
+    </x-list-form>
 
     @if ($confirming)
         <x-confirm-sheet :title="__('Delete :name?', ['name' => $confirming->name])" :confirm="__('Delete')" :action="'delete('.$confirming->id.')'">

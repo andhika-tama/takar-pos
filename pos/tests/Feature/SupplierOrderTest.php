@@ -179,7 +179,46 @@ class SupplierOrderTest extends TestCase
             ->call('setQuantity', $item->id, 3)->assertSee('&quot;quantity&quot;:3', false)->assertDontSee('&quot;quantity&quot;:1,', false)
             ->call('confirmOrdered', $order->id)->call('cancel')->assertSee('&quot;quantity&quot;:3', false)
             ->call('select', $without->id)
-            ->assertDontSee('data-wa-order', false)->assertSee('data-copy-order', false)->assertSee('bg-primary text-on-primary active:bg-primary-strong', false);
+            ->assertDontSee('data-wa-order', false)->assertSee('data-copy-order', false)
+            ->assertSeeHtmlInOrder(['data-copy-order', 'data-copied']);
+        $html = Livewire::actingAs($this->owner)->test(SupplierOrders::class)->call('select', $without->id)->html();
+        $this->assertMatchesRegularExpression('/<button[^>]*data-copy-order[^>]*tk-btn--primary/', $html);
+        $this->assertSame(1, substr_count($html, 'tk-btn--primary'));
+    }
+
+    public function test_one_draft_is_open_and_the_others_are_one_line_with_count_and_estimate(): void
+    {
+        $a = Supplier::factory()->create(['name' => 'A Supplier']);
+        $b = Supplier::factory()->create(['name' => 'B Supplier']);
+        $first = $this->suggested($a, 24, name: 'Indomie Goreng');
+        $second = $this->suggested($b, 48, name: 'Teh Botol');
+        $first->update(['cost_price' => 1000]);
+        $second->update(['cost_price' => 500]);
+        $this->create([$first, $second]);
+
+        Livewire::actingAs($this->owner)->test(SupplierOrders::class)
+            ->assertSee('Indomie Goreng')->assertDontSee('Teh Botol')->assertSee('1 dus (24)')->assertSee('Rp24.000')
+            // The closed draft: name, products and estimate only.
+            ->assertSee('B Supplier')->assertSee('1 produk · Rp24.000')
+            ->call('select', $b->id)->assertSee('Teh Botol')->assertDontSee('Indomie Goreng')->assertSee('2 dus (48)');
+    }
+
+    // D16: the five latest ordered orders, newest first; drafts are not among them.
+    public function test_the_last_five_ordered_orders_are_listed_newest_first(): void
+    {
+        foreach (range(1, 7) as $i) {
+            $product = $this->suggested(Supplier::factory()->create(['name' => "Toko $i"]), 24);
+            $product->update(['cost_price' => 100]);
+            $order = $this->create([$product])->first();
+            if ($i < 7) {
+                app(MarkOrderOrdered::class)->handle($order);
+                DB::table('supplier_orders')->where('id', $order->id)->update(['ordered_at' => now()->subDays(10 - $i)]);
+            }
+        }
+
+        Livewire::actingAs($this->owner)->test(SupplierOrders::class)
+            ->assertViewHas('ordered', fn ($orders) => $orders->pluck('supplier.name')->all() === ['Toko 6', 'Toko 5', 'Toko 4', 'Toko 3', 'Toko 2'])
+            ->assertSee('Sudah dipesan')->assertSee('1 produk · perkiraan Rp2.400')->assertSee('Catat barang masuk');
     }
 
     public function test_an_ordered_order_cannot_be_edited_or_discarded(): void
