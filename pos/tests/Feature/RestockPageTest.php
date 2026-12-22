@@ -109,7 +109,7 @@ class RestockPageTest extends TestCase
         $this->store($run, 'Garam', ['status' => 'insufficient_data', 'method' => 'AVG', 'weekly_rate' => 3.0]);
 
         $this->actingAs($this->owner)->get('/restock')->assertOk()
-            ->assertSee('Diperbarui Sen, 9 Nov 2026 02.00')
+            ->assertSee('Saran dihitung Sen, 9 Nov 2026 02.00')
             ->assertSeeInOrder(['Perlu dipesan (3)', 'Garam', 'Gula Pasir 1 kg', 'Pesan 1 dus (24 pcs)', 'Kopi Bubuk', 'Pesan 2 dus (48 pcs)'])
             ->assertSee('Rata-rata terjual 12/minggu, lead time supplier 5 hari, stok 8 → pesan 1 dus (24 pcs)')
             // RST-7: one weekly figure when all 4 weeks match, each week otherwise. RST-2: the baseline is always shown.
@@ -143,8 +143,8 @@ class RestockPageTest extends TestCase
         $this->forecastRun('2026-11-09 02:00', 'failed');
 
         $this->actingAs($this->owner)->get('/restock')->assertOk()
-            ->assertSee('Diperbarui Min, 8 Nov 2026 02.00')
-            ->assertSee('Pembaruan terakhir gagal (Sen, 9 Nov 2026 02.00). Yang tampil adalah hasil terakhir yang berhasil.')
+            ->assertSee('Saran dihitung Min, 8 Nov 2026 02.00')
+            ->assertSee('Hitung ulang terakhir gagal (Sen, 9 Nov 2026 02.00). Yang tampil adalah hasil terakhir yang berhasil.')
             ->assertSee('Gula Pasir 1 kg');
     }
 
@@ -155,13 +155,13 @@ class RestockPageTest extends TestCase
             ->assertSeeHtml('>Hitung ulang</span>');
     }
 
-    public function test_perbarui_queues_the_job_and_says_so(): void
+    public function test_hitung_ulang_queues_the_job_and_says_so(): void
     {
         Bus::fake();
 
         Livewire::actingAs($this->owner)->test(Restock::class)
             ->call('refreshForecasts')
-            ->assertSee('Pembaruan dimulai di latar belakang. Halaman ini memuat hasilnya setelah selesai.');
+            ->assertSee('Hitung ulang dimulai di latar belakang. Halaman ini memuat hasilnya setelah selesai.');
 
         Bus::assertDispatchedTimes(RefreshForecasts::class, 1);
     }
@@ -176,19 +176,19 @@ class RestockPageTest extends TestCase
         Bus::assertNotDispatched(RefreshForecasts::class);
     }
 
-    public function test_a_stale_running_run_does_not_block_perbarui_but_a_fresh_one_does(): void
+    public function test_a_stale_running_run_does_not_block_hitung_ulang_but_a_fresh_one_does(): void
     {
         $this->store($this->forecastRun('2026-11-08 02:00'), 'Gula Pasir 1 kg');
-        $busy = 'Pembaruan dimulai di latar belakang.';
+        $busy = 'Hitung ulang dimulai di latar belakang.';
 
         $run = ForecastRun::create(['status' => 'running', 'started_at' => now()->subSeconds(RefreshForecasts::TIMEOUT + 1)]);
         $this->actingAs($this->owner)->get('/restock')->assertOk()
             ->assertDontSee($busy)->assertDontSeeHtml('wire:poll')
-            ->assertSee('Pembaruan terakhir gagal');
+            ->assertSee('Hitung ulang terakhir gagal');
 
         $run->update(['started_at' => now()->subSeconds(10)]);
         $this->actingAs($this->owner)->get('/restock')->assertOk()
             ->assertSee($busy)->assertSeeHtml('wire:poll')
-            ->assertDontSee('Pembaruan terakhir gagal');
+            ->assertDontSee('Hitung ulang terakhir gagal');
     }
 }
