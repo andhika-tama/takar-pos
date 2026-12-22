@@ -293,6 +293,17 @@ class DayClosingTest extends TestCase
         $this->get('/closing?business_date=2026-12-01')->assertSee('Selasa, 1 Desember 2026')->assertSee('Kunci hitungan'); // older than the list
     }
 
+    public function test_an_impossible_or_future_date_in_the_address_falls_back_to_today(): void
+    {
+        $answers = [];
+        foreach (['abc', '2026-12-14', '2026-02-30', '0000-01-01'] as $date) {
+            $response = $this->actingAs($this->owner)->get("/closing?business_date=$date");
+            $answers[$date] = [$response->status(), str_contains($response->getContent(), 'Minggu, 13 Desember 2026'), str_contains($response->getContent(), 'Kunci hitungan')];
+        }
+
+        $this->assertSame(array_fill_keys(array_keys($answers), [200, true, true]), $answers);
+    }
+
     public function test_the_list_warns_about_an_unclosed_yesterday(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-12-12 10:00', 'Asia/Jakarta'));

@@ -115,11 +115,17 @@ class DayClosing extends Component
         return now(ShopSetting::current()->time_zone)->toDateString();
     }
 
-    /** A Kasir's date is always today, whatever the browser sends. */
+    /** A Kasir's date is always today, whatever the browser sends. An Owner's must be a real day, not after today; else today. */
     private function date(): string
     {
-        return Gate::allows('owner') && CarbonImmutable::canBeCreatedFromFormat($this->business_date, 'Y-m-d')
-            ? $this->business_date : $this->today();
+        $date = $this->business_date;
+        $today = $this->today();
+        // Carbon rolls 2026-02-30 over to March, hence the way back to the same text. PostgreSQL has no year 0.
+        $valid = Gate::allows('owner') && CarbonImmutable::canBeCreatedFromFormat($date, 'Y-m-d')
+            && CarbonImmutable::createFromFormat('!Y-m-d', $date)->toDateString() === $date
+            && $date >= '0001-01-01' && $date <= $today;
+
+        return $valid ? $date : $today;
     }
 
     private function closing(): ?Closing
