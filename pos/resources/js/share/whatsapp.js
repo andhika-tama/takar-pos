@@ -9,7 +9,7 @@ const LABEL = {
     qris: 'QRIS',
     cashVariance: 'Selisih kas',
     qrisDifference: 'Selisih QRIS',
-    balanced: 'Pas',
+    balanced: 'Cocok',
     short: 'Kurang',
     over: 'Lebih',
     notEntered: 'Belum diisi',

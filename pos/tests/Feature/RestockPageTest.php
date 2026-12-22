@@ -151,8 +151,8 @@ class RestockPageTest extends TestCase
     public function test_empty_state_before_the_first_run(): void
     {
         $this->actingAs($this->owner)->get('/restock')->assertOk()
-            ->assertSee('Belum ada saran restock. Tekan Perbarui untuk menghitung yang pertama.')
-            ->assertSee('Perbarui');
+            ->assertSee('Belum ada saran belanja. Tekan Hitung ulang untuk membuat yang pertama.')
+            ->assertSeeHtml('>Hitung ulang</span>');
     }
 
     public function test_perbarui_queues_the_job_and_says_so(): void

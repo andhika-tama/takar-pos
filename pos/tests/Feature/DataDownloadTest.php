@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
-/** DATA-1, OPS-3: the Owner's "Data & cadangan" page, the newest backup and every table as CSV in one ZIP. */
+/** DATA-1, OPS-3: the Owner's "Data & backup" page, the newest backup and every table as CSV in one ZIP. */
 class DataDownloadTest extends TestCase
 {
     use RefreshDatabase;

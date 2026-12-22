@@ -24,8 +24,8 @@ const stubDetector = () => {
     };
 };
 
-const camera = (page) => page.getByRole('button', { name: 'Pindai dengan kamera' });
-const overlay = (page) => page.getByRole('dialog', { name: 'Pindai dengan kamera' });
+const camera = (page) => page.getByRole('button', { name: 'Scan dengan kamera' });
+const overlay = (page) => page.getByRole('dialog', { name: 'Scan dengan kamera' });
 const show = (page, ...codes) => page.evaluate((c) => (window.__codes = c), codes);
 
 test('the camera button is hidden where BarcodeDetector is missing', async ({ page }) => {
@@ -91,8 +91,8 @@ test.describe('on a tablet', () => {
         await product(page, 'Teh Botol').click();
         await page.locator('aside').getByRole('button', { name: 'Bayar', exact: true }).click();
         await page.getByRole('button', { name: 'Uang pas' }).click();
-        await page.getByRole('button', { name: 'Selesaikan' }).click();
-        await expect(page.getByText('Transaksi berhasil')).toBeVisible();
+        await page.getByRole('button', { name: 'Selesai', exact: true }).click();
+        await expect(page.getByText('Penjualan selesai')).toBeVisible();
 
         await camera(page).click(); // still on screen beside the done view
         await show(page, '8991000000028'); // the first read starts the next sale

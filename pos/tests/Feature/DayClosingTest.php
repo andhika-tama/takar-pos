@@ -220,7 +220,7 @@ class DayClosingTest extends TestCase
 
         Livewire::actingAs($this->kasir)->test(DayClosingScreen::class)
             ->set('opening_float', '1000')->set('counted_cash', '1000')->set('note', 'Uang receh kurang')->set('qris_merchant_total', '2500')
-            ->call('confirm')->call('close')->assertSee('Pas');
+            ->call('confirm')->call('close')->assertSee('Cocok');
 
         $closing = DayClosing::sole();
         $this->assertSame([1000, 'Uang receh kurang', 2500, $this->kasir->id], [$closing->counted_cash, $closing->note, $closing->qris_merchant_total, $closing->qris_recorded_by]);
@@ -369,7 +369,7 @@ class DayClosingTest extends TestCase
         Livewire::actingAs($this->owner)->test(DayClosingScreen::class)
             ->assertSet('business_date', '2026-12-13')
             ->set('business_date', '2026-12-12')->set('counted_cash', '3000')->call('confirm')->call('close')
-            ->assertHasNoErrors()->assertSee('Pas');
+            ->assertHasNoErrors()->assertSee('Cocok');
         $this->assertSame(3000, DayClosing::where('business_date', '2026-12-12')->sole()->expected_cash);
     }
 

@@ -148,7 +148,7 @@ class PosScreenTest extends TestCase
         $this->assertMatchesRegularExpression('#<div id="till-menu" popover role="dialog" aria-modal="true"[^>]*x-trap#', $content);
         $this->assertStringContainsString('sm:inset-0 sm:m-auto sm:h-fit sm:w-120', substr($content, strpos($content, 'id="till-menu"'), 700));
         $this->assertStringNotContainsString('give-up-sheet', $content);
-        // P6: the reason Selesaikan is disabled is visible.
+        // P6: the reason Selesai is disabled is visible.
         $this->assertMatchesRegularExpression('#id="finish-reason"[^>]*x-text="blocked"#', $content);
         $this->assertStringContainsString('"scan_out_of_stock":"'.__('No stock left').'"', str_replace(['\u0022'], '"', $content));
     }
@@ -199,9 +199,11 @@ class PosScreenTest extends TestCase
         $this->assertMatchesRegularExpression('#<form wire:submit="confirm"[^>]*data-unsent-guard="'.preg_quote(e(__('Day closing has to wait: :count sales not sent yet. Connect to the internet and wait until they are sent.')), '#').'"#', $closing);
     }
 
-    public function test_the_owner_phone_navigation_has_a_jual_item(): void
+    public function test_the_owner_phone_navigation_has_a_kasir_item(): void
     {
-        $this->actingAs($this->owner)->get('/')->assertOk()->assertSee('href="'.route('pos').'"', false)->assertSee('Jual');
+        $html = $this->actingAs($this->owner)->get('/')->assertOk()->assertSee('href="'.route('pos').'"', false)->getContent();
+        // "Kasir" is a common word on the page, so it must sit inside the link to the till.
+        $this->assertMatchesRegularExpression('~href="'.preg_quote(route('pos'), '~').'"[^>]*>(?:(?!</a>).)*?Kasir\s*</a>~s', $html);
     }
 
     private function checkout(array $body, ?User $user = null): TestResponse

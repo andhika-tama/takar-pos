@@ -67,7 +67,7 @@ class SlowMoverTest extends TestCase
     {
         $this->product('Kecap Lama', 4, 2500);
 
-        Livewire::actingAs($this->owner)->test(Restock::class)->assertSee('Barang lambat laku')->assertSee('Kecap Lama')->assertSee('Rp10.000');
+        Livewire::actingAs($this->owner)->test(Restock::class)->assertSee('Jarang laku')->assertSee('Kecap Lama')->assertSee('Rp10.000');
 
         $this->actingAs(User::factory()->kasir()->create())->get(route('restock'))->assertForbidden();
     }

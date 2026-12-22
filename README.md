@@ -106,7 +106,7 @@ docker compose exec app php artisan stock:verify
 ```
 
 `takar:restore {file}` refuses a database that already has products or sales; add `--force` to replace it.
-The Owner can also download the newest backup and every table as CSV from Pengaturan > Data & cadangan.
+The Owner can also download the newest backup and every table as CSV from Pengaturan > Data & backup.
 Outside Docker, set `PG_BIN_DIR` to the folder that holds `pg_dump` and `pg_restore` (PostgreSQL 18) if they are not on the PATH.
 
 ## Printing

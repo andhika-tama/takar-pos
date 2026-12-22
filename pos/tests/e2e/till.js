@@ -30,8 +30,8 @@ export async function sell(page, names = ['Teh Botol'], timeout = 5000) {
     for (const name of names) await product(page, name).click();
     await page.getByRole('button', { name: /^Bayar Rp/ }).click();
     await page.getByRole('button', { name: 'Uang pas' }).click();
-    await page.getByRole('button', { name: 'Selesaikan' }).click();
-    await expect(page.getByText('Transaksi berhasil')).toBeVisible({ timeout });
+    await page.getByRole('button', { name: 'Selesai', exact: true }).click();
+    await expect(page.getByText('Penjualan selesai')).toBeVisible({ timeout });
     const number = (await page.locator('[x-text="done?.number"]').textContent()).trim();
     await page.getByRole('button', { name: 'Transaksi baru' }).click();
     return number;

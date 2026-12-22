@@ -399,7 +399,7 @@ test('a refusal other than payment reloads the catalog', async () => {
     }
 });
 
-test('a stranded discount blocks Selesaikan with its reason, and nothing is sent or left busy', async () => {
+test('a stranded discount blocks Selesai with its reason, and nothing is sent or left busy', async () => {
     const sent = serve(created);
     const t = till();
     t.addUnit(11);

@@ -96,7 +96,7 @@ class StockGapTest extends TestCase
         StockMovement::record($unit->product, 6, 'adjustment', $this->owner, 'Terima'); // on hand 6
         $before = StockMovement::count();
 
-        app(CloseStockGap::class)->handle($gap, 6, 'Pas', $this->owner);
+        app(CloseStockGap::class)->handle($gap, 6, 'Cocok', $this->owner);
 
         $this->assertSame($before, StockMovement::count());
         $this->assertSame('closed', $gap->refresh()->status);

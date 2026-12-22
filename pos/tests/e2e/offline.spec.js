@@ -205,7 +205,7 @@ test.describe('SELL-10, SELL-11: the till at 360 px', () => {
         await page.locator('aside').getByRole('button', { name: 'Bayar', exact: true }).click();
         await page.getByRole('button', { name: 'Uang pas' }).click();
         await expect(page.getByText('Kembalian')).toBeInViewport();
-        await expect(page.getByRole('button', { name: 'Selesaikan' })).toBeInViewport();
+        await expect(page.getByRole('button', { name: 'Selesai', exact: true })).toBeInViewport();
         await expect(page.locator('aside').getByText('Total', { exact: true }).filter({ visible: true })).toBeInViewport();
     });
 
@@ -224,8 +224,8 @@ test.describe('SELL-10, SELL-11: the till at 360 px', () => {
         await targetsAtLeast44(page);
         await tap(page.getByRole('button', { name: 'Uang pas' }));
         await expect(page.getByText('Kembalian')).toBeInViewport();
-        await tap(page.getByRole('button', { name: 'Selesaikan' }));
-        await expect(page.getByText('Transaksi berhasil')).toBeInViewport();
+        await tap(page.getByRole('button', { name: 'Selesai', exact: true }));
+        await expect(page.getByText('Penjualan selesai')).toBeInViewport();
         await targetsAtLeast44(page);
         expect(await page.evaluate(() => [document.scrollingElement.scrollTop, document.scrollingElement.scrollHeight <= innerHeight])).toEqual([0, true]);
     });
@@ -237,7 +237,7 @@ test.describe('SELL-10, SELL-11: the till at 360 px', () => {
         for (let i = 0; i < 3; i++) await sell(page, ['Produk 04']);
         await page.locator('header button[popovertarget=till-status]').click();
         const sheet = page.locator('#till-status');
-        await expect(sheet.getByRole('heading', { name: 'Transaksi di perangkat ini' })).toBeVisible();
+        await expect(sheet.getByRole('heading', { name: 'Penjualan di HP ini' })).toBeVisible();
         const box = await sheet.boundingBox();
         expect(box.x).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(SMALL.width);
@@ -322,7 +322,7 @@ test.describe('Task 29 on one device', () => {
         const lockCount = async () => {
             await page.goto('/closing');
             await page.getByLabel('Modal awal').fill('0');
-            await page.getByLabel('Uang dihitung').fill('50000');
+            await page.getByLabel('Uang di laci (dihitung)').fill('50000');
             await page.getByRole('button', { name: 'Kunci hitungan' }).click();
         };
         await lockCount();
@@ -392,10 +392,10 @@ test('RCPT-4: when the browser blocks the new tab, the same tab goes to WhatsApp
     await product(page, 'Teh Botol').click();
     await page.getByRole('button', { name: /^Bayar Rp/ }).click();
     await page.getByRole('button', { name: 'Uang pas' }).click();
-    await page.getByRole('button', { name: 'Selesaikan' }).click();
-    await expect(page.getByText('Transaksi berhasil')).toBeVisible();
+    await page.getByRole('button', { name: 'Selesai', exact: true }).click();
+    await expect(page.getByText('Penjualan selesai')).toBeVisible();
     await page.getByRole('button', { name: 'Kirim WA' }).first().click();
-    const sheet = page.getByRole('dialog', { name: 'Kirim struk lewat WhatsApp' });
+    const sheet = page.getByRole('dialog', { name: 'Kirim struk lewat WA' });
     await sheet.getByRole('button', { name: 'Kirim WA' }).click();
     await page.waitForURL(/^https:\/\/wa\.me\//);
 });
@@ -410,11 +410,11 @@ test('RCPT-4: an offline sale is shared by WhatsApp with "belum terkirim", and t
     await product(page, 'Teh Botol').click();
     await page.getByRole('button', { name: /^Bayar Rp/ }).click();
     await page.getByRole('button', { name: 'Uang pas' }).click();
-    await page.getByRole('button', { name: 'Selesaikan' }).click();
-    await expect(page.getByText('Transaksi berhasil')).toBeVisible();
+    await page.getByRole('button', { name: 'Selesai', exact: true }).click();
+    await expect(page.getByText('Penjualan selesai')).toBeVisible();
 
     await page.getByRole('button', { name: 'Kirim WA' }).first().click();
-    const sheet = page.getByRole('dialog', { name: 'Kirim struk lewat WhatsApp' });
+    const sheet = page.getByRole('dialog', { name: 'Kirim struk lewat WA' });
     await sheet.getByLabel('Nomor WhatsApp pelanggan').fill('12345');
     await sheet.getByRole('button', { name: 'Kirim WA' }).click();
     await expect(sheet.getByText('Masukkan nomor HP yang benar')).toBeVisible();

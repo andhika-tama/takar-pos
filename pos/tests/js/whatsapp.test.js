@@ -40,9 +40,9 @@ test('the closing summary lists omzet, Tunai, QRIS, cash variance and QRIS diffe
     ].join('\n'));
 });
 
-test('a balanced count says Pas and a missing merchant total says so', () => {
+test('a balanced count says Cocok and a missing merchant total says so', () => {
     const text = closingSummaryText({ ...closing, cash_variance: 0, qris_difference: null });
-    assert.match(text, /^Selisih kas: Pas$/m);
+    assert.match(text, /^Selisih kas: Cocok$/m);
     assert.match(text, /^Selisih QRIS: Belum diisi$/m);
     assert.match(closingSummaryText({ ...closing, cash_variance: 2500 }), /^Selisih kas: Lebih Rp2\.500$/m);
 });
