@@ -898,5 +898,8 @@
     "A return or void made later is counted here on the day it was made, so an amount can differ from Reports.": "Retur atau pembatalan yang dibuat belakangan dihitung di sini pada hari dibuatnya, jadi angkanya bisa berbeda dengan Laporan.",
     "Has goods received, cannot be deleted": "Ada barang masuk, tidak bisa dihapus",
     "Create all": "Buat semua",
-    "Show": "Tampilkan"
+    "Show": "Tampilkan",
+    ":name saved.": ":name tersimpan.",
+    "Goods received saved.": "Barang masuk tersimpan.",
+    "Stock adjustment saved.": "Penyesuaian stok tersimpan."
 }

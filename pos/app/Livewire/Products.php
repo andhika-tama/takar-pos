@@ -233,6 +233,7 @@ class Products extends Component
         });
 
         $this->close();
+        session()->flash('notice', __(':name saved.', ['name' => $data['name']]));
     }
 
     /** Back out of the confirmation when one is open, so the form keeps its edits; otherwise out of the form. */

@@ -72,6 +72,7 @@ class Suppliers extends Component
         Supplier::updateOrCreate(['id' => $this->editingId], $data);
 
         $this->clear();
+        session()->flash('notice', __(':name saved.', ['name' => $data['name']]));
     }
 
     /** Closes the delete sheet if one is open, leaving the form beside it; otherwise empties and closes the form. */

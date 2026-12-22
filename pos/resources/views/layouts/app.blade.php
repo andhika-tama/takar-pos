@@ -51,7 +51,8 @@
     @endif
 
     <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-        <main class="min-h-0 flex-1 overflow-y-auto px-4 pb-4 {{ $menu ? 'lg:px-8 lg:pt-7 lg:pb-12' : '' }}">
+        {{-- relative: absolute texts for screen readers stay in this scroller, or the whole page scrolls and takes the menu along. --}}
+        <main class="relative min-h-0 flex-1 overflow-y-auto px-4 pb-4 {{ $menu ? 'lg:px-8 lg:pt-7 lg:pb-12' : '' }}">
             <div class="mx-auto {{ $menu ? 'max-w-180 lg:max-w-300' : 'max-w-100' }}">
                 {{ $slot }}
             </div>

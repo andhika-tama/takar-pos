@@ -84,6 +84,7 @@ class Staff extends Component
         }
 
         $this->clear();
+        session()->flash('notice', __(':name saved.', ['name' => $data['name']]));
     }
 
     /** Closes the deactivate sheet if one is open, leaving the form beside it; otherwise empties and closes the form. */

@@ -87,6 +87,7 @@ class Adjustments extends Component
         $adjustStock->handle(Product::findOrFail($data['product_id']), $delta, $data['reason'], Auth::user());
 
         $this->cancel();
+        session()->flash('notice', __('Stock adjustment saved.'));
     }
 
     public function cancel(): void

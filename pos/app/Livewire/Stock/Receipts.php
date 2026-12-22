@@ -112,6 +112,7 @@ class Receipts extends Component
 
         $this->cancel();
         $this->warnings = $this->marginWarnings($receipt);
+        session()->flash('notice', __('Goods received saved.'));
     }
 
     public function cancel(): void

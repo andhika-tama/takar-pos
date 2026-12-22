@@ -132,6 +132,8 @@ class Promos extends Component
         }
         if ($belowCost !== []) {
             session()->flash('belowCost', __('Promo saved. The promo price is below cost for: :products.', ['products' => implode(', ', $belowCost)]));
+        } else {
+            session()->flash('notice', __(':name saved.', ['name' => $data['name']]));
         }
     }
 

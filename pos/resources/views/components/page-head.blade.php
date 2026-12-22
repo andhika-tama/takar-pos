@@ -86,3 +86,8 @@
         <x-icon.info class="mt-0.5 size-5 shrink-0" />{{ __('Sample data (synthetic)') }}
     </p>
 @endif
+
+{{-- A form that closes or empties after a save says so here. The key makes each save a new notice, so it scrolls into view and is read again. --}}
+@if (session('notice'))
+    <x-banner :tone="'success'" role="status" wire:key="notice-{{ uniqid() }}" x-data x-init="$el.closest('main').scrollTo(0, 0)">{{ session('notice') }}</x-banner>
+@endif
