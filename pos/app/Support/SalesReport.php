@@ -75,6 +75,15 @@ final class SalesReport
             ])->all();
     }
 
+    /** D1: the period's gross margin and the net revenue it comes from. @return array{margin: int, revenue: int} */
+    public function grossProfit(CarbonPeriod $period): array
+    {
+        $row = DB::query()->fromSub($this->products($period), 'm')
+            ->selectRaw('COALESCE(SUM(margin), 0) AS margin, COALESCE(SUM(revenue), 0) AS revenue')->first();
+
+        return ['margin' => (int) $row->margin, 'revenue' => (int) $row->revenue];
+    }
+
     /** @return array<int, array<int, int>> ISO weekday (1 = Senin) => hour 0..23 => sales not voided, in the shop zone */
     public function hourlyHeatmap(CarbonPeriod $period): array
     {

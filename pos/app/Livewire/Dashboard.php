@@ -2,15 +2,22 @@
 
 namespace App\Livewire;
 
+use App\Http\Controllers\Api\SyncSalesController;
 use App\Models\Product;
+use App\Models\RejectedSync;
 use App\Models\ShopSetting;
+use App\Models\StockGap;
 use App\Support\Backup;
+use App\Support\ClosingDays;
 use App\Support\MarginGuard;
 use App\Support\Money;
+use App\Support\RestockSummary;
 use App\Support\ReviewNotices;
 use App\Support\SalesReport;
+use App\Support\StockFilter;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -19,9 +26,10 @@ use Livewire\Component;
 use Livewire\Mechanisms\HandleRequests\HandleRequests;
 
 /**
- * RPT-1: the Owner's home. Omzet today, this week and this month, each against the previous period; a revenue chart by
- * day, week or month with the previous window as a dashed line; top 10 products, sales by hour and gross margin per
- * product over the chart's window. All net of voids and returns.
+ * RPT-1, REDESIGN.md 7.3: the Owner's home. Today's omzet, gross profit and sales, this month, a revenue chart by day,
+ * week or month, today's busy hours, what needs attention and today's best sellers. The chart against the previous
+ * window, top 10, the weekday heatmap and margin per product are kept below until Laporan takes them.
+ * All net of voids and returns.
  */
 class Dashboard extends Component
 {
@@ -65,6 +73,10 @@ class Dashboard extends Component
         // The previous window has the same grain and length and ends the day before this one starts.
         $previous = CarbonPeriod::create($from->sub(self::WINDOWS[$grain], $grain), $from->subDay());
         $heatmap = $report->hourlyHeatmap($period);
+        $zone = ShopSetting::current()->time_zone;
+        $now = CarbonImmutable::now($zone);
+        $todayPeriod = CarbonPeriod::create($today, $today);
+        $lastWeek = CarbonPeriod::create($today->subWeek(), $today->subWeek());
 
         // Each KPI is compared to date: the same weekday last week, last week up to the same weekday, last month up to the same day.
         $sum = fn (CarbonImmutable $a, CarbonImmutable $b) => array_sum($report->revenue(CarbonPeriod::create($a, $b), 'day'));
@@ -73,20 +85,46 @@ class Dashboard extends Component
         $lastMonthTo = $lastMonth->addDays(min($today->day, $lastMonth->daysInMonth) - 1);
         // Sales not voided on one day: the heatmap of a one-day period holds them all under that weekday.
         $count = fn (CarbonImmutable $day) => array_sum(array_merge(...$report->hourlyHeatmap(CarbonPeriod::create($day, $day))));
+        $sameDay = fn (int $p) => __(':percent% from last :day', ['percent' => $p, 'day' => $now->translatedFormat('l')]);
+
+        $hourly = $report->hourlyHeatmap($todayPeriod)[$today->dayOfWeekIso];
+        $todaySales = array_sum($hourly);
+        $profit = $report->grossProfit($todayPeriod);
+        $top = $report->topProducts($period);
+        $best = $report->topProducts($todayPeriod, 5);
+        // One load for both lists: MRG-1 badges and the base unit of what sold.
+        $products = Product::with('units')->findMany(array_unique(array_column([...$top, ...$best], 'product_id')))->keyBy('id');
+        $lastBackupAt = Backup::lastSuccessfulAt();
+        $series = $report->revenue($period, $grain);
 
         return view('livewire.dashboard', [
+            'greeting' => $this->greeting($now->hour),
+            'today' => $now->translatedFormat('l, j F Y'),
+            'time' => $now->format('H.i'),
             'notices' => $this->notices(),
-            'lastBackupAt' => Backup::lastSuccessfulAt(),
-            'timeZone' => ShopSetting::current()->time_zone,
+            'lastBackup' => $lastBackupAt ? waktu($lastBackupAt, $zone) : null,
+            'profit' => [
+                'margin' => $profit['margin'],
+                'percent' => $profit['revenue'] > 0 ? number_format($profit['margin'] * 100 / $profit['revenue'], 1, ',', '.') : null,
+                'change' => Money::changePercent($profit['margin'], $report->grossProfit($lastWeek)['margin']),
+            ],
+            'columns' => $this->columns($series, $grain),
+            'average' => $this->short(intdiv(array_sum($series) * 2 + count($series), count($series) * 2)),
+            'hours' => $this->busyHours($hourly),
+            'best' => array_map(function (array $row) use ($products) {
+                $unit = $products[$row['product_id']]->units->firstWhere('factor', 1);
+
+                return $row + ['sold' => angka($row['quantity']).' '.$unit?->name];
+            }, $best),
             'kpis' => [
-                $this->kpi(__('Today'), $sum($today, $today), $sum($today->subWeek(), $today->subWeek()),
-                    fn (int $p) => __(':percent% from the same day last week', ['percent' => $p]), __('No sales on the same day last week to compare with')),
+                $this->kpi(__('Omzet today'), $sum($today, $today), $sum($today->subWeek(), $today->subWeek()),
+                    $sameDay, __('No sales on the same day last week to compare with')),
                 $this->kpi(__('This week'), $sum($weekStart, $today), $sum($weekStart->subWeek(), $today->subWeek()),
                     fn (int $p) => __(':percent% from last week', ['percent' => $p]), __('No sales last week to compare with')),
                 $this->kpi(__('This month'), $sum($today->startOfMonth(), $today), $sum($lastMonth, $lastMonthTo),
                     fn (int $p) => __(':percent% from last month', ['percent' => $p]), __('No sales last month to compare with')),
-                $this->kpi(__('Transactions today'), $count($today), $count($today->subWeek()),
-                    fn (int $p) => __(':percent% from the same day last week', ['percent' => $p]), __('No sales on the same day last week to compare with'), money: false),
+                $this->kpi(__('Sales count'), $todaySales, $count($today->subWeek()),
+                    $sameDay, __('No sales on the same day last week to compare with'), money: false),
             ],
             'grain' => $grain,
             'window' => match ($grain) {
@@ -94,36 +132,134 @@ class Dashboard extends Component
                 'week' => __('Last 6 weeks'),
                 'month' => __('Last 6 months'),
             },
-            'bars' => $this->bars($report->revenue($period, $grain), $report->revenue($previous, $grain), $grain),
-            'top' => $top = $report->topProducts($period),
-            'lowMargin' => $this->lowMargin($top),
+            'bars' => $this->bars($series, $report->revenue($previous, $grain), $grain),
+            'top' => $top,
+            'lowMargin' => $this->lowMargin($products),
             'margins' => $report->marginByProduct($period),
             ...$this->heat($heatmap),
         ])->title(__('Home'));
     }
 
+    private function greeting(int $hour): string
+    {
+        $name = auth()->user()->name;
+
+        return match (true) {
+            $hour < 11 => __('Good morning, :name', ['name' => $name]),
+            $hour < 15 => __('Good afternoon, :name', ['name' => $name]),
+            $hour < 19 => __('Good evening, :name', ['name' => $name]),
+            default => __('Good night, :name', ['name' => $name]),
+        };
+    }
+
     /**
-     * What needs the Owner's action, shown at the top (DESIGN.md notices slot): open stock gaps and rejected sales (REV-3),
-     * and no backup in the last 48 hours (OPS-3).
+     * "Perlu perhatian": what is open, in REDESIGN.md 7.3 order, and nothing for a zero.
      *
-     * @return list<array{tone: 'warning'|'danger', text: string, href: string, action: string}>
+     * @return list<array{tone: 'danger'|'warning'|'primary'|'neutral', icon: string, text: string, sub: ?string, href: string}>
      */
     private function notices(): array
     {
-        $backup = Backup::warning();
+        $notices = [];
+        $add = function (string $tone, string $icon, string $text, ?string $sub, string $route) use (&$notices) {
+            $notices[] = ['tone' => $tone, 'icon' => $icon, 'text' => $text, 'sub' => $sub, 'href' => route($route)];
+        };
 
-        return [
-            ...ReviewNotices::list(),
-            ...($backup ? [['tone' => 'warning', 'text' => $backup, 'href' => route('data'), 'action' => __('Review')]] : []),
-        ];
+        if ($rejected = RejectedSync::openCount()) {
+            $latest = RejectedSync::standing()->whereDoesntHave('resolution')->with('device')->latest('received_at')->latest('id')->first();
+            $add('danger', 'circle-x', ReviewNotices::rejectedText($rejected),
+                ($latest->device?->label ?? __('Unknown device')).' · '.__(SyncSalesController::MESSAGES[$latest->reason_code] ?? $latest->reason_code), 'sales.rejected');
+        }
+        if ($gaps = StockGap::openCount()) {
+            $names = Product::whereIn('id', StockGap::where('status', 'open')->select('product_id'))->orderBy('name')->pluck('name')->all();
+            $add('warning', 'triangle-alert', ReviewNotices::gapsText($gaps), $this->names($names, count($names)), 'stock.gaps');
+        }
+        if ($low = StockFilter::lowOrOut()->count()) {
+            $names = StockFilter::lowOrOut()->orderBy('stock_on_hand')->orderBy('name')->limit(3)->pluck('name')->all();
+            $add('warning', 'package', __(':count products running out', ['count' => angka($low)]), $this->names($names, $low), 'products');
+        }
+        $advice = RestockSummary::summary();
+        if ($advice['count']) {
+            $add('primary', 'truck', __('Restock advice is ready'),
+                __(':count products · about :amount', ['count' => angka($advice['count']), 'amount' => rupiah($advice['cost'])]), 'restock');
+        }
+        if ($day = ClosingDays::unclosedYesterday()) {
+            $add('neutral', 'clock', __('Yesterday is not closed yet'), $day->translatedFormat('l j M'), 'closing');
+        }
+        if ($backup = Backup::warning()) {
+            $add('warning', 'database', $backup, null, 'data');
+        }
+
+        return $notices;
     }
 
-    /** MRG-1: ids of the top products with a unit below the minimum margin. One query for the whole short list. @return array<int, true> */
-    private function lowMargin(array $top): array
+    /** The first three names, then how many more. */
+    private function names(array $names, int $total): string
     {
-        return Product::with('units')->findMany(array_column($top, 'product_id'))
-            ->filter(fn (Product $product) => MarginGuard::check($product) !== [])
-            ->mapWithKeys(fn (Product $product) => [$product->id => true])->all();
+        $shown = array_slice($names, 0, 3);
+
+        return implode(', ', $shown).($total > count($shown) ? ', '.__('+:count more', ['count' => angka($total - count($shown))]) : '');
+    }
+
+    /** D2: sales per hour today, 07 to 20 and any other hour that has one. @return array<int, int> */
+    private function busyHours(array $hourly): array
+    {
+        return array_filter($hourly, fn (int $count, int $hour) => ($hour >= 7 && $hour <= 20) || $count > 0, ARRAY_FILTER_USE_BOTH);
+    }
+
+    /**
+     * The home chart: one column per period, its height as a share of the highest. The last is the running one.
+     *
+     * @return list<array{label: string, letter: string, short: string, text: string, share: float, current: bool}>
+     */
+    private function columns(array $series, string $grain): array
+    {
+        $max = max(1, ...array_values($series));
+        $last = array_key_last($series);
+
+        return array_map(function (string $start, int $amount) use ($grain, $max, $last) {
+            $at = CarbonImmutable::parse($start);
+            $current = $start === $last;
+
+            return [
+                'label' => match (true) {
+                    $current => match ($grain) {
+                        'day' => __('Today'),
+                        'week' => __('This week'),
+                        'month' => __('This month'),
+                    },
+                    $grain === 'day' => $at->translatedFormat('D'),
+                    default => $at->translatedFormat($grain === 'week' ? 'j M' : 'M'),
+                },
+                'letter' => mb_substr($at->translatedFormat($grain === 'month' ? 'F' : 'l'), 0, 1),
+                'short' => $this->short($amount),
+                'text' => $at->translatedFormat(match ($grain) {
+                    'day' => 'D, j M',
+                    'week' => 'j M',
+                    'month' => 'F Y',
+                }).' '.rupiah($amount),
+                'share' => round(max(0, $amount) / $max, 3),
+                'current' => $current,
+            ];
+        }, array_keys($series), array_values($series));
+    }
+
+    /** A value small enough to sit above a bar: 2,31 jt, 850 rb. */
+    private function short(int $amount): string
+    {
+        return match (true) {
+            $amount >= 999_500 => __(':number M', ['number' => number_format($amount / 1_000_000, 2, ',', '.')]),
+            $amount >= 1000 => __(':number K', ['number' => angka((int) round($amount / 1000))]),
+            default => angka($amount),
+        };
+    }
+
+    /** MRG-1: ids of the listed products with a unit below the minimum margin. @return array<int, true> */
+    private function lowMargin(Collection $products): array
+    {
+        $min = ShopSetting::current()->min_margin_bp;
+
+        return $products->filter(fn (Product $product) => MarginGuard::check($product, $min) !== [])
+            ->map(fn () => true)->all();
     }
 
     /** @return array{label: string, money: bool, amount: int, previous: int, change: ?int, trend: 'up'|'down'|null, comparison: string} */

@@ -230,7 +230,7 @@ class DashboardTest extends TestCase
 
         $this->actingAs($this->owner)->get('/')->assertOk()
             ->assertSeeLivewire(Dashboard::class)
-            ->assertSeeInOrder([__('Today'), 'Rp3.000', __('This week'), 'Rp4.000', __('This month'), 'Rp12.000'])
+            ->assertSeeInOrder([__('Omzet today'), 'Rp3.000', __('This month'), 'Rp12.000', __('this week :amount', ['amount' => 'Rp4.000'])])
             ->assertSee('Gula Pasir')
             ->assertSee(__('Sales by hour'))
             ->assertSee(__('Gross margin per product'))
@@ -246,7 +246,7 @@ class DashboardTest extends TestCase
 
         $this->assertSame([[3000, 2000, 50], [4000, 8000, -50], [12000, 0, null]], array_map(fn (array $k) => [$k['amount'], $k['previous'], $k['change']], array_slice($kpis, 0, 3)));
         $this->assertSame([
-            __(':percent% from the same day last week', ['percent' => 50]),
+            __(':percent% from last :day', ['percent' => 50, 'day' => 'Minggu']),
             __(':percent% from last week', ['percent' => 50]),
             __('No sales last month to compare with'),
         ], array_column(array_slice($kpis, 0, 3), 'comparison'));
@@ -267,8 +267,8 @@ class DashboardTest extends TestCase
 
         $this->assertSame([2, 1, 100, false], [$kpi['amount'], $kpi['previous'], $kpi['change'], $kpi['money']]);
         $this->actingAs($this->owner)->get('/')
-            ->assertSeeInOrder([__('Transactions today'), __(':percent% from the same day last week', ['percent' => 100])])
-            ->assertSee('tabular-nums">2</dd>', false); // the count's own value element, not any stray 2
+            ->assertSeeInOrder([__('Sales count'), '100%'])
+            ->assertSee('tk-stat__value">2</dd>', false); // the count's own value element, not any stray 2
     }
 
     public function test_percent_change_is_whole_percent_half_up_and_null_without_a_previous_value(): void

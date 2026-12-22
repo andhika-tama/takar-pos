@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Livewire\Staff;
+use App\Models\ShopSetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -22,6 +23,14 @@ class AuthTest extends TestCase
             ->assertSee(__('Sign in'))
             ->assertSee('name="username"', false)
             ->assertSee('name="password"', false);
+    }
+
+    /** The page is public: it names the shop, never where it is. */
+    public function test_the_sign_in_page_shows_the_shop_name_and_not_its_address(): void
+    {
+        ShopSetting::current()->update(['business_name' => 'Toko Sari', 'address' => 'Jalan Melati 7']);
+
+        $this->get('/login')->assertSee('Toko Sari')->assertDontSee('Jalan Melati 7');
     }
 
     public function test_a_kasir_lands_on_the_till_after_sign_in(): void

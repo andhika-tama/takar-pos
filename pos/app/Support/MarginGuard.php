@@ -9,9 +9,9 @@ use App\Models\ShopSetting;
 final class MarginGuard
 {
     /** @return list<array{unit: string, margin_bp: int, suggested_price: int}> */
-    public static function check(Product $product): array
+    public static function check(Product $product, ?int $minBp = null): array
     {
-        $min = ShopSetting::current()->min_margin_bp;
+        $min = $minBp ?? ShopSetting::current()->min_margin_bp; // a list passes it in: one read, not one per row
         $flagged = [];
 
         foreach ($product->units->whereNull('deactivated_at')->sortBy('factor') as $unit) {

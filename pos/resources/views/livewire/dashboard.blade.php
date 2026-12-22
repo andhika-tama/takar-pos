@@ -1,211 +1,154 @@
-<div class="flex flex-col gap-6 lg:gap-8">
-    <x-page-head :title="__('Home')" />
+<div class="flex flex-col gap-4 lg:gap-6">
+    <x-page-head :title="$greeting" :sub="__(':date · data up to :time', ['date' => $today, 'time' => $time])">
+        <x-slot:actions>
+            <div class="hidden gap-2.5 lg:flex">
+                <a href="{{ route('exports.sales') }}" class="tk-btn tk-btn--secondary"><x-icon.download class="ic-sm" />{{ __('Download report') }}</a>
+                <a href="{{ route('closing') }}" class="tk-btn tk-btn--primary"><x-icon.wallet class="ic-sm" />{{ __('Day closing') }}</a>
+            </div>
+        </x-slot:actions>
+    </x-page-head>
 
-    {{-- Notices slot: what needs action (Tasks 33, 37). Empty when nothing does; no "all good" banner. --}}
-    <section id="notices" aria-label="{{ __('Needs attention') }}" class="flex flex-col gap-2 empty:hidden">@foreach ($notices as $notice)
-        <div wire:key="notice-{{ $loop->index }}"
-            class="flex items-start gap-2 rounded-md p-3 text-body {{ $notice['tone'] === 'danger' ? 'bg-danger-subtle text-danger' : 'bg-warning-subtle text-warning' }}">
-            @if ($notice['tone'] === 'danger')
-                <x-icon.circle-x class="mt-0.5 size-5 shrink-0" />
-            @else
-                <x-icon.triangle-alert class="mt-0.5 size-5 shrink-0" />
+    @php
+        [$omzet, , $month, $count] = $kpis;
+        $week = $kpis[1];
+        // Written out, so periksa.mjs can check each class exists.
+        $tones = ['danger' => 'tk-attn__icon--danger', 'warning' => 'tk-attn__icon--warning', 'primary' => 'tk-attn__icon--primary', 'neutral' => 'tk-attn__icon--neutral'];
+    @endphp
+    <div class="grid grid-cols-2 gap-3 lg:gap-4 xl:grid-cols-4">
+        <x-stat hero class="col-span-2 max-lg:[&_.tk-stat\_\_value]:text-[32px] max-lg:[&_.tk-stat\_\_value]:leading-[38px] lg:col-span-1" :label="$omzet['label']" :value="rupiah($omzet['amount'])">
+            @if ($omzet['trend'] === 'up')
+                <x-icon.trending-up class="ic-xs" /><span class="sr-only">{{ __('Up') }}</span>
+            @elseif ($omzet['trend'] === 'down')
+                <x-icon.trending-down class="ic-xs" /><span class="sr-only">{{ __('Down') }}</span>
             @endif
-            <p class="flex-1">{{ $notice['text'] }}</p>
-            <a href="{{ $notice['href'] }}" class="text-label underline underline-offset-4">{{ $notice['action'] }}</a>
-        </div>
-    @endforeach</section>
-
-    <section aria-labelledby="kpi-title" class="flex flex-col gap-3">
-        <div>
-            <h2 id="kpi-title" class="text-title">{{ __('Omzet') }}</h2>
-            <p class="text-body-sm text-fg-muted">{{ __('Figures are net of voids and returns and exclude tax.') }}</p>
-        </div>
-        {{-- Every tile takes the full width on phones (the one count has no short partner to share a row with); 2 per row from 1024 px, 4 from 1536 px (a quarter tile at 1024 px is 143 px, too narrow for "Rp1.500.000" at text-money-lg). --}}
-        <dl class="grid gap-3 lg:grid-cols-2 2xl:grid-cols-4">
-            @foreach ($kpis as $kpi)
-                <div wire:key="kpi-{{ $loop->index }}" class="rounded-lg bg-surface p-4">
-                    <dt class="text-body-sm text-fg-muted">{{ $kpi['label'] }}</dt>
-                    <dd class="text-money-lg tabular-nums">{{ $kpi['money'] ? rupiah($kpi['amount']) : angka($kpi['amount']) }}</dd>
-                    {{-- The comparison is never green or red (DESIGN.md KPI tile). --}}
-                    <dd class="flex items-center gap-1 text-body-sm text-fg tabular-nums">
-                        @if ($kpi['trend'] === 'up')
-                            <x-icon.trending-up class="size-4 shrink-0" /><span class="sr-only">{{ __('Up') }}</span>
-                        @elseif ($kpi['trend'] === 'down')
-                            <x-icon.trending-down class="size-4 shrink-0" /><span class="sr-only">{{ __('Down') }}</span>
-                        @endif
-                        {{ $kpi['comparison'] }}
-                    </dd>
-                </div>
-            @endforeach
-        </dl>
-    </section>
-
-    <section aria-labelledby="chart-title" class="flex flex-col gap-3 rounded-lg bg-surface p-4">
-        <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-                <h2 id="chart-title" class="text-title">{{ __('Omzet per period') }}</h2>
-                <p class="text-body-sm text-fg-muted">{{ $window }}</p>
-            </div>
-            <div role="group" aria-label="{{ __('Group by') }}" class="grid grid-cols-3 overflow-hidden rounded-md border border-line-strong lg:w-80">
-                @foreach (['day' => __('Day'), 'week' => __('Week'), 'month' => __('Month')] as $value => $label)
-                    <button type="button" wire:key="grain-{{ $value }}" wire:click="$set('grain', '{{ $value }}')" aria-pressed="{{ $grain === $value ? 'true' : 'false' }}"
-                        class="h-12 text-label focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary {{ $grain === $value ? 'bg-primary text-on-primary' : 'bg-surface text-fg' }}">{{ $label }}</button>
-                @endforeach
-            </div>
-        </div>
-
-        {{-- Inline SVG (DESIGN.md revenue chart): bars for this window, the previous window as a dashed line. Heights are
-             thousandths computed on the server. Transparent buttons over each bar show its full value in the fixed line. --}}
-        @php($last = $bars[array_key_last($bars)]['text'])
-        <div wire:key="chart-{{ $grain }}" x-data="{ picked: @js($last) }" class="flex flex-col gap-2">
-            <p class="text-body-sm tabular-nums" aria-live="polite" x-text="picked">{{ $last }}</p>
-            <div class="relative h-40 border-b border-line-strong">
-                <svg viewBox="0 0 {{ count($bars) * 100 }} 1000" preserveAspectRatio="none" role="img" aria-labelledby="chart-svg-title chart-svg-desc"
-                    class="absolute inset-0 size-full overflow-visible">
-                    <title id="chart-svg-title">{{ __('Omzet per period') }} · {{ $window }}</title>
-                    <desc id="chart-svg-desc">{{ __('Bars are this period; the dashed line is the previous period. Every value is listed under Show the numbers.') }}</desc>
-                    @foreach ($bars as $bar)
-                        <rect wire:key="svg-bar-{{ $loop->index }}" x="{{ $loop->index * 100 + 15 }}" y="{{ 1000 - $bar['bar'] }}" width="70" height="{{ $bar['bar'] }}" class="fill-primary" />
-                    @endforeach
-                    <polyline points="{{ collect($bars)->map(fn ($bar, $i) => ($i * 100 + 50).','.(1000 - $bar['line']))->implode(' ') }}"
-                        class="fill-none stroke-fg-muted" stroke-width="2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" />
-                </svg>
-                <div class="absolute inset-0 flex">
-                    @foreach ($bars as $bar)
-                        <button type="button" wire:key="bar-{{ $loop->index }}" x-on:click="picked = @js($bar['text'])" aria-label="{{ $bar['text'] }}"
-                            class="h-full flex-1 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary"></button>
-                    @endforeach
-                </div>
-            </div>
-            <div class="flex text-body-sm text-fg-muted lg:text-caption" aria-hidden="true">
-                @foreach ($bars as $bar)
-                    <span wire:key="axis-{{ $loop->index }}" class="flex-1 truncate text-center">{{ $bar['short'] }}</span>
-                @endforeach
-            </div>
-            <div class="flex flex-wrap gap-4 text-body-sm text-fg-muted">
-                <span class="inline-flex items-center gap-2"><span class="size-3 bg-primary"></span>{{ __('This period') }}</span>
-                <span class="inline-flex items-center gap-2"><span class="w-6 border-t-2 border-dashed border-fg-muted"></span>{{ __('Previous period') }}</span>
-            </div>
-        </div>
-
-        <details>
-            <summary class="flex h-12 cursor-pointer items-center text-label text-primary">{{ __('Show the numbers') }}</summary>
-            <ul class="divide-y divide-line">
-                @foreach ($bars as $bar)
-                    <li wire:key="row-{{ $loop->index }}" class="py-2 text-body tabular-nums">{{ $bar['text'] }}</li>
-                @endforeach
-            </ul>
-        </details>
-    </section>
-
-    <div class="grid gap-6 lg:grid-cols-2">
-        <section aria-labelledby="top-title" class="flex flex-col gap-3 rounded-lg bg-surface p-4">
-            <div>
-                <h2 id="top-title" class="text-title">{{ __('Top 10 products') }}</h2>
-                <p class="text-body-sm text-fg-muted">{{ $window }}</p>
-            </div>
-            @forelse ($top as $row)
-                <div wire:key="top-{{ $row['product_id'] }}" class="flex flex-col gap-1">
-                    <div class="flex items-baseline justify-between gap-3">
-                        <span class="text-label">{{ $row['name'] }}
-                            @if (isset($lowMargin[$row['product_id']]))
-                                <span class="ml-1 inline-flex items-center gap-1 rounded-sm bg-warning-subtle px-2 py-0.5 text-body-sm text-warning"><x-icon.triangle-alert class="size-4" />{{ __('Low margin') }}</span>
-                            @endif
-                        </span>
-                        <span class="text-money-sm tabular-nums">{{ rupiah($row['revenue']) }}</span>
-                    </div>
-                    <div class="h-2 bg-surface-muted" aria-hidden="true">
-                        <div class="h-2 bg-primary" style="width: {{ intdiv($row['revenue'] * 100, max(1, $top[0]['revenue'])) }}%"></div>
-                    </div>
-                    <span class="text-body-sm text-fg-muted tabular-nums">{{ __(':count sold (base units)', ['count' => angka($row['quantity'])]) }}</span>
-                </div>
-            @empty
-                <p class="text-body text-fg-muted">{{ __('No sales in this period yet.') }}</p>
-            @endforelse
-        </section>
-
-        <section aria-labelledby="heat-title" class="flex flex-col gap-3 rounded-lg bg-surface p-4">
-            <div>
-                <h2 id="heat-title" class="text-title">{{ __('Sales by hour') }}</h2>
-                <p class="text-body-sm text-fg-muted">{{ __('Number of sales, shop time') }} · {{ $window }}</p>
-            </div>
-            @if ($heatRows === [])
-                <p class="text-body text-fg-muted">{{ __('No sales in this period yet.') }}</p>
-            @else
-                <table class="w-full table-fixed border-separate border-spacing-0.5 text-center text-body-sm tabular-nums">
-                    <thead>
-                        <tr>
-                            <th scope="col" class="w-12 text-left text-fg-muted">{{ __('Hour') }}</th>
-                            @foreach ($weekdays as $day)
-                                <th scope="col" wire:key="weekday-{{ $loop->index }}" class="text-fg-muted">{{ $day }}</th>
-                            @endforeach
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($heatRows as $hour => $cells)
-                            <tr wire:key="hour-{{ $hour }}">
-                                <th scope="row" class="text-left text-fg-muted">{{ str_pad((string) $hour, 2, '0', STR_PAD_LEFT) }}.00</th>
-                                @foreach ($cells as $weekday => $cell)
-                                    <td wire:key="cell-{{ $hour }}-{{ $weekday }}" class="h-8 rounded-none {{ $cell['class'] }}">{{ $cell['count'] }}</td>
-                                @endforeach
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-                <div class="flex flex-wrap items-center gap-2 text-body-sm">
-                    <span class="text-fg-muted">{{ __('Legend') }}</span>
-                    @foreach ($heatLegend as $step)
-                        <span wire:key="legend-{{ $loop->index }}" class="inline-flex h-8 min-w-8 items-center justify-center px-2 tabular-nums {{ $step['class'] }}">{{ $step['range'] }}</span>
-                    @endforeach
-                </div>
+            {{ $omzet['comparison'] }}
+        </x-stat>
+        <x-stat class="max-lg:p-4 max-lg:[&_.tk-stat\_\_value]:text-title" :label="__('Gross profit')" :value="$profit['margin'] < 0 ? __('Loss :amount', ['amount' => rupiah(-$profit['margin'])]) : rupiah($profit['margin'])">
+            @include('livewire.reports.change-badge', ['change' => $profit['change']])
+            @if ($profit['percent'] !== null)
+                <span class="max-lg:hidden">{{ __('margin :percent%', ['percent' => $profit['percent']]) }}</span>
             @endif
-        </section>
+        </x-stat>
+        <x-stat class="max-lg:p-4 max-lg:[&_.tk-stat\_\_value]:text-title" :label="$count['label']" :value="angka($count['amount'])">
+            @include('livewire.reports.change-badge', ['change' => $count['change']])
+            @if ($count['amount'] > 0)
+                <span class="max-lg:hidden">{{ __('average :amount', ['amount' => rupiah(intdiv($omzet['amount'] * 2 + $count['amount'], $count['amount'] * 2))]) }}</span>
+            @endif
+        </x-stat>
+        <x-stat class="max-lg:hidden" :label="$month['label']" :value="rupiah($month['amount'])">
+            {{ __('this week :amount', ['amount' => rupiah($week['amount'])]) }}
+        </x-stat>
     </div>
 
-    <section aria-labelledby="margin-title" class="flex flex-col gap-3">
-        <div>
-            <h2 id="margin-title" class="text-title">{{ __('Gross margin per product') }}</h2>
-            <p class="text-body-sm text-fg-muted">{{ __('Omzet minus cost at the time of sale.') }} · {{ $window }}</p>
-        </div>
-        @if ($margins === [])
-            <p class="text-body text-fg-muted">{{ __('No sales in this period yet.') }}</p>
-        @else
-            {{-- Stacked rows on phones, a real table from 1024 px. --}}
-            <table class="w-full bg-surface">
-                <thead class="sr-only lg:not-sr-only">
-                    <tr class="bg-surface-muted text-left text-body-sm">
-                        <th scope="col" class="h-11 px-4">{{ __('Product') }}</th>
-                        <th scope="col" class="px-4 text-right">{{ __('Sold (base units)') }}</th>
-                        <th scope="col" class="px-4 text-right">{{ __('Omzet') }}</th>
-                        <th scope="col" class="px-4 text-right">{{ __('Cost') }}</th>
-                        <th scope="col" class="px-4 text-right">{{ __('Margin') }}</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-line">
-                    @foreach ($margins as $row)
-                        @php($margin = $row['margin'] < 0 ? __('Loss :amount', ['amount' => rupiah(-$row['margin'])]) : rupiah($row['margin']))
-                        <tr wire:key="margin-{{ $row['product_id'] }}" class="grid grid-cols-2 gap-x-3 gap-y-1 p-4 lg:table-row lg:p-0">
-                            <td class="text-label lg:h-11 lg:px-4">{{ $row['name'] }}</td>
-                            <td class="text-right text-money-sm tabular-nums lg:hidden">{{ $margin }}</td>
-                            <td class="col-span-2 text-body-sm text-fg-muted tabular-nums lg:hidden">
-                                {{ __('Omzet') }} {{ rupiah($row['revenue']) }} · {{ __('Cost') }} {{ rupiah($row['cost']) }} · {{ __(':count sold (base units)', ['count' => angka($row['quantity'])]) }}
-                            </td>
-                            <td class="hidden px-4 text-right tabular-nums lg:table-cell">{{ angka($row['quantity']) }}</td>
-                            <td class="hidden px-4 text-right tabular-nums lg:table-cell">{{ rupiah($row['revenue']) }}</td>
-                            <td class="hidden px-4 text-right tabular-nums lg:table-cell">{{ rupiah($row['cost']) }}</td>
-                            <td class="hidden px-4 text-right tabular-nums lg:table-cell">{{ $margin }}</td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        @endif
-    </section>
+    {{-- One column below 1280 px, with what needs action first; two columns above it. --}}
+    <div class="flex flex-col gap-4 xl:grid xl:grid-cols-2 xl:items-start">
+        <div class="contents xl:flex xl:flex-col xl:gap-4">
+            <section class="tk-card order-2" aria-labelledby="week-title">
+                <div class="tk-card__head flex-wrap max-lg:px-4 max-lg:pt-3.5">
+                    <h2 id="week-title" class="tk-card__title">{{ match ($grain) { 'day' => __('Omzet, 7 days'), 'week' => __('Omzet, 6 weeks'), 'month' => __('Omzet, 6 months') } }}</h2>
+                    <span class="text-body-sm text-fg-muted lg:hidden">{{ __('average :amount', ['amount' => $average]) }}</span>
+                    <div class="tk-seg max-lg:hidden" role="group" aria-label="{{ __('Group by') }}">
+                        @foreach (['day' => __('Day'), 'week' => __('Week'), 'month' => __('Month')] as $value => $label)
+                            <button type="button" wire:key="seg-{{ $value }}" wire:click="$set('grain', '{{ $value }}')" aria-pressed="{{ $grain === $value ? 'true' : 'false' }}">{{ $label }}</button>
+                        @endforeach
+                    </div>
+                </div>
+                <div class="lg:px-5 lg:pt-2 lg:pb-5">
+                    <div class="tk-bars h-32 gap-3 max-lg:px-4 max-lg:pt-2 max-lg:pb-4 lg:h-[190px] lg:gap-2.5" role="img" aria-label="{{ implode('; ', array_column($columns, 'text')) }}">
+                        @foreach ($columns as $column)
+                            <div class="tk-bars__col" wire:key="col-{{ $grain }}-{{ $loop->index }}">
+                                <span class="text-caption font-bold whitespace-nowrap max-lg:hidden {{ $column['current'] ? 'text-primary-strong' : '' }}">{{ $column['short'] }}</span>
+                                <div class="tk-bars__bar h-[calc(var(--share)*80px)] lg:h-[calc(var(--share)*146px)] {{ $column['current'] ? 'tk-bars__bar--today' : '' }}" style="--share: {{ $column['share'] }}"></div>
+                                <span class="tk-bars__lbl lg:hidden">{{ $column['letter'] }}</span>
+                                <span class="tk-bars__lbl whitespace-nowrap max-lg:hidden {{ $column['current'] ? 'text-fg' : '' }}">{{ $column['label'] }}</span>
+                            </div>
+                        @endforeach
+                    </div>
+                    <p class="mt-3.5 text-body-sm text-fg-muted max-lg:hidden">{{ __('Figures are net of voids and returns and exclude tax.') }} {{ __('Today is counted up to :time.', ['time' => $time]) }}</p>
+                </div>
+            </section>
 
-    {{-- OPS-3: the last good backup. With none, the notices slot already says so. --}}
-    @if ($lastBackupAt)
-        <p class="text-body-sm text-fg-muted tabular-nums">
-            {{ __('Last backup: :time', ['time' => waktu($lastBackupAt, $timeZone)]) }}
-            · <a href="{{ route('data') }}" class="inline-flex min-h-11 items-center text-primary underline underline-offset-4">{{ __('Data & backups') }}</a>
-        </p>
-    @endif
+            <section class="tk-card order-3" aria-labelledby="hours-title">
+                <div class="tk-card__head max-lg:px-4 max-lg:pt-3.5">
+                    <h2 id="hours-title" class="tk-card__title">{{ __('Busy hours today') }}</h2>
+                    <span class="text-body-sm text-fg-muted">{{ __('number = sales') }}</span>
+                </div>
+                @php($peak = max(1, ...$hours))
+                <ol class="flex gap-1 overflow-x-auto px-4 pt-1 pb-4 lg:gap-1.5 lg:px-5 lg:pb-5">
+                    @foreach ($hours as $hour => $sales)
+                        <li class="flex min-w-4.5 flex-1 flex-col items-center gap-1.5" wire:key="busy-{{ $hour }}">
+                            <span class="grid h-10 w-full place-items-center rounded-sm text-body-sm font-bold {{ match (true) {
+                                $sales === 0 => 'bg-surface-muted',
+                                $sales * 2 <= $peak => 'bg-heat-2 text-fg',
+                                $sales * 4 <= $peak * 3 => 'bg-heat-3 text-fg',
+                                default => 'bg-heat-4 text-on-primary',
+                            } }}"><span aria-hidden="true">{{ $sales ?: '' }}</span><span class="sr-only">{{ __(':hour.00: :count sales', ['hour' => sprintf('%02d', $hour), 'count' => angka($sales)]) }}</span></span>
+                            <span class="tk-bars__lbl" aria-hidden="true">{{ sprintf('%02d', $hour) }}</span>
+                        </li>
+                    @endforeach
+                </ol>
+            </section>
+        </div>
+
+        <div class="contents xl:flex xl:flex-col xl:gap-4">
+            <section id="notices" class="tk-card order-1 overflow-hidden" aria-labelledby="notices-title">
+                <div class="tk-card__head max-lg:px-4 max-lg:pt-3.5">
+                    <h2 id="notices-title" class="tk-card__title">{{ __('Needs attention') }}</h2>
+                    @if ($notices)
+                        <span class="tk-count">{{ count($notices) }}</span>
+                    @endif
+                </div>
+                @forelse ($notices as $notice)
+                    <a href="{{ $notice['href'] }}" class="tk-attn max-lg:px-4 max-lg:py-3" wire:key="notice-{{ $loop->index }}">
+                        <span class="tk-attn__icon {{ $tones[$notice['tone']] }}"><x-dynamic-component :component="'icon.'.$notice['icon']" class="ic-sm" /></span>
+                        <span class="tk-attn__text">
+                            <span class="tk-attn__title block">{{ $notice['text'] }}</span>
+                            @if ($notice['sub'])
+                                <span class="tk-attn__sub">{{ $notice['sub'] }}</span>
+                            @endif
+                        </span>
+                        <x-icon.chevron-right class="ic-sm text-fg-muted" />
+                    </a>
+                @empty
+                    <p class="flex items-center gap-2 border-t border-line px-5 py-3.5"><x-icon.circle-check class="ic-sm text-success" />{{ __('All is well') }}</p>
+                @endforelse
+                {{-- OPS-3: the last good backup, always. --}}
+                <p class="border-t border-line px-4 py-3 text-body-sm text-fg-muted lg:px-5">{{ $lastBackup ? __('Last backup: :time', ['time' => $lastBackup]) : __('No backup yet.') }}</p>
+            </section>
+
+            <section class="tk-card order-4 overflow-hidden" aria-labelledby="best-title">
+                <div class="tk-card__head max-lg:px-4 max-lg:pt-3.5">
+                    <h2 id="best-title" class="tk-card__title">{{ __('Best sellers today') }} <span class="text-body-sm font-semibold text-fg-muted">{{ __('by omzet') }}</span></h2>
+                    <a href="{{ route('reports.omzet') }}" class="tk-btn tk-btn--ghost h-11">{{ __('See the report') }}</a>
+                </div>
+                <ol>
+                    @forelse ($best as $row)
+                        <li class="flex items-center gap-3 border-t border-line px-4 py-2.5 lg:px-5" wire:key="best-{{ $row['product_id'] }}">
+                            <span class="w-5.5 font-extrabold text-fg-muted">{{ $loop->iteration }}</span>
+                            <span class="min-w-0 flex-1">
+                                <span class="block text-label">{{ $row['name'] }}</span>
+                                <span class="flex flex-wrap items-center gap-2 text-body-sm text-fg-muted">
+                                    {{ $row['sold'] }}
+                                    @if (isset($lowMargin[$row['product_id']]))
+                                        <span class="tk-badge tk-badge--warning"><x-icon.triangle-alert class="ic-xs" />{{ __('Low margin') }}</span>
+                                    @endif
+                                </span>
+                            </span>
+                            <span class="text-money-sm">{{ rupiah($row['revenue']) }}</span>
+                        </li>
+                    @empty
+                        <li class="border-t border-line px-5 py-3.5 text-fg-muted">{{ __('No sales today yet.') }}</li>
+                    @endforelse
+                </ol>
+            </section>
+        </div>
+    </div>
+
+    @include('livewire.reports.period-compare')
+    @include('livewire.reports.omzet-chart')
+    <div class="grid gap-6 lg:grid-cols-2">
+        @include('livewire.reports.top-products')
+        @include('livewire.reports.hourly-heatmap')
+    </div>
+    @include('livewire.reports.margins')
 </div>

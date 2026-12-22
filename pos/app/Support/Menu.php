@@ -2,8 +2,6 @@
 
 namespace App\Support;
 
-use App\Models\ForecastResult;
-use App\Models\ForecastRun;
 use App\Models\RejectedSync;
 use App\Models\StockGap;
 use App\Models\SupplierOrder;
@@ -38,8 +36,7 @@ final class Menu
     private static function destinations(): array
     {
         $rejected = RejectedSync::openCount() ?: null;
-        $advice = ForecastResult::where('forecast_run_id', ForecastRun::succeeded()->select('id')->limit(1))
-            ->where('suggested_quantity', '>', 0)->count() ?: null;
+        $advice = RestockSummary::count() ?: null;
         $tab = fn (string $label, string $route, ?int $count = null, array $query = []) => compact('label', 'route', 'query', 'count');
         $destination = fn (string $label, string $icon, string $route, array $routes, array $tabs = [], ?int $count = null) => compact('label', 'icon', 'route', 'routes', 'count', 'tabs');
 
