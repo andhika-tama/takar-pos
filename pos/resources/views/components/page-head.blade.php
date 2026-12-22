@@ -1,7 +1,7 @@
 {{-- REDESIGN.md section 6: the page's one h1 with its actions and its destination's tabs; on phones a sticky 56 px header.
      Call it inside the Livewire root, so wire:click works in the actions slot. `back` marks a child page (no tabs).
      A Kasir has no menu: the phone header at every width, with the way back to the till. --}}
-@props(['title', 'sub' => null, 'back' => null, 'backLabel' => null, 'tab' => request()->query('tab'), 'actions' => null])
+@props(['title', 'sub' => null, 'back' => null, 'backLabel' => null, 'tab' => request()->query('tab'), 'actions' => null, 'badge' => null])
 
 @php
     $user = auth()->user();
@@ -54,7 +54,7 @@
                 @if ($back && $owner)
                     <a href="{{ $back }}" class="tk-btn tk-btn--ghost mb-1.5 hidden h-11 px-0 lg:inline-flex"><x-icon.chevron-left class="ic-sm" />{{ $backLabel }}</a>
                 @endif
-                <h1 class="truncate text-title {{ $owner ? 'lg:text-headline' : '' }}">{{ $title }}</h1>
+                <h1 class="truncate text-title {{ $owner ? 'lg:text-headline' : '' }}">{{ $title }}{{ $badge }}</h1>
                 @if ($sub)
                     <p class="mt-1 hidden text-body-sm text-fg-muted lg:block">{{ $sub }}</p>
                 @endif

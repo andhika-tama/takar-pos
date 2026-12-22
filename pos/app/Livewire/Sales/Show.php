@@ -155,6 +155,7 @@ class Show extends Component
             'payment' => $this->sale->payment,
             'cashier' => $this->sale->cashier,
             'voided' => $corrections->contains('type', 'void'),
+            'refunded' => (int) $corrections->sum('refund_total'),
             'timeZone' => ShopSetting::current()->time_zone,
         ])->title($this->sale->number);
     }

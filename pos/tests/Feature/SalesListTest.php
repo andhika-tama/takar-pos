@@ -247,6 +247,20 @@ class SalesListTest extends TestCase
         $list->set('method', 'tunai')->assertSee($kept->number)->assertDontSee($qris->number);
     }
 
+    public function test_detail_totals_what_is_left_and_says_why_a_returned_sale_cannot_be_voided(): void
+    {
+        ['kept' => $kept, 'returned' => $returned, 'voided' => $voided] = $this->voidedAndReturned();
+        $reason = 'Tidak bisa dibatalkan seluruhnya karena sudah ada retur.';
+
+        Livewire::actingAs($this->owner)->test(Show::class, ['sale' => $kept])
+            ->assertViewHas('refunded', 0)->assertSeeHtml('wire:click="confirmVoid"')->assertDontSee($reason);
+        Livewire::actingAs($this->owner)->test(Show::class, ['sale' => $returned])
+            ->assertViewHas('refunded', 1000)->assertSee('Total sekarang')->assertSee(rupiah(2000))
+            ->assertDontSeeHtml('wire:click="confirmVoid"')->assertSee($reason);
+        Livewire::actingAs($this->owner)->test(Show::class, ['sale' => $voided])
+            ->assertViewHas('refunded', 3000)->assertSee(rupiah(0))->assertDontSeeHtml('wire:submit="returnItems"')->assertDontSee($reason);
+    }
+
     private function soldAt(Sale $sale, string $utc): void
     {
         DB::statement('ALTER TABLE sales DISABLE TRIGGER USER');

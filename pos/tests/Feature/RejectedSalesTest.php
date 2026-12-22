@@ -129,7 +129,7 @@ class RejectedSalesTest extends TestCase
 
         $page = Livewire::actingAs($this->owner)->test(RejectedSales::class)
             ->assertSee('HP Kasir 1')->assertSee(__('The prices did not match the prices at the time of sale.'))
-            ->assertSee('Budi Kasir')->assertSee('Gula Pasir × 5')->assertSee(rupiah(5000))->assertSee(__('QRIS'))
+            ->assertSee('Budi Kasir')->assertSeeInOrder(['Gula Pasir', '5 pcs'])->assertSee(rupiah(5000))->assertSee(__('QRIS'))
             ->assertDontSee('checkout_key')->assertDontSee('"lines"');
         $page->assertSeeInOrder([__('The prices did not match the prices at the time of sale.'), __('A product was not on sale at the time of sale.')]);
     }
@@ -175,6 +175,17 @@ class RejectedSalesTest extends TestCase
         $this->assertSame(2, RejectedSync::count()); // the evidence stays
         $audit = DB::table('audit_entries')->where('action', 'rejected_sync.resolved')->sole();
         $this->assertSame([RejectedSync::class, $handled->id, $this->owner->id], [$audit->subject_type, $audit->subject_id, $audit->user_id]);
+    }
+
+    public function test_the_two_segments_count_open_and_handled_rejections(): void
+    {
+        $handled = $this->reject(['reason_code' => RejectedSync::UNKNOWN_PRODUCT]);
+        $this->reject();
+        $this->reject();
+        app(ResolveRejectedSync::class)->handle($handled, null, $this->owner);
+
+        Livewire::actingAs($this->owner)->test(RejectedSales::class)->assertViewHas('counts', [2, 1])
+            ->set('resolved', true)->assertViewHas('counts', [2, 1]);
     }
 
     public function test_a_kasir_cannot_mark_a_rejected_sale_handled(): void

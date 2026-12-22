@@ -8,6 +8,7 @@ use App\Models\ProductUnit;
 use App\Models\RejectedSync;
 use App\Models\ShopSetting;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -74,12 +75,27 @@ class RejectedSales extends Component
             $lines = is_array($payload['lines'] ?? null) ? array_filter($payload['lines'], 'is_array') : [];
             $method = $payload['payment']['method'] ?? null;
 
+            // Only a full timestamp: a looser string would parse as a relative date.
+            $soldAt = is_string($payload['sold_at'] ?? null) && preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/', $payload['sold_at'])
+                ? rescue(fn () => CarbonImmutable::parse($payload['sold_at']), null, false) : null;
+
             return [$row->id => [
+                'soldAt' => $soldAt,
                 'cashier' => is_int($payload['cashier_id'] ?? null) ? $cashiers[$payload['cashier_id']] ?? null : null,
-                'lineCount' => count($lines),
-                'items' => collect($lines)->map(fn (array $line) => ($units[$line['product_unit_id'] ?? null] ?? null)
-                    ? $units[$line['product_unit_id']]->product->name.' × '.(int) ($line['quantity'] ?? 0).($units[$line['product_unit_id']]->factor > 1 ? ' '.$units[$line['product_unit_id']]->name : '')
-                    : null)->filter()->values()->all(),
+                'count' => collect($lines)->sum(fn (array $line) => is_int($line['quantity'] ?? null) ? $line['quantity'] : 0),
+                'items' => collect($lines)->map(function (array $line) use ($units) {
+                    if (! $unit = $units[$line['product_unit_id'] ?? null] ?? null) {
+                        return null;
+                    }
+                    $quantity = (int) ($line['quantity'] ?? 0);
+                    $subtotal = is_int($line['unit_price'] ?? null) ? $line['unit_price'] * $quantity : null;
+
+                    return [
+                        'name' => $unit->product->name,
+                        'quantity' => angka($quantity).' '.$unit->name,
+                        'subtotal' => is_int($subtotal) ? $subtotal : null, // a float past the int range is not money
+                    ];
+                })->filter()->values()->all(),
                 'total' => is_int($payload['client_total'] ?? null) ? $payload['client_total'] : null,
                 'method' => $method === 'qris' ? __('QRIS') : ($method === 'tunai' ? __('Cash') : null),
             ]];
@@ -88,6 +104,7 @@ class RejectedSales extends Component
         return view('livewire.rejected-sales', [
             'rejections' => $rejections,
             'summaries' => $summaries,
+            'counts' => [RejectedSync::openCount(), RejectedSync::standing()->whereHas('resolution')->count()],
             'messages' => SyncSalesController::MESSAGES,
             'timeZone' => ShopSetting::current()->time_zone,
         ])->title(__('Rejected sales'));
