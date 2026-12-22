@@ -1,5 +1,5 @@
 <div class="flex flex-col gap-4 lg:gap-6">
-    <x-page-head :title="__('Reports')" :sub="__('Net of voids and returns, without sales tax.')" :tab="$tab">
+    <x-page-head :title="__('Reports')" :sub="__('Net of voids and returns, without sales tax.')" :tab="$tab" :tab-query="$tabQuery">
         <x-slot:actions>
             <a href="{{ route('exports.sales', $export) }}" class="tk-btn tk-btn--secondary max-lg:px-3">
                 <x-icon.download class="ic-sm" /><span class="max-lg:sr-only">{{ __('Download Excel') }}</span>

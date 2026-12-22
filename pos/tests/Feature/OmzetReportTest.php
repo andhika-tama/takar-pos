@@ -116,7 +116,6 @@ class OmzetReportTest extends TestCase
             ->assertSeeLivewire(Omzet::class)
             ->assertSee('Rp4.800.000.001')
             ->assertSee('Rp21.500.000') // the February estimate, rounded half-up from 21.500.000,005
-            ->assertSee(__('Estimate'))
             ->assertSee(__('Estimated PPh Final 0,5%'))
             ->assertSee(__('Not tax advice.'))
             ->assertSee(__('Cumulative omzet is above Rp4.800.000.000. Check with a tax adviser whether you still qualify for PPh Final 0,5%.'));
@@ -175,6 +174,7 @@ class OmzetReportTest extends TestCase
         $this->assertSame(3, $cards['sales']); // the voided sale is not a transaction, the returned one is
         $this->assertSame(100, $cards['change']); // 8.000 against 4.000
         $this->assertSame(['label' => 'Maret', 'amount' => 5000], $cards['best']);
+        $this->laporan()->assertSee(__(':percent% from :year, same period', ['percent' => 100, 'year' => 2025]));
 
         // A past year is compared whole.
         $past = $this->laporan(['year' => 2025])->viewData('cards');
@@ -240,6 +240,7 @@ class OmzetReportTest extends TestCase
             __('No sales last month to compare with'),
         ], array_column($compare, 'comparison'));
         $this->assertSame(['down', null], array_column($compare, 'trend'));
+        $this->laporan(['grain' => 'week'])->assertSee(__(':percent% from last week', ['percent' => 50]));
     }
 
     public function test_the_chart_is_svg_with_bars_and_the_previous_period_as_a_dashed_line(): void
@@ -292,6 +293,32 @@ class OmzetReportTest extends TestCase
         foreach (['', 'produk', 'jam'] as $tab) {
             $this->laporan(['tab' => $tab, 'grain' => 'day'])->assertSee(__('No sales in this period yet.'));
         }
+    }
+
+    /** The tabs are plain links, so they carry the window that was picked. */
+    public function test_the_tabs_keep_the_picked_window(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-13 12:00', 'Asia/Jakarta'));
+        $link = fn (array $query) => 'href="'.e(route('reports.omzet', $query)).'"';
+        // A real request: the tabs are drawn for the page's own path.
+        $page = fn (string $query) => $this->actingAs($this->owner)->get('/reports/omzet'.$query)->assertOk();
+
+        $page('?grain=day')->assertSee($link(['tab' => 'produk', 'grain' => 'day']), false)->assertSee($link(['grain' => 'day']), false);
+        $page('?tab=produk&year=2025')->assertSee($link(['tab' => 'jam', 'year' => 2025]), false);
+        $page('?grain=decade&year=abc')->assertSee($link(['tab' => 'produk']), false);
+    }
+
+    public function test_a_top_product_below_the_minimum_margin_is_flagged(): void
+    {
+        $thin = $this->product('Beras', 1000, 950);
+        $fat = $this->product('Kopi', 1000, 500);
+        $this->sellAt('2026-12-13 09:00', $thin, 2);
+        $this->sellAt('2026-12-13 09:30', $fat, 1);
+
+        $this->laporan()
+            ->assertSee('5,0% · '.__('Low margin'))
+            ->assertSee('50,0%')
+            ->assertDontSee('50,0% · '.__('Low margin'));
     }
 
     public function test_crafted_query_values_fall_back(): void

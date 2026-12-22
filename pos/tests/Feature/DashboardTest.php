@@ -164,8 +164,8 @@ class DashboardTest extends TestCase
 
         $period = $this->days('2026-03-02', '2026-03-02');
         $this->assertSame([
-            ['product_id' => $this->kopi->id, 'name' => 'Kopi Kapal Api', 'quantity' => 10, 'revenue' => 2250],
-            ['product_id' => $this->gula->id, 'name' => 'Gula Pasir', 'quantity' => 2, 'revenue' => 1800], // 2.700 - 900 returned
+            ['product_id' => $this->kopi->id, 'name' => 'Kopi Kapal Api', 'quantity' => 10, 'revenue' => 2250, 'margin' => 250],
+            ['product_id' => $this->gula->id, 'name' => 'Gula Pasir', 'quantity' => 2, 'revenue' => 1800, 'margin' => 400], // 2.700 - 900 returned
         ], $this->report()->topProducts($period));
 
         // Margin = net revenue - unit_cost per base unit x net base quantity; highest margin first.

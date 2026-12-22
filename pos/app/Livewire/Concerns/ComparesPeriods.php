@@ -40,7 +40,7 @@ trait ComparesPeriods
     {
         $min = ShopSetting::current()->min_margin_bp;
 
-        return $products->filter(fn (Product $product) => MarginGuard::check($product, $min) !== [])
+        return $products->keyBy('id')->filter(fn (Product $product) => MarginGuard::check($product, $min) !== [])
             ->map(fn () => true)->all();
     }
 

@@ -1,8 +1,9 @@
 {{-- REDESIGN.md section 6: the page's one h1 with its actions and its destination's tabs; on phones a sticky 56 px header.
      Call it inside the Livewire root, so wire:click works in the actions slot. `back` marks a child page (no tabs);
      `backAction` names a wire method the back links call instead of loading `back`.
-     A Kasir has no menu: the phone header at every width, with the way back to the till. --}}
-@props(['title', 'sub' => null, 'back' => null, 'backLabel' => null, 'backAction' => null, 'tab' => request()->query('tab'), 'actions' => null, 'badge' => null])
+     A Kasir has no menu: the phone header at every width, with the way back to the till.
+     `tabQuery` is added to every tab link, for a choice the tabs share. --}}
+@props(['title', 'sub' => null, 'back' => null, 'backLabel' => null, 'backAction' => null, 'tab' => request()->query('tab'), 'actions' => null, 'badge' => null, 'tabQuery' => []])
 
 @php
     $user = auth()->user();
@@ -67,7 +68,7 @@
         @if ($tabs)
             <nav class="tk-tabs px-4 lg:px-0" aria-label="{{ __('Sections') }}">
                 @foreach ($tabs as $item)
-                    <a class="tk-tab focus-visible:-outline-offset-3" href="{{ route($item['route'], $item['query']) }}" @if ($item === $current) aria-current="page" @endif>
+                    <a class="tk-tab focus-visible:-outline-offset-3" href="{{ route($item['route'], $item['query'] + $tabQuery) }}" @if ($item === $current) aria-current="page" @endif>
                         {{ $item['label'] }}
                         @if ($item['count'])
                             <span class="tk-count bg-surface-muted text-fg">{{ angka($item['count']) }}</span>

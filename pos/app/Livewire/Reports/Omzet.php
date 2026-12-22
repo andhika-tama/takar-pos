@@ -61,6 +61,8 @@ class Omzet extends Component
 
         return view('livewire.reports.omzet', [
             'selected' => $year,
+            // Only what differs from the default, so an untouched report keeps the menu's links.
+            'tabQuery' => array_filter(['grain' => $grain === 'year' ? null : $grain, 'year' => $year === $today->year ? null : $year]),
             'window' => match ($grain) {
                 'day' => __('Last 7 days'),
                 'week' => __('Last 6 weeks'),
@@ -131,9 +133,7 @@ class Omzet extends Component
             }
         }
 
-        $top = $report->marginByProduct($period);
-        usort($top, fn (array $a, array $b) => [$b['revenue'], $a['name']] <=> [$a['revenue'], $b['name']]);
-        $top = array_slice($top, 0, 10);
+        $top = $report->topProducts($period);
 
         return [
             'cards' => [

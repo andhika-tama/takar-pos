@@ -70,7 +70,7 @@ final class SalesReport
         return $series;
     }
 
-    /** @return list<array{product_id: int, name: string, quantity: int, revenue: int}> quantity in base units */
+    /** @return list<array{product_id: int, name: string, quantity: int, revenue: int, margin: int}> quantity in base units */
     public function topProducts(CarbonPeriod $period, int $limit = 10): array
     {
         return $this->products($period)->orderByDesc('revenue')->orderBy('name')->limit($limit)->get()
@@ -79,6 +79,7 @@ final class SalesReport
                 'name' => $row->name,
                 'quantity' => (int) $row->quantity,
                 'revenue' => (int) $row->revenue,
+                'margin' => (int) $row->margin,
             ])->all();
     }
 
