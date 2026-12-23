@@ -108,7 +108,6 @@
     "Owner password updated.": "Kata sandi Owner sudah diperbarui.",
     "Owner password: :password": "Kata sandi Owner: :password",
     "Page :page of :last": "Halaman :page dari :last",
-    "Page Expired": "Halaman kedaluwarsa. Muat ulang lalu coba lagi.",
     "Pages": "Halaman",
     "Password": "Kata sandi",
     "Payment Required": "Pembayaran diperlukan",
@@ -955,5 +954,8 @@
     "Could not update. Check the connection.": "Gagal memperbarui. Periksa koneksi.",
     "Product data updated. Some goods left the cart.": "Data barang diperbarui. Ada barang yang keluar dari keranjang.",
     "No longer sold, taken out of the cart: :items.": "Tidak dijual lagi, dikeluarkan dari keranjang: :items.",
-    "now :count :unit": "jadi :count :unit"
+    "now :count :unit": "jadi :count :unit",
+    "This page was open too long": "Halaman ini terlalu lama terbuka",
+    "Your last request was not carried out. Open a fresh page and try again.": "Permintaan tadi tidak dijalankan. Buka halaman baru, lalu coba lagi.",
+    "Open a fresh page": "Buka halaman baru"
 }

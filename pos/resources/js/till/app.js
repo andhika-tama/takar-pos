@@ -840,7 +840,7 @@ export function till(deps = {}) {
             if (sheet) sheet.hidePopover();
             else if (this.cameraOn) this.closeCamera();
             else if (this.view === 'pay') this.back();
-            else if (this.view === 'done') this.newSale();
+            else if (this.view === 'done') this.nextSale();
             else this.view = 'sell';
         },
 

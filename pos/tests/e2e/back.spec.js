@@ -31,6 +31,7 @@ test('Back from the finished sale starts the next one; Kembali on screen leaves 
     await page.getByRole('button', { name: 'Uang pas' }).click();
     await page.getByRole('button', { name: 'Selesai', exact: true }).click();
     await expect(page.getByText('Penjualan selesai')).toBeVisible();
+    await page.waitForTimeout(500); // an earlier Back keeps the change on screen: next test
     await back(page);
     await expect(list(page)).toBeVisible();
 
@@ -40,6 +41,31 @@ test('Back from the finished sale starts the next one; Kembali on screen leaves 
     await expect(list(page)).toBeVisible();
     await expect.poll(() => page.evaluate(() => history.state?.till ?? 0)).toBe(0);
     await sell(page); // the till still sells after all of it
+});
+
+test('SELL-11: Back right after the sale completes keeps the change on screen; a later Back starts the next sale', async ({ page }) => {
+    await signIn(page);
+    await product(page, 'Teh Botol').click();
+    await page.getByRole('button', { name: /^Bayar Rp/ }).click();
+    await page.getByRole('button', { name: 'Uang pas' }).click();
+    // Back in the same moment the change screen comes up, whatever the speed of the machine.
+    await page.evaluate(() => {
+        const t = Alpine.$data(document.querySelector('[x-data="till"]'));
+        window.early = new Promise((resolve) => t.$watch('view', (view) => view === 'done' && setTimeout(() => {
+            window.addEventListener('popstate', () => setTimeout(() => resolve(t.view), 50), { once: true });
+            history.back();
+        }, 100)));
+    });
+    await page.getByRole('button', { name: 'Selesai', exact: true }).click();
+    expect(await page.evaluate(() => window.early)).toBe('done');
+    await expect(page.getByText('Penjualan selesai')).toBeVisible();
+    await expect.poll(() => till(page)).toBe(1);
+
+    await page.waitForTimeout(500);
+    await back(page);
+    await expect(list(page)).toBeVisible();
+    await expect.poll(() => till(page)).toBe(0);
+    await sell(page);
 });
 
 test('Back while a sale is being sent stays on the payment, and the sale completes', async ({ page }) => {

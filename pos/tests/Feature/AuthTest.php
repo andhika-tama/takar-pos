@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Livewire\Staff;
 use App\Models\ShopSetting;
 use App\Models\User;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
@@ -31,6 +32,29 @@ class AuthTest extends TestCase
         ShopSetting::current()->update(['business_name' => 'Toko Sari', 'address' => 'Jalan Melati 7']);
 
         $this->get('/login')->assertSee('Toko Sari')->assertDontSee('Jalan Melati 7');
+    }
+
+    /** An old tab after a sign-in in another one: the page says that nothing was done, whichever form it was. */
+    public function test_a_form_with_an_old_token_says_nothing_was_done_and_leads_to_a_fresh_page(): void
+    {
+        $this->app->bind(PreventRequestForgery::class, fn ($app) => new class($app, $app['encrypter']) extends PreventRequestForgery
+        {
+            protected function runningUnitTests()
+            {
+                return false;
+            }
+        });
+        $kasir = User::factory()->kasir()->create();
+        $this->expectsDatabaseQueryCount(0);
+
+        foreach ([$this->post('/login'), $this->actingAs($kasir)->post('/logout')] as $response) {
+            $response->assertStatus(419)
+                ->assertSee('Halaman ini terlalu lama terbuka')
+                ->assertSee('Permintaan tadi tidak dijalankan.')
+                ->assertSee('href="'.route('home').'"', false)
+                ->assertDontSee('<form', false);
+        }
+        $this->assertAuthenticatedAs($kasir);
     }
 
     public function test_a_kasir_lands_on_the_till_after_sign_in(): void

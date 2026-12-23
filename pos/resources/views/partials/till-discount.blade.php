@@ -7,7 +7,7 @@
     x-data="{ opener: null, tapped: null }" @pointerdown.window="tapped = $event.target"
     x-effect="$el.togglePopover(editing !== null)" x-trap.noscroll.noreturn="editing !== null"
     @beforetoggle="if ($event.newState === 'open') { opener = document.activeElement; tapped = null }"
-    @toggle="if ($event.newState === 'closed') { closeDiscount(); if (tapped && !$el.contains(tapped)) (tapped.closest('button, a, input') ?? opener).focus() }"
+    @toggle="if ($event.newState === 'closed') { closeDiscount(); if (tapped && !$el.contains(tapped)) (tapped.closest('button, a, input, summary') ?? opener).focus() }"
     class="tk-sheet inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto border-0 pb-[calc(20px+var(--safe-bottom))] text-fg backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-xl">
     <div class="tk-sheet__handle sm:hidden"></div>
     <div class="mb-3 flex items-center justify-between gap-2 short:mb-1.5">

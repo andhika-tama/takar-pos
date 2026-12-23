@@ -49,6 +49,7 @@ test('a product in the cart whose stock drops to zero keeps its count in the pho
 
 test('a tap outside the discount panel gives the focus back to its button, unless the tap chose another control', async ({ page }) => {
     await page.setViewportSize({ width: 1180, height: 820 });
+    await still(page);
     await signIn(page);
     await product(page, 'Teh Botol').click();
     const opener = page.locator('.tk-cline').getByRole('button', { name: 'Diskon' });
@@ -66,6 +67,16 @@ test('a tap outside the discount panel gives the focus back to its button, unles
     await expect(editor).toBeHidden();
     await page.waitForTimeout(100);
     await expect(page.getByRole('searchbox')).toBeFocused();
+
+    await product(page, 'Gula 1kg').click();
+    await reload(page, (p) => (p.name === 'Gula 1kg' ? null : p));
+    const all = page.getByRole('alert').filter({ hasText: 'Tidak dijual lagi' }).locator('summary');
+    await opener.click();
+    await editor.getByLabel('Potongan').focus();
+    await all.click();
+    await expect(editor).toBeHidden();
+    await page.waitForTimeout(100);
+    await expect(all).toBeFocused();
 });
 
 test('OFF-11: at 360 px the whole status is readable beside the Demo badge', async ({ page }) => {
@@ -110,6 +121,11 @@ test('SELL-10: at 960 × 600 cash, the keypad, QRIS and an unsettled QRIS sale n
     await fits(page, 'Uang sudah masuk');
     await button(page, 'Uang sudah masuk').click();
     await expect(page.locator('#finish-unsettled')).toBeVisible();
+    const said = page.getByRole('alert').filter({ hasText: 'Server belum menjawab' });
+    await expect(said).toBeInViewport({ ratio: 1 });
+    const [toast, pane] = [await said.boundingBox(), await page.locator('aside').boundingBox()];
+    expect(toast.x + toast.width).toBeLessThanOrEqual(pane.x); // clear of Kembali and the total
+    await tappable(page.locator('aside').getByRole('button', { name: 'Kembali' }));
     await fits(page, 'Uang sudah masuk');
     await tappable(button(page, 'Buat transaksi baru'));
     await page.evaluate(() => { Alpine.$data(document.querySelector('[x-data="till"]')).syncState = 'signin'; });

@@ -63,8 +63,9 @@
     </header>
 
     {{-- One toast at a time, under the header: the bottom belongs to the cart bar. --}}
-    {{-- The goods warning does not time out, so it takes its own room instead of covering the total. Over the camera it floats. --}}
-    <div :class="gone.length && !cameraOn ? 'relative w-full shrink-0 px-3 pt-2 short:pt-1' : 'fixed inset-x-3 top-16 z-50 sm:top-17 sm:short:top-13'" class="pointer-events-none mx-auto max-w-md">
+    {{-- The goods warning does not time out, so it takes its own room instead of covering the total. Over the camera it floats.
+         From 640 px a floating one stays beside the right pane, which holds Kembali and the total. --}}
+    <div :class="gone.length && !cameraOn ? 'relative w-full shrink-0 px-3 pt-2 short:pt-1' : ['fixed inset-x-3 top-16 z-50 sm:top-17 sm:short:top-13', !cameraOn && 'sm:right-83 lg:right-98']" class="pointer-events-none mx-auto max-w-md">
         <div x-show="toast" x-cloak :role="toast?.kind === 'success' ? 'status' : 'alert'"
             :class="{ 'bg-danger-subtle text-danger': toast?.kind === 'danger', 'bg-warning-subtle text-warning': toast?.kind === 'warning', 'short:min-h-11 short:gap-2 short:py-0 short:pl-3 short:text-body-sm short:leading-[18px]': gone.length && view === 'pay', 'flex-wrap justify-end': gone.length }"
             class="tk-toast pointer-events-auto">
