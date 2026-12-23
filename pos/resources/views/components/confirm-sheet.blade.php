@@ -1,8 +1,8 @@
-{{-- Confirm a destructive (or, with :danger="false", a final) action: a bottom sheet on phones, a centred dialog from 640 px. Escape and the scrim do not close it. The component's cancel() closes it. --}}
+{{-- Confirm a destructive (or, with :danger="false", a final) action: a bottom sheet on phones, a centred dialog from 640 px. The component's cancel() closes it, also on Escape; the scrim does not. --}}
 @props(['title', 'confirm', 'action', 'danger' => true])
 
 <div class="tk-overlay z-40 sm:items-center sm:justify-center sm:p-6">
-    <div role="dialog" aria-modal="true" aria-labelledby="confirm-title" x-trap.noscroll="true"
+    <div role="dialog" aria-modal="true" aria-labelledby="confirm-title" x-trap.noscroll="true" x-on:keydown.escape="$wire.cancel()"
         class="tk-sheet tk-dialog max-h-sheet max-w-none overflow-y-auto rounded-b-none px-4 pt-2.5 pb-[calc(1rem+var(--safe-bottom))] sm:max-w-110 sm:rounded-b-xl sm:p-6">
         <div class="tk-sheet__handle mb-0 shrink-0 sm:hidden"></div>
         <div class="flex items-start justify-between gap-2">

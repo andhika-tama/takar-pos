@@ -7,6 +7,7 @@
     $menu = \App\Support\Menu::for($user);
     $at = fn (string $key) => request()->routeIs(...$menu[$key]['routes']);
     $signOutRefused = __('Cannot sign out: :count sales not sent yet.');
+    \Livewire\Livewire::forceAssetInjection(); // Alpine for the Lainnya sheet, also on a page without a component (/data)
 @endphp
 
 <!doctype html>
@@ -50,7 +51,8 @@
 
     <div class="flex min-h-0 min-w-0 flex-1 flex-col">
         {{-- relative: absolute texts for screen readers stay in this scroller, or the whole page scrolls and takes the menu along. --}}
-        <main class="relative min-h-0 flex-1 overflow-y-auto px-4 pb-4 {{ $menu ? 'lg:px-8 lg:pt-7 lg:pb-12' : '' }}">
+        {{-- scroll-p*: the room of the sticky header with its tabs and of the save bar, so the focus does not end up under them. --}}
+        <main class="relative min-h-0 flex-1 scroll-pt-28 scroll-pb-44 overflow-y-auto px-4 pb-4 lg:scroll-p-0 {{ $menu ? 'lg:px-8 lg:pt-7 lg:pb-12' : '' }}">
             <div class="mx-auto {{ $menu ? 'max-w-180 lg:max-w-300' : 'max-w-100' }}">
                 {{ $slot }}
             </div>

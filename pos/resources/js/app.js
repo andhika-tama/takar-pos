@@ -36,6 +36,38 @@ document.addEventListener('alpine:init', () => window.Alpine.data('till', till))
 // Owner product and stock screens: search field and scans (CAT-6). See resources/js/productPicker.js.
 document.addEventListener('alpine:init', () => window.Alpine.data('productPicker', () => productPicker()));
 
+// Removing a row takes away the button that was pressed: the focus goes to the add button (`to`, within the row's panel or
+// form) once the reply is in. Only a focus the removal lost: a field chosen meanwhile keeps it. Without scrolling, as the
+// add button may be far below.
+document.addEventListener('alpine:init', () => window.Alpine.magic('focusAfter', (el) => (removal, to) => {
+    const [rows, scope] = [el.closest('table'), el.closest('[data-tiers], form')];
+    removal.then(() => setTimeout(() => {
+        const at = document.activeElement;
+        if (at === document.body || rows.contains(at)) scope.querySelector(to).focus({ preventScroll: true });
+    }));
+}));
+
+// A popover closes: after Escape or its own buttons the browser gives the focus back to the opener. After a tap outside it
+// does not: then what was tapped has it, or else the opener.
+let tapped = null;
+const openers = new WeakMap();
+document.addEventListener('pointerdown', (event) => { tapped = event.target; }, true);
+document.addEventListener('beforetoggle', ({ target, newState }) => {
+    if (newState !== 'open') return;
+    openers.set(target, document.activeElement);
+    tapped = null;
+}, true);
+document.addEventListener('toggle', ({ target, newState }) => {
+    if (!target.popover || newState !== 'closed' || !tapped || target.contains(tapped)) return; // <details> toggles too
+    (tapped.closest('button, a, input, summary') ?? openers.get(target))?.focus();
+}, true);
+
+// Tab leaves a control that is partly under a sticky bar, or cut by the edge of a scrolling row, where it is: show all of
+// it. The room the bars take is the scroll padding of <main> (layouts/app).
+document.addEventListener('keyup', (event) => {
+    if (event.key === 'Tab') event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+});
+
 // x-page-head's tabs scroll sideways on phones: bring the current one into view.
 const showCurrentTab = () => document.querySelector('.tk-tabs [aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
 showCurrentTab();

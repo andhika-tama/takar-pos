@@ -1,4 +1,4 @@
-{{-- REDESIGN.md section 6, LainnyaHP: every destination that is not in the bottom menu, in a bottom sheet (no JS: popover). --}}
+{{-- REDESIGN.md section 6, LainnyaHP: every destination that is not in the bottom menu, in a bottom sheet. --}}
 @php
     [$shop, $staff, $data] = $menu['settings']['tabs'];
     $running = \App\Models\Promo::inForce(now())->count();
@@ -21,7 +21,7 @@
     ];
 @endphp
 
-<div id="more-menu" popover aria-labelledby="more-menu-title"
+<div id="more-menu" popover role="dialog" aria-modal="true" aria-labelledby="more-menu-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'" x-trap.noreturn="open"
     class="tk-sheet inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto border-0 pb-[calc(20px+var(--safe-bottom))] text-fg backdrop:bg-scrim lg:hidden">
     <div class="tk-sheet__handle"></div>
     <div class="mb-1 flex items-center justify-between gap-2">

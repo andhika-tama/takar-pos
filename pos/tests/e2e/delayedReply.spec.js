@@ -170,3 +170,52 @@ test('product form: a later grosir row takes no text while one is being removed,
     expect(php("App\\Models\\Product::where('name', 'Produk 28')->first()->units()->first()->tiers")).toEqual(
         [[10, 3600], [15, 3500], [20, 3400], [25, 3200]].map(([min_qty, unit_price]) => ({ min_qty, unit_price })));
 });
+
+/** Clicks a row removal whose reply is held, moves to `to` and types there meanwhile: all of it stays, and so does the focus. */
+async function moveOnDuringRemoval(page, remove, to, text) {
+    await slow(page);
+    const answered = reply(page);
+    await remove.click();
+    await to.click();
+    await to.pressSequentially(text, { delay: 20 });
+    await answered;
+    await expect(page.locator('[inert]')).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await expect(to).toBeFocused();
+    await to.pressSequentially(' lagi');
+    expect(await to.inputValue()).toContain(`${text} lagi`);
+    await page.unrouteAll({ behavior: 'ignoreErrors' }); // the search field may have asked again
+}
+
+test('a field chosen while a line, unit or grosir row is being removed keeps the focus and the typing', async ({ page }) => {
+    await signIn(page, OWNER);
+    await page.goto('/stock/receipts');
+    await page.getByRole('button', { name: 'Tambah baris' }).click();
+    const lines = page.getByRole('button', { name: 'Hapus baris' });
+    await expect(lines).toHaveCount(2);
+    await moveOnDuringRemoval(page, lines.first(), page.getByLabel('Cari nama atau scan barcode'), 'teh');
+
+    await page.goto(`/products?edit=${php("App\\Models\\Product::where('name', 'Produk 27')->value('id')")}`);
+    await page.getByRole('button', { name: 'Tambah satuan' }).click();
+    await moveOnDuringRemoval(page, page.getByRole('button', { name: 'Hapus satuan' }), field(page, 'name'), ' besar');
+    await page.getByRole('button', { name: 'Tambah harga grosir' }).first().click();
+    await moveOnDuringRemoval(page, page.getByRole('button', { name: 'Hapus harga grosir' }), field(page, 'name'), ' baru');
+});
+
+test('removing a line at the top of a long goods-in form does not scroll to the add button at its end', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 500 });
+    await signIn(page, OWNER);
+    await page.goto('/stock/receipts');
+    const lines = page.getByRole('button', { name: 'Hapus baris' });
+    for (let i = 2; i <= 9; i++) {
+        await page.getByRole('button', { name: 'Tambah baris' }).click();
+        await expect(lines).toHaveCount(i);
+    }
+    await lines.first().scrollIntoViewIfNeeded();
+    const top = () => page.evaluate(() => document.querySelector('main').scrollTop);
+    const before = await top();
+    await lines.first().click();
+    await expect(lines).toHaveCount(8);
+    await expect(page.getByRole('button', { name: 'Tambah baris' })).toBeFocused();
+    expect(await top()).toBe(before);
+});

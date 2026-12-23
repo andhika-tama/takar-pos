@@ -87,7 +87,7 @@
                         </td>
                         <td class="max-lg:text-right">
                             @if (count($lines) > 1)
-                                <button type="button" x-data x-on:click="const add = $el.closest('form').querySelector('[data-add-line]'); $wire.removeLine({{ $i }}).then(() => setTimeout(() => add.focus()))" aria-label="{{ __('Remove line') }}" class="tk-iconbtn tk-iconbtn--plain text-fg-muted">
+                                <button type="button" x-data x-on:click="$focusAfter($wire.removeLine({{ $i }}), '[data-add-line]')" aria-label="{{ __('Remove line') }}" class="tk-iconbtn tk-iconbtn--plain text-fg-muted">
                                     <x-icon.trash-2 class="ic-sm" />
                                 </button>
                             @endif

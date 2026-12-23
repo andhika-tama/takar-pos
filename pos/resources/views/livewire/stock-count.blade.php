@@ -96,7 +96,7 @@
                         </div>
                         <input type="text" inputmode="numeric" autocomplete="off" aria-label="{{ __('Counted quantity of :name', ['name' => $product->name]) }}" placeholder="0"
                             wire:change="setCount({{ $product->id }}, $event.target.value)"
-                            class="tk-input w-24 shrink-0 text-right">
+                            class="tk-input w-24 shrink-0 text-right placeholder:text-fg-muted">
                     </li>
                 @endforeach
             </ul>

@@ -23,7 +23,7 @@
         <div class="flex flex-wrap items-center gap-3 max-lg:-mx-4 max-lg:-mt-4 max-lg:bg-surface max-lg:px-4 max-lg:py-3">
             <x-product-search class="w-full lg:w-90" :placeholder="__('Search name, barcode, category')" />
 
-            <div class="tk-chips max-w-full" role="group" aria-label="{{ __('Filter') }}">
+            <div class="tk-chips -my-1 max-w-full py-1 [reading-flow:flex-visual]" role="group" aria-label="{{ __('Filter') }}">
                 @foreach ($chips as $value => $label)
                     {{-- Promo and Nonaktif only when there are any; "Perlu dicek" is the phone's menipis and habis together. --}}
                     @continue(in_array($value, ['promo', 'nonaktif'], true) && ! $counts[$value] && $activeFilter !== $value)
@@ -240,7 +240,7 @@
                                         </td>
                                         <td class="max-lg:text-right">
                                             @if ($i > 0)
-                                                <button type="button" x-on:click="tierUnit = 0; const add = $el.closest('form').querySelector('[data-add-unit]'); $wire.removeUnit({{ $i }}).then(() => setTimeout(() => add.focus()))" aria-label="{{ __('Remove unit') }}" class="tk-iconbtn tk-iconbtn--plain text-fg-muted">
+                                                <button type="button" x-on:click="tierUnit = 0; $focusAfter($wire.removeUnit({{ $i }}), '[data-add-unit]')" aria-label="{{ __('Remove unit') }}" class="tk-iconbtn tk-iconbtn--plain text-fg-muted">
                                                     <x-icon.trash-2 class="ic-sm" />
                                                 </button>
                                             @endif
@@ -341,7 +341,7 @@
                                                         @endif
                                                     </td>
                                                     <td class="max-lg:col-span-2 max-lg:text-right">
-                                                        <button type="button" x-on:click="const panel = $el.closest('[data-tiers]'); $wire.removeTier({{ $i }}, {{ $j }}).then(() => setTimeout(() => panel.querySelector('[data-add-tier]').focus()))" aria-label="{{ __('Remove grosir price') }}" class="tk-iconbtn tk-iconbtn--plain text-fg-muted">
+                                                        <button type="button" x-on:click="$focusAfter($wire.removeTier({{ $i }}, {{ $j }}), '[data-add-tier]')" aria-label="{{ __('Remove grosir price') }}" class="tk-iconbtn tk-iconbtn--plain text-fg-muted">
                                                             <x-icon.trash-2 class="ic-sm" />
                                                         </button>
                                                     </td>

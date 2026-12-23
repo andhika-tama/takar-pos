@@ -79,6 +79,30 @@ test('a tap outside the discount panel gives the focus back to its button, unles
     await expect(all).toBeFocused();
 });
 
+test('a tap outside the status, the menu or the share sheet does the same', async ({ page }) => {
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await still(page);
+    await signIn(page);
+    await product(page, 'Teh Botol').click();
+    const search = page.getByRole('searchbox');
+    const check = async (opener, sheet) => {
+        for (const [tap, focused] of [[() => page.mouse.click(500, 700), opener], [() => search.click(), search]]) {
+            await opener.click();
+            await expect(sheet.getByRole('button', { name: 'Tutup' })).toBeFocused();
+            await tap();
+            await expect(sheet).toBeHidden();
+            await page.waitForTimeout(100);
+            await expect(focused).toBeFocused();
+        }
+    };
+    await check(page.locator('header [popovertarget=till-status]'), page.locator('#till-status'));
+    await check(button(page, 'Menu kasir'), page.locator('#till-menu'));
+    await page.locator('aside').getByRole('button', { name: 'Bayar', exact: true }).click();
+    await button(page, 'Uang pas').click();
+    await button(page, 'Selesai').click();
+    await check(button(page, 'Kirim WA'), page.locator('#till-share'));
+});
+
 test('OFF-11: at 360 px the whole status is readable beside the Demo badge', async ({ page }) => {
     await page.setViewportSize(PHONE);
     await page.addInitScript(() => Object.defineProperty(window, 'isSecureContext', { get: () => false }));

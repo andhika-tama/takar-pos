@@ -37,7 +37,7 @@
             <div class="tk-field {{ $errors->has('note') ? 'tk-field--error' : '' }}">
                 <label for="note">{{ __('Note (optional)') }}</label>
                 <textarea id="note" name="note" wire:model="note" maxlength="500" placeholder="{{ __('e.g. a torn note in the drawer') }}"
-                    @error('note') aria-invalid="true" aria-describedby="note-error" @enderror class="tk-input h-22 resize-none px-3.5 py-3"></textarea>
+                    @error('note') aria-invalid="true" aria-describedby="note-error" @enderror class="tk-input h-22 resize-none placeholder:text-fg-muted px-3.5 py-3"></textarea>
                 @error('note')
                     <p id="note-error" class="tk-field__error"><x-icon.circle-x class="ic-xs" />{{ $message }}</p>
                 @enderror

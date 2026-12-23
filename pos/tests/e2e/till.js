@@ -41,7 +41,7 @@ export async function sell(page, names = ['Teh Botol'], timeout = 5000) {
 /** The product row's add button (its name is the first text in it). */
 export const product = (page, name) => page.locator('[data-product-list] li button').filter({ hasText: name }).first();
 
-/** The cart bar's item count (phones). Playwright's accessible-name rules leave its button nameless: the text sits in a role=status child. */
+/** The cart bar's item count (phones): the role=status inside its button. */
 export const cartBar = (page) => page.locator('[role=status]').filter({ hasText: / barang$/ });
 
 /** The checkout keys in this device's outbox, oldest first, with their status. */

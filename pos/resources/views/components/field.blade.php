@@ -11,7 +11,7 @@
         <input id="{{ $name }}" name="{{ $name }}"
             @if ($describedBy) aria-describedby="{{ $describedBy }}" @endif
             @error($name) aria-invalid="true" @enderror
-            {{ $attributes->class(['tk-input', 'tk-input--money pl-11' => $money, 'pr-12' => $slot->isNotEmpty()]) }}>
+            {{ $attributes->class(['tk-input placeholder:text-fg-muted', 'tk-input--money pl-11' => $money, 'pr-12' => $slot->isNotEmpty()]) }}>
         {{ $slot }}
     </div>
     @if ($hint)

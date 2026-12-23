@@ -11,7 +11,7 @@
         @endif
     </div>
     @forelse ($notices as $notice)
-        <a href="{{ $notice['href'] }}" class="tk-attn max-lg:px-4 max-lg:py-3" wire:key="notice-{{ $loop->index }}">
+        <a href="{{ $notice['href'] }}" class="tk-attn focus-visible:-outline-offset-3 max-lg:px-4 max-lg:py-3" wire:key="notice-{{ $loop->index }}">
             <span class="tk-attn__icon {{ $tones[$notice['tone']] }}"><x-dynamic-component :component="'icon.'.$notice['icon']" class="ic-sm" /></span>
             <span class="tk-attn__text">
                 <span class="tk-attn__title block">{{ $notice['text'] }}</span>

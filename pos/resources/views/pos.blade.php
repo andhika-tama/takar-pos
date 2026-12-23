@@ -25,9 +25,9 @@
             <span x-show="view === 'cart'" x-cloak>{{ __('Cart') }} <span class="font-semibold text-fg-muted">· <span x-text="totals.count"></span> {{ __('items') }}</span></span>
             <span x-show="view === 'pay'" x-cloak>{{ __('Pay') }}</span>
         </h1>
-        {{-- One sync state, highest priority first; the unsent count is always in it. --}}
-        <button type="button" popovertarget="till-status" class="flex h-11 min-w-0 items-center">
-            <span role="status" aria-atomic="true" class="flex min-w-0 items-center">
+        {{-- One sync state, highest priority first; the unsent count is always in it. A live region gives its button no name, so the button points to it. --}}
+        <button type="button" popovertarget="till-status" aria-labelledby="till-status-short" class="flex h-11 min-w-0 items-center">
+            <span id="till-status-short" role="status" aria-atomic="true" class="flex min-w-0 items-center">
                 <span x-show="status.kind === 'online'" class="tk-sync tk-sync--online"><span class="tk-sync__dot"></span><span x-text="status.text">{{ __('Online') }}</span></span>
                 <span x-show="status.kind !== 'online'" x-cloak
                     :class="{ 'tk-sync--danger': status.kind === 'danger', 'tk-sync--warning': status.kind === 'warning', 'tk-sync--neutral': status.kind === 'neutral' }"
@@ -82,8 +82,8 @@
             </details>
             {{-- !!: Alpine calls a function an expression returns, which would undo at once.
                  The toast's action colour is for the plain toast; on a tinted one it would be unreadable. --}}
-            <button type="button" x-show="!!toast?.undo" @click="toast?.undo?.()" :class="toast?.kind !== 'success' && 'text-current'" class="tk-btn tk-btn--ghost">{{ __('Undo') }}</button>
-            <button type="button" x-show="toast && toast.kind !== 'success'" @click="dismissToast()" class="tk-btn tk-btn--ghost h-11 text-current">{{ __('Close') }}</button>
+            <button type="button" x-show="!!toast?.undo" @click="toast?.undo?.()" :class="toast?.kind !== 'success' && 'text-current'" class="tk-btn tk-btn--ghost focus-visible:outline-current">{{ __('Undo') }}</button>
+            <button type="button" x-show="toast && toast.kind !== 'success'" @click="dismissToast()" class="tk-btn tk-btn--ghost h-11 text-current focus-visible:outline-current">{{ __('Close') }}</button>
         </div>
     </div>
 
@@ -164,8 +164,9 @@
 
             {{-- Cart bar, phones only. --}}
             <div x-show="totals.count > 0" x-cloak class="tk-cartbar shrink-0 pb-[calc(var(--safe-bottom)+8px)] sm:hidden">
-                <button type="button" @click="view = 'cart'" class="tk-cartbar__count">
-                    <span role="status" aria-atomic="true" class="flex items-center gap-2"><span class="tk-count" x-text="totals.count"></span> <span>{{ __('items') }}</span></span>
+                <button type="button" @click="view = 'cart'" aria-labelledby="cart-bar-name cart-bar-count" class="tk-cartbar__count">
+                    <span id="cart-bar-name" class="sr-only">{{ __('Cart') }}</span>
+                    <span id="cart-bar-count" role="status" aria-atomic="true" class="flex items-center gap-2"><span class="tk-count" x-text="totals.count"></span> <span>{{ __('items') }}</span></span>
                     <x-icon.chevron-up class="ic-sm" />
                 </button>
                 <button type="button" @click="pay()" class="tk-btn tk-btn--primary tk-btn--lg tk-btn--split min-w-0 flex-wrap content-center">
@@ -176,7 +177,8 @@
 
         <aside :class="view === 'sell' ? 'hidden sm:flex' : 'flex'" class="min-h-0 w-full flex-col bg-surface sm:w-80 sm:shrink-0 sm:border-l sm:border-line lg:w-95">
             {{-- Keranjang: its own view on phones, the right pane from 640 px. --}}
-            <div x-show="view === 'sell' || view === 'cart'" class="flex min-h-0 flex-1 flex-col">
+            {{-- It scrolls only when a goods warning on a very short screen (200% zoom) leaves no room for the totals and Bayar. --}}
+            <div x-show="view === 'sell' || view === 'cart'" class="flex min-h-0 flex-1 flex-col overflow-y-auto">
                 <div class="flex h-14 shrink-0 items-center justify-between border-b border-line pr-2 pl-4 max-sm:hidden short:h-11">
                     <h2 class="text-label-lg">{{ __('Cart') }} <span class="font-semibold text-fg-muted">· <span x-text="totals.count"></span> {{ __('items') }}</span></h2>
                     <button type="button" x-show="lines.length" @click="emptyCart()" class="tk-btn tk-btn--ghost text-danger sm:max-lg:px-2 short:h-11">{{ __('Empty') }}</button>
@@ -267,12 +269,12 @@
                         <p x-show="!keypad" :class="method === 'qris' ? 'items-center' : 'items-baseline'"
                             class="flex flex-wrap justify-between gap-x-2 rounded-xl border border-line bg-surface px-5 py-4 short:px-3 short:py-1.5">
                             <span class="font-semibold text-fg-muted"><span>{{ __('Total') }}</span><span x-show="method === 'tunai'"> · <span x-text="totals.count"></span> {{ __('items') }}</span></span>
-                            <span :class="method === 'qris' ? (rupiah(totals.grand_total).length > 11 ? 'text-money-lg' : 'text-money-xl') : figureClass" class="ml-auto" aria-live="polite" x-text="rupiah(totals.grand_total)"></span>
+                            <span :class="method === 'qris' ? (rupiah(totals.grand_total).length > 11 ? 'text-money-lg' : 'text-money-xl') : figureClass" class="ml-auto min-w-0 wrap-anywhere" aria-live="polite" x-text="rupiah(totals.grand_total)"></span>
                         </p>
 
                         <div x-show="!keypad" class="flex flex-col gap-2.5">
                             <p id="pay-method" x-show="method === 'tunai'" class="text-[15px] font-bold short:sr-only">{{ __('Payment method') }}</p>
-                            <div :class="unsettled && 'opacity-60 [[data-theme=dark]_&]:opacity-85'" class="tk-paymethods" role="group" aria-labelledby="pay-method">
+                            <div :class="unsettled && 'opacity-85'" class="tk-paymethods" role="group" aria-labelledby="pay-method">
                                 <button type="button" @click="method = 'tunai'" :aria-pressed="method === 'tunai'" class="tk-paymethod"><x-icon.banknote class="ic" />{{ __('Cash') }}</button>
                                 <button type="button" @click="showQris()" :aria-pressed="method === 'qris'" class="tk-paymethod"><x-icon.qr-code class="ic" />{{ __('QRIS') }}</button>
                             </div>
@@ -281,7 +283,7 @@
                         <template x-if="method === 'tunai' && !keypad">
                             <div class="flex flex-col gap-2.5">
                                 <p id="pay-cash" class="text-[15px] font-bold short:sr-only">{{ __('Cash received') }}</p>
-                                <div :class="unsettled && 'opacity-60 [[data-theme=dark]_&]:opacity-85'" class="tk-cashgrid grid-cols-2 short:grid-cols-3" role="group" aria-labelledby="pay-cash">
+                                <div :class="unsettled && 'opacity-85'" class="tk-cashgrid grid-cols-2 short:grid-cols-3" role="group" aria-labelledby="pay-cash">
                                     <template x-for="(amount, i) in suggestions" :key="amount">
                                         <button type="button" @click="paid = amount" :aria-pressed="paid === amount" class="tk-cash" x-text="i === 0 ? text.exact : angka(amount)"></button>
                                     </template>
@@ -302,7 +304,7 @@
 
                         <p x-show="method === 'tunai'" :class="short && 'tk-change--short'" class="tk-change tk-change--big short:flex-wrap short:gap-x-2" aria-live="polite">
                             <span class="flex items-center gap-2"><x-icon.circle-check x-show="!short" class="ic-sm" /><x-icon.circle-x x-show="short" class="ic-sm" />{{ __('Change given') }}</span>
-                            <b x-show="!short" class="ml-auto leading-11" :class="changeClass(change)" x-text="rupiah(change)"></b>
+                            <b x-show="!short" class="ml-auto wrap-anywhere leading-11" :class="changeClass(change)" x-text="rupiah(change)"></b>
                             <b x-show="short" class="ml-auto text-right text-money-lg leading-11 short:text-money-md short:leading-11" x-text="short"></b>
                         </p>
 
@@ -328,7 +330,7 @@
                                 </p>
                                 <div :class="unsettled && 'short:hidden'" class="tk-field short:gap-1">
                                     <label for="pay-reference">{{ __('Reference or last 4 digits (optional)') }}</label>
-                                    <input id="pay-reference" type="text" x-model="reference" maxlength="32" autocomplete="off" placeholder="{{ __('e.g. 4821') }}" class="tk-input">
+                                    <input id="pay-reference" type="text" x-model="reference" maxlength="32" autocomplete="off" placeholder="{{ __('e.g. 4821') }}" class="tk-input placeholder:text-fg-muted">
                                 </div>
                             </div>
                         </template>
@@ -361,7 +363,7 @@
                     <template x-if="done?.method === 'tunai'">
                         <div class="mt-5 w-full rounded-xl border border-line bg-surface p-5 short:mt-0 short:p-2">
                             <p class="text-[15px] font-semibold text-fg-muted">{{ __('Change for the customer') }}</p>
-                            <p :class="changeClass(done.change)" class="mt-1 short:mt-0" x-text="rupiah(done.change)"></p>
+                            <p :class="changeClass(done.change)" class="mt-1 wrap-anywhere short:mt-0" x-text="rupiah(done.change)"></p>
                         </div>
                     </template>
                     <div class="mt-2 grid w-full grid-cols-2 gap-2.5 short:mt-0">
@@ -429,7 +431,7 @@
     </div>
 
     {{-- OFF-9, OFF-11: the sales on this device, opened from the status in the app bar and from the menu. Sent sales are not kept, so none is listed. --}}
-    <div id="till-status" popover role="dialog" aria-modal="true" aria-labelledby="till-status-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'; open && refreshOutbox()" x-trap.noscroll="open"
+    <div id="till-status" popover role="dialog" aria-modal="true" aria-labelledby="till-status-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'; open && refreshOutbox()" x-trap.noscroll.noreturn="open"
         class="tk-sheet inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full scroll-pb-32 overflow-y-auto border-0 pb-0 text-fg backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-xl">
         <div class="tk-sheet__handle short:mb-1 sm:hidden"></div>
         <div class="mb-3 flex items-center justify-between gap-2 short:mb-1">
@@ -506,7 +508,7 @@
     </div>
 
     {{-- RCPT-4: the receipt as WhatsApp text. The number is optional, has no name or x-model, and is cleared when the sheet closes (PRIV-1). --}}
-    <div id="till-share" popover role="dialog" aria-modal="true" aria-labelledby="till-share-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'; open || clearShare()" x-trap.noscroll="open"
+    <div id="till-share" popover role="dialog" aria-modal="true" aria-labelledby="till-share-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'; open || clearShare()" x-trap.noscroll.noreturn="open"
         class="tk-sheet inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto border-0 pb-[calc(20px+var(--safe-bottom))] text-fg backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-xl">
         <div class="tk-sheet__handle sm:hidden"></div>
         <div class="mb-3 flex items-center justify-between gap-2">
@@ -518,7 +520,7 @@
         <div class="flex flex-col gap-3.5">
             <div class="tk-field">
                 <label for="share-number">{{ __('Buyer WA number (optional)') }}</label>
-                <input id="share-number" x-ref="shareNumber" type="tel" inputmode="tel" autocomplete="off" placeholder="0812 3456 7890" @input="shareError = false" :aria-invalid="shareError.toString()" aria-describedby="share-hint" class="tk-input">
+                <input id="share-number" x-ref="shareNumber" type="tel" inputmode="tel" autocomplete="off" placeholder="0812 3456 7890" @input="shareError = false" :aria-invalid="shareError.toString()" aria-describedby="share-hint" class="tk-input placeholder:text-fg-muted">
                 <p id="share-hint" :class="shareError ? 'text-danger font-semibold' : 'tk-field__hint'" class="text-body-sm" role="status"
                     x-text="shareError ? text.share_invalid : text.share_hint"></p>
             </div>
@@ -527,7 +529,7 @@
     </div>
 
     {{-- Menu: Tutup kasir and sign-out stay reachable from the till; the Owner also gets back to Beranda. --}}
-    <div id="till-menu" popover role="dialog" aria-modal="true" aria-labelledby="till-menu-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'; refreshResult = null" x-trap.noscroll="open"
+    <div id="till-menu" popover role="dialog" aria-modal="true" aria-labelledby="till-menu-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'; refreshResult = null" x-trap.noscroll.noreturn="open"
         class="tk-sheet inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto border-0 pb-[calc(20px+var(--safe-bottom))] short:pb-[calc(8px+var(--safe-bottom))] text-fg backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-xl">
         <div class="tk-sheet__handle short:mb-1 sm:hidden"></div>
         <div class="mb-3 flex items-center justify-between gap-2 short:mb-1">
