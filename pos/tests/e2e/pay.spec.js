@@ -1,6 +1,7 @@
 // The payment screen (SELL-4, SELL-10, PAY-2, PAY-3; REDESIGN.md section 7.1): Tunai, the keypad and QRIS.
 import { expect, test } from '@playwright/test';
-import { serverKeys, product, signIn } from './till.js';
+import { php } from './env.js';
+import { KASIR, serverKeys, product, signIn } from './till.js';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -141,4 +142,47 @@ test('a double tap on Urungkan undoes once and throws nothing', async ({ page })
     await page.getByRole('button', { name: 'Urungkan' }).evaluate((el) => { el.click(); el.click(); });
     await expect(page.locator('[role=status]').filter({ hasText: / barang$/ })).toHaveText('1 barang');
     expect(errors).toEqual([]);
+});
+
+test('SELL-4: answer lost, then the session ends: signing in in a new tab keeps the sale, and the retry is recorded once', async ({ page, context }) => {
+    await page.setViewportSize({ width: 360, height: 560 });
+    await page.addInitScript(() => { indexedDB.open = () => { throw new Error('no storage'); }; });
+    await openPay(page, ['Produk 14']);
+    const before = (await serverKeys()).length;
+    const keys = [];
+    await page.route('**/pos/checkout', async (route) => {
+        keys.push(route.request().postDataJSON().checkout_key);
+        if (keys.length > 1) return route.continue();
+        await route.fetch(); // the server records the sale and the till never hears it
+        await route.abort();
+    });
+    await page.getByRole('button', { name: 'QRIS' }).click();
+    await finish(page, 'Uang sudah masuk').click();
+    await expect(page.locator('#finish-unsettled')).toBeVisible();
+    await expect(page.locator('#finish-unsettled')).not.toContainText('Masuk lagi');
+
+    php("DB::table('sessions')->delete()"); // the session ends on the server
+    await finish(page, 'Uang sudah masuk').click();
+    await expect(page.locator('#finish-unsettled')).toContainText('Masuk lagi di tab baru, kembali ke sini, lalu tekan lagi.');
+    await expect(page.locator('#till-status a')).toHaveAttribute('target', '_blank');
+    const link = page.locator('aside').getByRole('link', { name: 'Masuk lagi' });
+    await expect(link).toBeInViewport({ ratio: 1 });
+    expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
+
+    const opened = context.waitForEvent('page');
+    await link.click();
+    const tab = await opened;
+    await tab.getByLabel('Nama pengguna').fill(KASIR.username);
+    await tab.getByLabel('Kata sandi', { exact: true }).fill(KASIR.password);
+    await tab.getByRole('button', { name: 'Masuk' }).click();
+    await tab.waitForURL('**/pos');
+    await tab.close();
+
+    await finish(page, 'Uang sudah masuk').click();
+    await expect(page.getByText('Penjualan selesai')).toBeVisible();
+    expect(new Set(keys).size).toBe(1);
+    expect(keys).toHaveLength(3);
+    const recorded = await serverKeys();
+    expect(recorded).toHaveLength(before + 1);
+    expect(recorded.filter((key) => key === keys[0])).toHaveLength(1);
 });

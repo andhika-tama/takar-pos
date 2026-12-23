@@ -639,7 +639,7 @@ export function till(deps = {}) {
         },
 
         async finish() {
-            if (this.busy || tick() < quietUntil) return;
+            if (this.busy || (this.method === 'qris' && tick() < quietUntil)) return;
             if (this.blocked) return this.say(this.blocked, 'warning');
             if (this.method === 'qris' && !this.confirmed) return this.say(this.text.qris_unconfirmed, 'warning');
             this.busy = true;
@@ -666,7 +666,8 @@ export function till(deps = {}) {
 
         /** Only a sale that cannot have reached the server is "not saved". */
         sayUnsaved() {
-            this.say(attempt ? this.text.maybe_recorded : this.text.not_sent, 'danger');
+            if (!attempt) return this.say(this.text.not_sent, 'danger');
+            this.say(this.syncState === 'signin' ? `${this.text.maybe_recorded} ${this.text.signin_retry}` : this.text.maybe_recorded, 'danger');
         },
 
         /** One body for both routes (Ruling M4-4): the checkout body plus what the sync needs. */
@@ -698,7 +699,13 @@ export function till(deps = {}) {
                 return response;
             };
             const result = await submitSale(record, { fetch: send, outbox, url: this.urls.checkout, csrf: this.urls.csrf, online: this.online });
-            if (result.status === 'sent') return this.complete(sale, result.answer);
+            if (result.status === 'sent') {
+                if (this.syncState === 'signin') { // the server took it, so somebody signed in again
+                    this.syncState = 'idle';
+                    loop?.resume();
+                }
+                return this.complete(sale, result.answer);
+            }
             if (result.status === 'failed') {
                 if (!signedOut) return this.sayUnsaved(); // an attempt stays, with its key
                 this.syncState = 'signin'; // the status leads to the sign-in link, also without a sync loop

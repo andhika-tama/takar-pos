@@ -396,7 +396,8 @@
             </p>
             <div x-show="syncState === 'signin'" x-cloak role="alert" class="flex flex-col gap-1 rounded-md bg-danger-subtle p-3 text-body text-danger">
                 <p class="flex gap-2"><x-icon.lock class="size-5 shrink-0" />{{ __('The session has ended. Sign in again so the sales can be sent.') }}</p>
-                <a href="{{ route('login') }}" class="flex h-11 items-center self-start text-label underline underline-offset-4">{{ __('Sign in again') }}</a>
+                {{-- A new tab while a sale is unsettled: leaving this page would lose it with its key (SELL-4). --}}
+                <a href="{{ route('login') }}" :target="unsettled ? '_blank' : null" rel="noopener" class="flex h-11 items-center self-start text-label underline underline-offset-4">{{ __('Sign in again') }}</a>
             </div>
             <p x-show="!persisted" x-cloak class="flex gap-2 rounded-md bg-warning-subtle p-3 text-body text-warning">
                 <x-icon.triangle-alert class="size-5 shrink-0" />{{ __('The browser did not allow lasting storage. Unsent sales can be lost when the phone runs short of space.') }}
@@ -521,6 +522,7 @@
         'short' => __('Short :amount'),
         'qris_unconfirmed' => __('Tick that the money is in the bank app first.'),
         'maybe_recorded' => __('The server has not answered. The sale may already be recorded. Tap again, do not change the cart.'),
+        'signin_retry' => __('Sign in again in a new tab, come back here, then tap again.'),
         'total_changed' => __('The total is now :amount. Compare it with the money received.'),
         'not_sent' => __('The sale was not saved. Try again.'),
         'not_sent_signin' => __('The sale was not saved. Try again.').' '.__('The session has ended. Sign in again so the sales can be sent.'),

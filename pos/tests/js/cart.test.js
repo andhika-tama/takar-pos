@@ -807,8 +807,37 @@ for (const [name, answer] of Object.entries(signedOutAnswers)) {
         const t = paying('tunai', { outbox: brokenOutbox() });
         await t.finish();
         await t.finish();
-        assert.deepEqual([t.unsettled, t.toast.text, t.syncState], [true, 'maybe_recorded', 'signin']);
+        assert.deepEqual([t.unsettled, t.toast.text, t.syncState], [true, 'maybe_recorded signin_retry', 'signin']);
         await t.finish();
         assert.deepEqual([sent[1], sent[2]], [sent[0], sent[0]]);
     });
 }
+
+test('the pause after a QRIS total warning does not hold up Tunai', async () => {
+    const sent = serve(created);
+    const t = quoted();
+    t.load(indomieAt(t, 4000));
+    await t.finishQris();
+    t.method = 'tunai';
+    t.paid = 8000;
+    await t.finish();
+    assert.deepEqual([sent.length, t.view], [1, 'done']);
+});
+
+test('a sale that is sent after a sign-in ends the signin state and wakes the sync loop', async () => {
+    const loop = { resumed: 0, signin() {}, wake() {}, resume() { this.resumed++; } };
+    serve({ status: 419 }, created);
+    const t = paying('tunai', { outbox: brokenOutbox(), loop });
+    await t.finish();
+    assert.equal(t.syncState, 'signin');
+    await t.finish();
+    assert.deepEqual([t.view, t.syncState, loop.resumed], ['done', 'idle', 1]);
+});
+
+test('a sale sent while signed in leaves the sync loop alone', async () => {
+    const loop = { resumed: 0, resume() { this.resumed++; } };
+    serve(created);
+    const t = paying('tunai', { loop });
+    await t.finish();
+    assert.deepEqual([t.view, t.syncState, loop.resumed], ['done', 'idle', 0]);
+});
