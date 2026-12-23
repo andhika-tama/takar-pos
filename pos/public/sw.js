@@ -1,7 +1,7 @@
 // Takar service worker (OFF-1, OFF-13, PLAT-3): the till opens with no network, from the copy kept by its last online load.
 // It never queues, retries or caches POSTs or /api: the till's outbox owns sending sales (D11).
 // Bump VERSION on every deploy: the new worker keeps the new build and drops the old caches.
-const VERSION = 'takar-v2';
+const VERSION = 'takar-v3';
 const SHELL = '/pos';
 const OFFLINE = '/offline';
 
