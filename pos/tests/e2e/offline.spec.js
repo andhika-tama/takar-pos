@@ -145,6 +145,37 @@ test.describe('D15: plain HTTP on a shop address', () => {
         await page.keyboard.press('Escape');
         expect(await sell(page, ['Gula 1kg'])).toMatch(/^TRX-/);
     });
+
+    for (const stores of [true, false]) {
+        test(`the session ends and the Kasir signs in in another tab: a sale ${stores ? 'kept on the device' : 'nobody could keep'} is sent, once`, async ({ page, context }) => {
+            if (!stores) await page.addInitScript(() => { indexedDB.open = () => { throw new Error('no storage'); }; });
+            await signIn(page);
+            await product(page, 'Gula 1kg').click();
+            await page.getByRole('button', { name: /^Bayar Rp/ }).click();
+            await page.getByRole('button', { name: 'Uang pas' }).click();
+            const before = (await serverKeys()).length;
+            php("DB::table('sessions')->delete()");
+            const finish = page.getByRole('button', { name: 'Selesai', exact: true });
+            await finish.click();
+            await expect(status(page)).toContainText('Offline mati');
+            if (stores) await expect(page.getByText('Penjualan selesai')).toBeVisible();
+            else await expect(page.getByRole('alert').filter({ hasText: 'Sesi sudah habis' })).toBeVisible();
+            expect(await serverKeys()).toHaveLength(before);
+
+            const tab = await context.newPage();
+            await signIn(tab);
+            await tab.close();
+            if (stores) {
+                await page.getByRole('button', { name: 'Menu kasir' }).click();
+                await page.locator('#till-menu').getByRole('button', { name: /Perbarui/ }).click();
+                await drained(page);
+            } else {
+                await finish.click();
+                await expect(page.getByText('Penjualan selesai')).toBeVisible();
+            }
+            expect(await serverKeys()).toHaveLength(before + 1);
+        });
+    }
 });
 
 test.describe('Review Focus 3: the till reloaded', () => {

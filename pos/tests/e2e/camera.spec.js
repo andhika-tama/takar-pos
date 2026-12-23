@@ -106,6 +106,19 @@ test('KasirScan: "Urungkan" takes back the last scan, and "Bayar" under the came
     expect(await page.evaluate(() => window.__tracks.every((t) => t.readyState === 'ended'))).toBe(true);
 });
 
+test('Back closes the camera and stays in the till', async ({ page }) => {
+    await page.addInitScript(stubDetector);
+    await signIn(page);
+    await tillReady(page);
+    await product(page, 'Gula 1kg').click();
+    await camera(page).click();
+    await expect(overlay(page)).toBeVisible();
+    await page.evaluate(() => history.back());
+    await expect(overlay(page)).toBeHidden();
+    await expect(cartBar(page)).toHaveText('1 barang');
+    await expect.poll(() => page.evaluate(() => window.__tracks.length > 0 && window.__tracks.every((t) => t.readyState === 'ended'))).toBe(true);
+});
+
 test('a refused camera says so and closes the overlay', async ({ page }) => {
     await page.addInitScript(stubDetector);
     await page.addInitScript(() => (navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('no', 'NotAllowedError'); }));

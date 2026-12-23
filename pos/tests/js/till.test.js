@@ -66,7 +66,7 @@ const promo = (ids, value = 1000) => ({ id: 7, name: 'Promo', type: 'percent', v
 const shop = (overrides = {}) => {
     const t = till();
     t.text = {
-        emptied: 'emptied', removed: 'removed', stock: 'stock :name', locked: 'locked', stock_adjusted: 'left :items', discount_dropped: 'dropped',
+        emptied: 'emptied', removed: 'removed', stock: 'stock :name', locked: 'locked', stock_adjusted: 'left :items', not_sold: 'not sold :items', discount_dropped: 'dropped',
         discount_limit: 'max :percent', discount_max: ':percent (:amount)', invalid_number: 'number', promo: 'promo', lines_gone: 'gone: :items.',
     };
     const grosir = product(3, 100);
@@ -133,7 +133,7 @@ test('undo says which lines came back smaller or not at all, and which discount 
     t.load({ ...t.catalog, products: t.catalog.products.map((p) => (p.id === 3 ? { ...p, units: [p.units[0]] } : p)) });
     undo();
     assert.deepEqual(t.lines.map((l) => [l.unit.id, l.quantity, l.manual_discount]), [[10, 2, null], [20, 2, null]]);
-    assert.deepEqual([t.toast.kind, t.toast.text], ['warning', 'left P1 2 pcs, P3 0 dus dropped']);
+    assert.deepEqual([t.toast.kind, t.toast.text], ['warning', 'not sold P3 (1 dus) left P1 2 pcs dropped']);
 });
 
 test('emptying and its undo are refused while a sale is being sent; paying ends the undo', () => {
@@ -696,4 +696,224 @@ test('a link away is refused while the sale is being sent, and every refusal clo
     } finally {
         delete globalThis.document;
     }
+});
+
+// Phase 6: the small leftovers of the till.
+const starts = (ms, ids = [1]) => ({ ...promo(ids), starts_at: new Date(Date.now() + ms).toISOString() });
+
+test('the list prices are drawn again when a promo starts or ends, never for an ordinary tap', (context) => {
+    context.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    const t = shop({ promos: [starts(5000)], products: [{ ...product(1, 100), promo_ids: [7] }, product(2, 50)] });
+    const drawn = t.priceRev;
+    put(t, 10, 3);
+    assert.equal(t.priceRev, drawn);
+    assert.equal(t.unitPrice(t.catalog.products[0]).price, 1000);
+
+    context.mock.timers.tick(6000);
+    put(t, 20, 1); // the cart now charges the promo price; the list must say the same
+    assert.deepEqual([lineOf(t, 10).price_source, t.priceRev > drawn], ['promo', true]);
+    const promoted = t.priceRev;
+    put(t, 20, 3);
+    assert.equal(t.priceRev, promoted);
+
+    context.mock.timers.tick(2 * DAY);
+    put(t, 20, 1);
+    assert.deepEqual([lineOf(t, 10).price_source, t.priceRev > promoted], ['normal', true]);
+});
+
+const lowered = (t, bp) => t.load({ ...t.catalog, discount_limit_bp: bp });
+
+test('a lowered discount limit does not trap the cart: minus, removal and "Hapus diskon" get out and say what was dropped', () => {
+    const over = () => {
+        const t = shop();
+        put(t, 10, 3);
+        put(t, 20, 2);
+        discount(t, 10, 'percent', '50');
+        discount(t, 'tx', 'percent', '40');
+        lowered(t, 1000);
+        assert.equal(lineOf(t, 10).manual_discount.value, 5000); // a reload never changes the cart by itself
+        return t;
+    };
+    const minus = over();
+    minus.step(lineOf(minus, 20), -1);
+    assert.deepEqual([cartOf(minus).map((l) => l.slice(0, 3)), minus.txDiscount], [[[10, 3, null], [20, 1, null]], null]);
+    assert.deepEqual([minus.toast.kind, minus.toast.text], ['warning', 'dropped']);
+
+    const removed = over();
+    removed.step(lineOf(removed, 20), -2);
+    assert.deepEqual([removed.lines.map((l) => l.unit.id), removed.toast.text], [[10], 'removed · dropped']);
+
+    for (const [target, left] of [[10, [null, null]], ['tx', [null, null]]]) {
+        const t = over();
+        t.openDiscount(target, null);
+        t.applyDiscount(true);
+        assert.deepEqual([t.editing, t.discError, lineOf(t, 10).manual_discount, t.txDiscount], [null, '', ...left]);
+        assert.deepEqual([t.toast.text, lineOf(t, 10).quantity, lineOf(t, 20).quantity], ['dropped', 3, 2]);
+    }
+});
+
+test('a decrease that itself breaks the limit stays refused, also beside a discount above a lowered limit', () => {
+    const t = shop({ discount_limit_bp: 1000 });
+    put(t, 10, 3);
+    discount(t, 10, 'nominal', '300');
+    t.step(lineOf(t, 10), -1);
+    assert.deepEqual([lineOf(t, 10).quantity, lineOf(t, 10).manual_discount.value, t.toast.text], [3, 300, 'max 10%']);
+
+    const both = shop({ discount_limit_bp: 2000 });
+    put(both, 10, 3);
+    put(both, 20, 1);
+    discount(both, 10, 'nominal', '300');
+    discount(both, 20, 'percent', '20');
+    lowered(both, 1000);
+    both.step(lineOf(both, 10), -1);
+    assert.deepEqual([cartOf(both).map((l) => l[1]), both.toast.text], [[3, 1], 'max 10%']);
+    assert.equal(lineOf(both, 20).manual_discount.value, 2000); // nothing was dropped for a refused tap
+});
+
+test('"Urungkan" puts a removed line back where it was, before what was added since', () => {
+    const t = shop();
+    for (const unit of [10, 20, 30]) put(t, unit, 1);
+    t.step(lineOf(t, 20), -1);
+    const { undo } = t.toast;
+    put(t, 31, 1);
+    undo();
+    assert.deepEqual(t.lines.map((l) => l.unit.id), [10, 20, 30, 31]);
+    assert.equal(t.toast, null);
+});
+
+test('a discount set before "Urungkan" wins over the old one, and that is said', () => {
+    const newer = (t) => { t.text.discount_newer = 'newer'; return t; };
+    const tx = newer(shop());
+    put(tx, 10, 2);
+    discount(tx, 'tx', 'percent', '10');
+    tx.emptyCart();
+    const { undo } = tx.toast;
+    put(tx, 20, 1);
+    discount(tx, 'tx', 'percent', '5');
+    undo();
+    assert.deepEqual([tx.txDiscount.value, tx.toast?.text, tx.toast?.kind], [500, 'newer', 'warning']);
+
+    const line = newer(shop());
+    put(line, 10, 1);
+    discount(line, 10, 'percent', '10');
+    line.step(lineOf(line, 10), -1);
+    const again = line.toast.undo;
+    put(line, 10, 1);
+    discount(line, 10, 'nominal', '50');
+    again();
+    assert.deepEqual([lineOf(line, 10).quantity, lineOf(line, 10).manual_discount.value, line.toast?.text], [2, 50, 'newer']);
+
+    const equal = newer(shop());
+    put(equal, 10, 1);
+    discount(equal, 10, 'percent', '10');
+    equal.step(lineOf(equal, 10), -1);
+    const third = equal.toast.undo;
+    put(equal, 10, 1);
+    discount(equal, 10, 'percent', '10');
+    third();
+    assert.equal(equal.toast, null); // the same discount: nothing to say
+});
+
+test('the goods warning keeps the "Urungkan" of the message it joins, for that message\'s time', (context) => {
+    context.mock.timers.enable({ apis: ['setTimeout'] });
+    const t = reloading();
+    put(t, 10, 1);
+    put(t, 20, 1);
+    put(t, 30, 1);
+    t.step(lineOf(t, 30), -1);
+    t.load(without(t, 1));
+    assert.deepEqual([t.toast.text, t.toast.kind], ['gone: P1 (1 pcs). removed', 'warning']);
+    t.load(without(t, 2)); // a second reload names both goods, and the message once
+    assert.equal(t.toast.text, 'gone: P1 (1 pcs), P2 (1 pcs). removed');
+    t.toast.undo();
+    assert.deepEqual([t.lines.map((l) => l.unit.id), t.toast.text], [[30], 'gone: P1 (1 pcs), P2 (1 pcs).']);
+
+    const late = reloading();
+    put(late, 10, 1);
+    put(late, 30, 1);
+    late.step(lineOf(late, 30), -1);
+    late.load(without(late, 1));
+    context.mock.timers.tick(5000);
+    assert.deepEqual([late.toast.text, late.toast.undo], ['gone: P1 (1 pcs).', null]);
+});
+
+test('undoing the removal of a product that is no longer sold says so, not that its stock is short', () => {
+    const t = shop();
+    put(t, 10, 2);
+    t.emptyCart();
+    const { undo } = t.toast;
+    t.load(without(t, 1));
+    undo();
+    assert.deepEqual([t.lines, t.toast.text], [[], 'not sold P1 (2 pcs)']);
+});
+
+test('a retried sale that the held catalog already counts comes off the stock once', async (context) => {
+    const t = reloading();
+    put(t, 10, 4);
+    const after = { ...t.catalog, products: t.catalog.products.map((p) => (p.id === 1 ? { ...p, stock_on_hand: 96 } : p)) };
+    const fetched = [];
+    let lost = true;
+    context.mock.method(globalThis, 'fetch', async (url, options) => {
+        fetched.push(options.method ?? 'GET');
+        if (options.method !== 'POST') return { ok: true, json: async () => structuredClone(after) };
+        if (lost) throw new TypeError('lost');
+        return { ok: true, status: 201, json: async () => ({ number: 'TRX-1' }) };
+    });
+    await unsettle(t);
+    assert.equal(await t.reload(true), 'held');
+    lost = false;
+    await t.finish();
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.equal(t.catalog.products[0].stock_on_hand, 96);
+    assert.deepEqual([t.view, t.done.number], ['done', 'TRX-1']);
+
+    fetched.length = 0; // an ordinary sale fetches nothing extra
+    t.newSale();
+    put(t, 10, 1);
+    t.paid = 100000;
+    await t.finish();
+    assert.deepEqual([fetched, t.catalog.products[0].stock_on_hand], [['POST'], 95]);
+});
+
+test('a 419 is asked once more with the token of the session the browser holds now', async (context) => {
+    globalThis.document = { cookie: 'a=b; XSRF-TOKEN=new%3D%3D; c=d' };
+    try {
+        const sent = [];
+        let accept = true;
+        context.mock.method(globalThis, 'fetch', async (url, options) => {
+            sent.push([options.headers['X-CSRF-TOKEN'], options.headers['X-XSRF-TOKEN'], options.body]);
+            if (!options.headers['X-XSRF-TOKEN'] || !accept) return { ok: false, status: 419 };
+            return { ok: true, status: 201, json: async () => ({ number: 'TRX-1' }) };
+        });
+        const t = reloading();
+        t.urls = { csrf: 'old' };
+        put(t, 10, 1);
+        Object.assign(t, { method: 'tunai', paid: 100000 });
+        await t.finish();
+        assert.equal(t.done?.number, 'TRX-1');
+        assert.deepEqual(sent.map((s) => s.slice(0, 2)), [['old', undefined], [undefined, 'new==']]);
+        assert.equal(sent[0][2], sent[1][2]); // the same sale under the same key
+
+        accept = false; // the session is really gone: asked twice, not for ever
+        sent.length = 0;
+        t.newSale();
+        put(t, 10, 1);
+        t.paid = 100000;
+        await t.finish();
+        assert.deepEqual([sent.length, t.syncState, t.view === 'done'], [2, 'signin', false]);
+    } finally {
+        delete globalThis.document;
+    }
+});
+
+test('Back has a step for the cart view on phones only; from 640 px the cart is beside the products', () => {
+    const t = shop();
+    const depths = () => ['sell', 'cart', 'pay', 'done'].map((view) => { t.view = view; return t.depth; });
+    assert.deepEqual(depths(), [0, 1, 2, 1]);
+    t.wide = true;
+    assert.deepEqual(depths(), [0, 0, 1, 1]);
+    Object.assign(t, { view: 'pay', keypad: true });
+    assert.equal(t.depth, 2);
+    Object.assign(t, { view: 'cart', keypad: false, cameraOn: true }); // the camera is a step of its own, over any view
+    assert.equal(t.depth, 1);
 });

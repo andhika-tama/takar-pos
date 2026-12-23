@@ -921,6 +921,8 @@
     "Cart emptied": "Keranjang dikosongkan",
     "Not enough stock, now in the cart: :items.": "Stok tidak cukup, sekarang di keranjang: :items.",
     "A discount that no longer applies was removed.": "Diskon yang tidak berlaku lagi dihapus.",
+    "The newer discount is kept.": "Diskon yang baru tetap dipakai.",
+    "No longer sold: :items.": "Tidak dijual lagi: :items.",
     "At most :percent for a Kasir (:amount).": "Maksimal :percent untuk kasir (:amount).",
     "Amount off": "Potongan",
     "Apply discount": "Terapkan diskon",

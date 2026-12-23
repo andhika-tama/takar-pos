@@ -11,12 +11,25 @@ import { cameraSupported, startCamera } from '../scan/camera.js';
 import { createSound } from '../scan/sound.js';
 import { openTillDb } from './db.js';
 import { createOutbox } from './outbox.js';
-import { availableBaseQty, offlineCashier, requiresConnection } from './offlineRules.js';
+import { availableBaseQty, offlineCashier, promoAt, requiresConnection } from './offlineRules.js';
 import { loadSnapshot, requestPersistence, saveSnapshot } from './snapshot.js';
 import { receiptNumber, staleHours, startSyncLoop, submitSale } from './sync.js';
 
 // As in sync.js: a signed-out user is answered 401 or 419, or redirected to /login.
 const signedOut = (response) => response?.type === 'opaqueredirect' || response?.status === 401 || response?.status === 419;
+
+/**
+ * fetch, for a page that outlives its session: after "Masuk lagi" in another tab the token in this page is an old one.
+ * Browsers send Sec-Fetch-Site, which the server takes instead, only over HTTPS. So a 419, which records nothing, is
+ * asked once more with the token of the session the browser holds now, from the cookie the server sets for that.
+ */
+async function request(url, options) {
+    const response = await fetch(url, options);
+    const token = response.status === 419 && /(?:^|; )XSRF-TOKEN=([^;]+)/.exec(globalThis.document?.cookie)?.[1];
+    if (!token) return response;
+    const { 'X-CSRF-TOKEN': old, ...headers } = options.headers;
+    return fetch(url, { ...options, headers: { ...headers, 'X-XSRF-TOKEN': decodeURIComponent(token) } });
+}
 
 /** Product id -> base quantity of it in these cart lines. */
 function baseByProduct(lines) {
@@ -24,6 +37,9 @@ function baseByProduct(lines) {
     for (const l of lines) sum[l.product.id] = (sum[l.product.id] ?? 0) + l.base_quantity;
     return sum;
 }
+
+/** A line in a message: "Gula 1 kg (2 pcs)". */
+const lineText = (l) => `${l.product.name} (${angka(l.quantity)} ${l.unit.name})`;
 
 const json = (doc, id) => JSON.parse(doc.getElementById(id).textContent);
 
@@ -50,6 +66,7 @@ export function till(deps = {}) {
     let skew = 0; // server clock minus device clock, from a snapshot fetched this page session (Ruling M4-11); else 0
     let unsent = new Map(); // product id -> base quantity in this device's unsent sales; they hold stock back (OFF-5)
     const clock = () => new Date(Date.now() + skew);
+    let drawn = null; // the promos in force when the list prices were last drawn
     let trial = null; // a copy of what the open discount editor is about; it prices the draft
     let toastTimer = null;
     let stopCamera = null;
@@ -67,13 +84,13 @@ export function till(deps = {}) {
         urls: {}, // data-*-url on the root element
         rev: 0, // the cart lives outside Alpine; this counter tells the view it changed
         qty: { units: {}, products: {} }, // cart quantities by id, read by every row of the list: stored by changed()
-        priceRev: 0, // list prices follow the catalog and the clock, never the cart: a tap does not redraw every row
+        priceRev: 0, // list prices follow the catalog and the promos in force, never the cart: a tap does not redraw every row
         view: 'sell', // sell | cart | pay | done (sell and cart share the screen from 640 px)
         wide: false, // from 640 px: product tiles, with the cart pane beside them
         category: null,
         query: '',
         online: navigator.onLine,
-        toast: null, // {text, kind, undo?}
+        toast: null, // {text, kind, undo?, message}: message is the text without the goods warning
         gone: [], // lines a reload took out of the cart: warned about until "Tutup", or the Kasir empties or finishes it
         editing: null, // unit id or 'tx' while a discount editor is open
         discType: 'percent',
@@ -123,8 +140,7 @@ export function till(deps = {}) {
             });
             window.addEventListener('offline', () => (this.online = false));
             setInterval(() => { // a promo may start or end, and another tab may send or queue sales, while the page is open
-                this.rev++;
-                this.priceRev++;
+                this.reprice();
                 this.checkQuote();
                 this.refreshDiscount();
                 this.refreshOutbox();
@@ -140,6 +156,17 @@ export function till(deps = {}) {
             // Paying or leaving the sell view ends scanning; a read from the done view (tablets) starts the next sale and keeps it.
             this.$watch('view', (view) => view !== 'sell' && view !== 'done' && this.closeCamera());
             this.watchBack();
+            // The cart lives only in this page, and so does the key of an unsettled sale (its lines count here too).
+            window.addEventListener('beforeunload', (event) => this.lines.length && event.preventDefault());
+        },
+
+        /** What the cart costs may have changed. The list is drawn again only when other promos are in force than it shows. */
+        reprice() {
+            this.rev++;
+            const inForce = this.catalog.promos.filter((p) => promoAt({ promo_ids: [p.id] }, this.catalog, clock())).map((p) => p.id).join();
+            if (inForce === drawn) return;
+            drawn = inForce;
+            this.priceRev++;
         },
 
         dialogOpen: () => !!document.querySelector('dialog[open], :popover-open'),
@@ -193,9 +220,10 @@ export function till(deps = {}) {
 
         /** SELL: goods on the counter must not go unbilled without a word. */
         sayGone(lines) {
-            this.gone.push(...lines.map((l) => `${l.product.name} (${angka(l.quantity)} ${l.unit.name})`));
+            this.gone.push(...lines.map(lineText));
             if (!this.lines.length && this.inner) this.view = 'sell';
-            this.say('', 'warning');
+            const { message = '', undo = null } = this.toast?.undo ? this.toast : {}; // "Dihapus" keeps its Urungkan
+            this.say(message, 'warning', undo);
             this.checkQuote(); // on the QRIS screen the new total is said after it
         },
 
@@ -224,7 +252,7 @@ export function till(deps = {}) {
                 return; // no IndexedDB: online selling only; a sale without an answer is reported as not saved
             }
             loop = startSyncLoop({
-                fetch: (...args) => fetch(...args), outbox, url: this.urls.sync, csrf: () => this.urls.csrf,
+                fetch: request, outbox, url: this.urls.sync, csrf: () => this.urls.csrf,
                 onChange: (state, failures) => {
                     this.syncState = state;
                     this.syncFailures = failures;
@@ -246,7 +274,7 @@ export function till(deps = {}) {
         async refreshOutbox() {
             if (!outbox) return;
             [this.counts, this.unsentList, this.rejectedList, unsent] = await Promise.all([outbox.counts(), outbox.unsent(), outbox.rejected(), outbox.unsentQtyByProduct()]);
-            this.rev++;
+            this.reprice();
         },
 
         /** "Kirim sekarang": not offline, without a loop, or while it waits for a sign-in (wake() would do nothing). */
@@ -306,7 +334,7 @@ export function till(deps = {}) {
                 const product = this.catalog.products.find((p) => p.id === id);
                 if (product) product.stock_on_hand -= qty;
             }
-            this.rev++;
+            this.reprice();
         },
 
         /** OFF-7, SELL-4: a link away is refused while offline, or while a sale is being sent or unsettled. */
@@ -322,7 +350,7 @@ export function till(deps = {}) {
         },
 
         post(url, body) {
-            return fetch(url, {
+            return request(url, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': this.urls.csrf },
                 body: JSON.stringify(body),
@@ -356,7 +384,7 @@ export function till(deps = {}) {
         },
 
         changed() {
-            this.rev++;
+            this.reprice();
             this.saleKey = null; // a changed cart is a new sale attempt
             this.lastScan = null;
             attempt = null;
@@ -493,12 +521,13 @@ export function till(deps = {}) {
         say(text, kind = 'success', undo = null) {
             clearTimeout(toastTimer);
             const ms = kind === 'success' && !undo ? 2000 : 4000;
+            const message = text;
             // What left the cart is not replaced by the next message: it is said with it.
             if (this.gone.length) {
                 text = `${this.goneText} ${text}`.trim();
                 if (kind === 'success') kind = 'warning';
             }
-            this.toast = { text, kind, undo };
+            this.toast = { text, kind, undo, message };
             toastTimer = setTimeout(() => this.clearToast(), ms);
         },
 
@@ -570,19 +599,29 @@ export function till(deps = {}) {
             if (this.refuseChange()) return;
             const quantity = line.quantity + by;
             const tx = cart.txDiscount();
-            const code = cart.setQty(line.unit.id, quantity);
+            const order = cart.lines().map((l) => l.unit.id);
+            const change = (c) => c.setQty(line.unit.id, quantity);
+            const code = change(cart);
             let note = null;
-            // The cart refuses every change while any line is over its stock; less must still get the Kasir out.
-            if (code === 'stock' && by < 0) {
+            // The cart refuses every change while any line is over its stock, or a discount over a limit the Owner has
+            // lowered since; less must still get the Kasir out.
+            if (by < 0 && (code === 'stock' || (code === 'discount_limit' && this.heldByOldDiscount(change)))) {
                 note = this.restore(cart.lines().map((l) => (l.unit.id === line.unit.id ? { ...l, quantity } : l)).filter((l) => l.quantity), tx);
             } else if (code) return this.say(this.refusal(code, line.product), 'danger');
             this.changed();
             if (!this.lines.length) this.forgetGone();
             if (quantity === 0) {
                 const lost = this.lines.length ? null : tx; // the transaction discount goes with the last line
-                this.say(note ? `${this.text.removed} · ${note}` : this.text.removed, note ? 'warning' : 'success', () => this.putBack([{ ...line, quantity: 1 }], lost));
+                this.say(note ? `${this.text.removed} · ${note}` : this.text.removed, note ? 'warning' : 'success', () => this.putBack([{ ...line, quantity: 1 }], lost, order));
             } else if (note) this.say(note, 'warning');
             if (!this.lines.length && this.view === 'cart') this.view = 'sell';
+        },
+
+        /** PROMO-7: true when the cart takes this change once the discounts above a limit lowered since are gone. */
+        heldByOldDiscount(change) {
+            const { promos, discount_limit_bp: discountLimitBp } = this.catalog;
+            const copy = createCart({ promos, discountLimitBp, now: clock, available: () => Infinity });
+            return fill(copy, cart.lines(), cart.txDiscount()) && !change(copy);
         },
 
         /**
@@ -605,10 +644,11 @@ export function till(deps = {}) {
                 fits.set(l.unit.id, quantity);
             }
             const kept = fresh.map((l) => ({ ...l, quantity: fits.get(l.unit.id) })).filter((l) => l.quantity);
-            const reduced = fresh.filter((l) => fits.get(l.unit.id) < l.quantity).map((l) => `${l.product.name} ${angka(fits.get(l.unit.id))} ${l.unit.name}`);
+            const unsold = fresh.filter((l) => !l.sold).map(lineText);
+            const reduced = fresh.filter((l) => l.sold && fits.get(l.unit.id) < l.quantity).map((l) => `${l.product.name} ${angka(fits.get(l.unit.id))} ${l.unit.name}`);
             cart.clear();
             const dropped = fill(cart, kept, tx);
-            return [reduced.length && this.text.stock_adjusted.replace(':items', () => reduced.join(', ')), dropped && this.text.discount_dropped].filter(Boolean).join(' ') || null;
+            return [unsold.length && this.text.not_sold.replace(':items', () => unsold.join(', ')), reduced.length && this.text.stock_adjusted.replace(':items', () => reduced.join(', ')), dropped && this.text.discount_dropped].filter(Boolean).join(' ') || null;
         },
 
         /** "Kosongkan keranjang": no question first, but Urungkan brings everything back. */
@@ -623,8 +663,11 @@ export function till(deps = {}) {
             this.say(this.text.emptied, 'success', () => this.putBack(lines, tx));
         },
 
-        /** Undo of a removal or of emptyCart(): what was added since stays, counted together with what comes back. */
-        putBack(lines, tx) {
+        /**
+         * Undo of a removal or of emptyCart(): what was added since stays, counted together with what comes back, and
+         * after the lines in `order` (unit ids), the cart as it was. A discount given since wins, and that is said.
+         */
+        putBack(lines, tx, order = lines.map((l) => l.unit.id)) {
             if (this.refuseChange()) return;
             const added = cart.lines();
             const same = (l) => (other) => other.unit.id === l.unit.id;
@@ -632,7 +675,11 @@ export function till(deps = {}) {
                 const now = added.find(same(l));
                 return now ? { ...l, quantity: l.quantity + now.quantity, manual_discount: now.manual_discount ?? l.manual_discount } : l;
             });
-            const note = this.restore([...merged, ...added.filter((l) => !lines.some(same(l)))], cart.txDiscount() ?? tx);
+            const place = (l) => (order.includes(l.unit.id) ? order.indexOf(l.unit.id) : order.length);
+            const all = [...merged, ...added.filter((l) => !lines.some(same(l)))].sort((a, b) => place(a) - place(b));
+            const differ = (now, old) => now && old && (now.type !== old.type || now.value !== old.value);
+            const newer = differ(cart.txDiscount(), tx) || lines.some((l) => differ(added.find(same(l))?.manual_discount, l.manual_discount));
+            const note = [this.restore(all, cart.txDiscount() ?? tx), newer && this.text.discount_newer].filter(Boolean).join(' ');
             this.changed();
             if (note) this.say(note, 'warning');
             else this.clearToast();
@@ -693,10 +740,16 @@ export function till(deps = {}) {
             if (this.refuseChange()) return;
             const d = clear ? null : parseDiscount(this.discType, this.discText);
             if (!clear && !d) return (this.discError = this.text.invalid_number);
-            const code = this.editing === 'tx' ? cart.setTxDiscount(d) : cart.setItemDiscount(this.editing, d);
-            if (code) return (this.discError = this.refusal(code));
+            const tx = this.editing === 'tx';
+            const code = tx ? cart.setTxDiscount(d) : cart.setItemDiscount(this.editing, d);
+            let note = null;
+            // Clearing never breaks the limit: another discount is above a limit lowered since, and goes as in step().
+            if (clear && code === 'discount_limit') {
+                note = this.restore(cart.lines().map((l) => (l.unit.id === this.editing ? { ...l, manual_discount: null } : l)), tx ? null : cart.txDiscount());
+            } else if (code) return (this.discError = this.refusal(code));
             this.closeDiscount();
             this.changed();
+            if (note) this.say(note, 'warning');
         },
 
         pay() {
@@ -720,7 +773,7 @@ export function till(deps = {}) {
         showQris() {
             if (this.method === 'qris') return this.checkQuote();
             this.method = 'qris';
-            this.rev++; // the total on screen is the one that is remembered
+            this.reprice(); // the total on screen is the one that is remembered
             this.quote = this.totals.grand_total;
         },
 
@@ -733,8 +786,7 @@ export function till(deps = {}) {
         },
 
         sayTotal(total) {
-            this.rev++;
-            this.priceRev++;
+            this.reprice();
             this.say(this.text.total_changed.replace(':amount', () => rupiah(total)), 'warning');
         },
 
@@ -767,12 +819,16 @@ export function till(deps = {}) {
 
         /** How many steps the phone's Back button has inside the till before it leaves the page, and the cart with it. */
         get depth() {
-            if (this.view === 'pay') return this.keypad ? 3 : 2;
-            return this.view === 'cart' || this.view === 'done' || this.cameraOn ? 1 : 0;
+            const cart = this.wide ? 0 : 1; // from 640 px it is beside the products: Back would change nothing on screen
+            if (this.view === 'pay') return cart + (this.keypad ? 2 : 1);
+            if (this.view === 'done' || this.cameraOn) return 1;
+            return this.view === 'cart' ? cart : 0;
         },
 
         stepBack() {
-            if (this.cameraOn) this.closeCamera();
+            const sheet = document.querySelector(':popover-open'); // Android closes it itself; other browsers come here
+            if (sheet) sheet.hidePopover();
+            else if (this.cameraOn) this.closeCamera();
             else if (this.view === 'pay') this.back();
             else if (this.view === 'done') this.newSale();
             else this.view = 'sell';
@@ -880,7 +936,7 @@ export function till(deps = {}) {
             if (this.online) attempt = sale; // offline it does not leave the device
             let lostSession = false;
             const send = async (...args) => {
-                const response = await fetch(...args);
+                const response = await request(...args);
                 lostSession = signedOut(response);
                 return response;
             };
@@ -939,11 +995,15 @@ export function till(deps = {}) {
                 change: body.payment.method === 'tunai' ? body.payment.paid - body.client_total : 0,
                 receipt: this.receiptFor(sale, answer.number),
             };
+            const counted = held !== null; // fetched after an earlier try of this sale: its stock may be without these goods already
             cart.clear();
             this.forgetGone();
             this.changed(); // first: it may load a held catalog, which the stock comes off
             // A queued sale is held back as unsent (OFF-5) and comes off stock when it is sent; an online sale does now.
-            if (!answer.offline) this.takeOffStock(lines.map((l) => ({ product_id: l.product.id, base_quantity: l.base_quantity })));
+            if (!answer.offline) {
+                this.takeOffStock(lines.map((l) => ({ product_id: l.product.id, base_quantity: l.base_quantity })));
+                if (counted) this.reload(true); // too little stock until this answers, never too much
+            }
             this.view = 'done';
             newSaleFrom = tick() + 500;
         },

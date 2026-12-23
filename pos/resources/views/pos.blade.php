@@ -603,6 +603,8 @@
         'removed' => __('Removed'),
         'emptied' => __('Cart emptied'),
         'stock_adjusted' => __('Not enough stock, now in the cart: :items.'),
+        'not_sold' => __('No longer sold: :items.'),
+        'discount_newer' => __('The newer discount is kept.'),
         'discount_dropped' => __('A discount that no longer applies was removed.'),
         'discount_max' => __('At most :percent for a Kasir (:amount).'),
         'price_after' => __('Price after discount'),
