@@ -305,6 +305,45 @@ test.describe('SELL-10, SELL-11: the till at 360 px', () => {
         await drained(page);
     });
 
+    test('at 360 × 560 the goods that left the cart stay named after the menu closes, and cover nothing to pay with', async ({ page }) => {
+        await page.setViewportSize({ width: 360, height: 560 });
+        await signIn(page);
+        await tillReady(page);
+        await product(page, 'Produk 12').click();
+        await product(page, 'Teh Botol').click();
+        const off = (at) => php(`DB::table('products')->where('name', 'Produk 12')->update(['deactivated_at' => ${at}])`);
+        off('now()');
+        try {
+            await page.getByRole('button', { name: 'Menu kasir' }).click();
+            const menu = page.locator('#till-menu');
+            await menu.getByRole('button', { name: /Perbarui/ }).click();
+            await expect(menu.getByText('Data barang diperbarui. Ada barang yang keluar dari keranjang.')).toBeVisible();
+            await page.waitForTimeout(7000); // longer than any toast's own time
+            await menu.getByRole('button', { name: 'Tutup' }).click();
+
+            const warning = page.getByRole('alert').filter({ hasText: 'Produk 12' });
+            await expect(warning).toBeInViewport({ ratio: 1 });
+            const clear = async (below) => {
+                await expect(below).toBeInViewport({ ratio: 1 });
+                const [top, under] = [await warning.boundingBox(), await below.boundingBox()];
+                expect(top.y + top.height).toBeLessThanOrEqual(under.y);
+            };
+            await clear(page.getByRole('button', { name: /^Bayar Rp/ }));
+            await page.getByRole('button', { name: /^Bayar Rp/ }).click();
+            const total = page.locator('aside [aria-live=polite]:visible').first();
+            const finishButton = page.locator('aside').getByRole('button', { name: /^(Selesai|Uang sudah masuk)$/ });
+            await clear(total);
+            await clear(finishButton);
+            await page.getByRole('button', { name: 'QRIS' }).click();
+            await clear(total);
+            await clear(finishButton);
+            await warning.getByRole('button', { name: 'Tutup' }).click();
+            await expect(warning).toBeHidden();
+        } finally {
+            off('null');
+        }
+    });
+
     test('Task 29: the status sheet fits at 360 px', async ({ page, context }) => {
         await signIn(page);
         await tillReady(page);

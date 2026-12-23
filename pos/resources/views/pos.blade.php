@@ -63,7 +63,8 @@
     </header>
 
     {{-- One toast at a time, under the header: the bottom belongs to the cart bar. --}}
-    <div class="pointer-events-none fixed inset-x-3 top-16 z-50 mx-auto max-w-md sm:top-17">
+    {{-- The goods warning does not time out, so it takes its own room instead of covering the total. Over the camera it floats. --}}
+    <div :class="gone.length && !cameraOn ? 'relative w-full shrink-0 px-3 pt-2' : 'fixed inset-x-3 top-16 z-50 sm:top-17'" class="pointer-events-none mx-auto max-w-md">
         <div x-show="toast" x-cloak :role="toast?.kind === 'success' ? 'status' : 'alert'"
             :class="{ 'bg-danger-subtle text-danger': toast?.kind === 'danger', 'bg-warning-subtle text-warning': toast?.kind === 'warning' }"
             class="tk-toast pointer-events-auto">
@@ -73,7 +74,7 @@
             <span class="min-w-0 flex-1" x-text="toast?.text"></span>
             {{-- !!: Alpine calls a function an expression returns, which would undo at once. --}}
             <button type="button" x-show="!!toast?.undo" @click="toast?.undo?.()" class="tk-btn tk-btn--ghost">{{ __('Undo') }}</button>
-            <button type="button" x-show="toast && toast.kind !== 'success'" @click="toast = null" class="tk-btn tk-btn--ghost text-current">{{ __('Close') }}</button>
+            <button type="button" x-show="toast && toast.kind !== 'success'" @click="dismissToast()" class="tk-btn tk-btn--ghost h-11 text-current">{{ __('Close') }}</button>
         </div>
     </div>
 
@@ -634,6 +635,7 @@
         'refresh_locked' => __('The sale is being sent. The cart cannot change now.'),
         'refresh_unsettled' => __('The server has not answered. The sale may already be recorded. Tap again, do not change the cart.'),
         'refresh_signin' => __('The session has ended. Sign in again so the sales can be sent.'),
+        'more' => __('+:count more'),
         'lines_gone' => __('No longer sold, taken out of the cart: :items.'),
         'scan_total' => __('now :count :unit'),
         'online' => __('Online'),

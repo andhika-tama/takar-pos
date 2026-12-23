@@ -47,8 +47,6 @@ export function till(deps = {}) {
     let toastTimer = null;
     let stopCamera = null;
     let opener = null; // what had focus when the camera opened
-    let gone = []; // lines a reload just took out of the cart, named in every toast for 6 s
-    let goneTimer = null;
     let db = null;
     let attempt = null; // the sale being sent, or sent without an answer: a retry sends exactly this one (SELL-4)
     let held = null; // the load() arguments of a catalog that came in during an attempt
@@ -68,6 +66,7 @@ export function till(deps = {}) {
         query: '',
         online: navigator.onLine,
         toast: null, // {text, kind, undo?}
+        gone: [], // lines a reload took out of the cart: warned about until "Tutup", or the Kasir empties or finishes it
         editing: null, // unit id or 'tx' while a discount editor is open
         discType: 'percent',
         discText: '',
@@ -181,9 +180,7 @@ export function till(deps = {}) {
 
         /** SELL: goods on the counter must not go unbilled without a word. */
         sayGone(lines) {
-            gone.push(...lines.map((l) => `${l.product.name} (${angka(l.quantity)} ${l.unit.name})`));
-            clearTimeout(goneTimer);
-            goneTimer = setTimeout(() => (gone = []), 6000);
+            this.gone.push(...lines.map((l) => `${l.product.name} (${angka(l.quantity)} ${l.unit.name})`));
             if (!this.lines.length && this.inner) this.view = 'sell';
             this.say('', 'warning');
             this.checkQuote(); // on the QRIS screen the new total is said after it
@@ -274,6 +271,9 @@ export function till(deps = {}) {
             if (result === 'signin') { // as after a signed-out checkout: the status leads to the sign-in link
                 this.syncState = 'signin';
                 loop?.signin();
+            } else if (result !== 'failed' && this.syncState === 'signin') { // the server answered, so somebody signed in again
+                this.syncState = 'idle';
+                loop?.resume();
             }
             this.refreshResult = result !== 'held' ? result : this.locked ? 'locked' : 'unsettled';
             this.refreshing = false;
@@ -395,7 +395,7 @@ export function till(deps = {}) {
         /** "Buat transaksi baru": lets go of the unanswered sale; the cart stays, at today's prices, as a sale of its own. */
         release() {
             if (!this.unsettled) return;
-            this.toast = null;
+            this.clearToast();
             this.view = 'cart';
             this.changed();
         },
@@ -448,17 +448,39 @@ export function till(deps = {}) {
             return `${angka(product.stock_on_hand)} ${this.baseName(product)}`;
         },
 
+        get goneText() {
+            const more = this.gone.length > 3 ? [this.text.more.replace(':count', this.gone.length - 3)] : [];
+            return this.text.lines_gone.replace(':items', () => [...this.gone.slice(0, 3), ...more].join(', '));
+        },
+
+        /** What is left of the toast once a message is over: the goods warning, while there is one. */
+        clearToast() {
+            clearTimeout(toastTimer);
+            this.toast = this.gone.length ? { text: this.goneText, kind: 'warning', undo: null } : null;
+        },
+
+        /** The Kasir has dealt with the warning: "Tutup", an emptied cart or a finished sale. Nothing else. */
+        forgetGone() {
+            if (!this.gone.length) return;
+            this.gone = [];
+            this.clearToast();
+        },
+
+        dismissToast() {
+            this.gone = [];
+            this.clearToast();
+        },
+
         say(text, kind = 'success', undo = null) {
             clearTimeout(toastTimer);
-            let ms = kind === 'success' && !undo ? 2000 : 4000;
+            const ms = kind === 'success' && !undo ? 2000 : 4000;
             // What left the cart is not replaced by the next message: it is said with it.
-            if (gone.length) {
-                text = `${this.text.lines_gone.replace(':items', () => gone.join(', '))} ${text}`.trim();
+            if (this.gone.length) {
+                text = `${this.goneText} ${text}`.trim();
                 if (kind === 'success') kind = 'warning';
-                ms = 6000;
             }
             this.toast = { text, kind, undo };
-            toastTimer = setTimeout(() => (this.toast = null), ms);
+            toastTimer = setTimeout(() => this.clearToast(), ms);
         },
 
         refusal(code, product) {
@@ -498,7 +520,7 @@ export function till(deps = {}) {
             if (this.addUnit(found.unit.id)) return this.sound?.error(); // addUnit has said why
             this.sound?.success();
             if (!this.cameraOn) return this.say(this.text.scan_added.replace(':name', () => found.product.name).replace(':unit', () => found.unit.name), 'success');
-            this.toast = null; // the camera shows it beside its undo instead
+            this.clearToast(); // the camera shows it beside its undo instead
             this.lastScan = { name: found.product.name, unit: found.unit };
         },
 
@@ -525,6 +547,7 @@ export function till(deps = {}) {
                 note = this.restore(cart.lines().map((l) => (l.unit.id === line.unit.id ? { ...l, quantity } : l)).filter((l) => l.quantity), tx);
             } else if (code) return this.say(this.refusal(code, line.product), 'danger');
             this.changed();
+            if (!this.lines.length) this.forgetGone();
             if (quantity === 0) {
                 const lost = this.lines.length ? null : tx; // the transaction discount goes with the last line
                 this.say(note ? `${this.text.removed} · ${note}` : this.text.removed, note ? 'warning' : 'success', () => this.putBack([{ ...line, quantity: 1 }], lost));
@@ -564,6 +587,7 @@ export function till(deps = {}) {
             const lines = cart.lines();
             const tx = cart.txDiscount();
             cart.clear();
+            this.forgetGone();
             this.changed();
             if (this.view === 'cart') this.view = 'sell';
             this.say(this.text.emptied, 'success', () => this.putBack(lines, tx));
@@ -581,7 +605,7 @@ export function till(deps = {}) {
             const note = this.restore([...merged, ...added.filter((l) => !lines.some(same(l)))], cart.txDiscount() ?? tx);
             this.changed();
             if (note) this.say(note, 'warning');
-            else this.toast = null;
+            else this.clearToast();
         },
 
         openDiscount(target, current) {
@@ -647,7 +671,7 @@ export function till(deps = {}) {
 
         pay() {
             if (this.refuseLocked()) return;
-            if (this.toast?.undo) this.toast = null; // the amount being paid no longer changes under the Kasir
+            if (this.toast?.undo) this.clearToast(); // the amount being paid no longer changes under the Kasir
             this.view = 'pay';
             if (this.unsettled) return; // its payment is part of what the server may have recorded
             this.method = 'tunai';
@@ -843,6 +867,7 @@ export function till(deps = {}) {
                 receipt: this.receiptFor(sale, answer.number),
             };
             cart.clear();
+            this.forgetGone();
             this.changed(); // first: it may load a held catalog, which the stock comes off
             // A queued sale is held back as unsent (OFF-5) and comes off stock when it is sent; an online sale does now.
             if (!answer.offline) this.takeOffStock(lines.map((l) => ({ product_id: l.product.id, base_quantity: l.base_quantity })));

@@ -390,7 +390,7 @@ const reloading = () => {
 };
 const without = (t, ...ids) => ({ ...t.catalog, products: t.catalog.products.filter((p) => !ids.includes(p.id)) });
 
-test('a reload names the one or two lines that left the cart, for at least 6 s', (context) => {
+test('a reload names the one or two lines that left the cart, and does not time out', (context) => {
     context.mock.timers.enable({ apis: ['setTimeout'] });
     const t = reloading();
     put(t, 10, 2);
@@ -398,10 +398,8 @@ test('a reload names the one or two lines that left the cart, for at least 6 s',
     put(t, 30, 1);
     t.load(without(t, 1));
     assert.deepEqual([t.toast.kind, t.toast.text], ['warning', 'gone: P1 (2 pcs).']);
-    context.mock.timers.tick(5999);
+    context.mock.timers.tick(10000);
     assert.equal(t.toast.text, 'gone: P1 (2 pcs).');
-    context.mock.timers.tick(1);
-    assert.equal(t.toast, null);
 
     const two = reloading();
     put(two, 10, 1);
@@ -493,4 +491,92 @@ test('"Perbarui" gives up after 20 s, and names a session that ended', async (co
         assert.deepEqual([t.refreshResult, t.syncState], ['signin', 'signin']);
     }
     assert.deepEqual([asked.at(-1), sent.redirect, !!sent.signal], [20000, 'manual', true]);
+});
+
+// The warning about goods that left the cart stays until the Kasir has dealt with it.
+const WARNING = 'gone: P1 (1 pcs).';
+const dropped = () => {
+    const t = reloading();
+    t.text = { ...t.text, scan_added: ':name :unit', more: '+:count more', total_changed: 'total :amount' };
+    t.catalog.products[1].units[0].barcode = 'P2';
+    put(t, 10, 1);
+    put(t, 20, 1);
+    t.load(without(t, 1));
+    return t;
+};
+
+test('the line-left warning outlives a scan, an undo, paying, a sheet and 10 s', (context) => {
+    context.mock.timers.enable({ apis: ['setTimeout'] });
+    const t = dropped();
+    t.scan('P2');
+    assert.equal(t.toast.text, `${WARNING} P2 pcs`);
+    context.mock.timers.tick(10000);
+    assert.deepEqual([t.toast.text, t.toast.kind], [WARNING, 'warning']);
+
+    t.cameraOn = true;
+    t.scan('P2'); // the camera shows the scan itself, not the toast
+    assert.equal(t.toast.text, WARNING);
+    t.cameraOn = false;
+
+    t.step(t.lines[0], -3); // the last line goes: that is the Kasir emptying the cart, so start over
+    assert.equal(t.toast.text, 'removed');
+
+    const u = dropped();
+    put(u, 30, 1);
+    u.step(u.lines.find((l) => l.unit.id === 30), -1);
+    u.toast.undo(); // putBack() clears the toast of an ordinary undo
+    assert.equal(u.toast.text, WARNING);
+    u.pay();
+    assert.equal(u.toast.text, WARNING);
+    u.openDiscount('tx', null);
+    u.closeDiscount();
+    context.mock.timers.tick(10000);
+    assert.equal(u.toast.text, WARNING);
+});
+
+test('"Tutup" ends the warning, and so do emptying the cart and finishing the sale', async (context) => {
+    context.mock.timers.enable({ apis: ['setTimeout'] });
+    const closed = dropped();
+    closed.dismissToast();
+    assert.equal(closed.toast, null);
+    closed.scan('P2');
+    assert.equal(closed.toast.text, 'P2 pcs');
+
+    const emptied = dropped();
+    emptied.emptyCart();
+    assert.equal(emptied.toast.text, 'emptied');
+
+    context.mock.method(globalThis, 'fetch', async () => ({ ok: true, status: 201, json: async () => ({ number: 'TRX-1' }) }));
+    const sold = dropped();
+    sold.method = 'tunai';
+    sold.paid = 100000;
+    await sold.finish();
+    assert.deepEqual([sold.view, sold.toast], ['done', null]);
+    sold.newSale();
+    sold.addUnit(20);
+    sold.scan('P2');
+    assert.equal(sold.toast.text, 'P2 pcs');
+});
+
+test('the warning names three goods and counts the rest', () => {
+    const t = reloading();
+    t.text.more = '+:count more';
+    const extra = [4, 5].map((id) => product(id, 9));
+    t.load({ ...t.catalog, products: [...t.catalog.products, ...extra] });
+    for (const unit of [10, 20, 30, 40, 50]) put(t, unit, 1);
+    t.load(without(t, 1, 2, 3, 4, 5));
+    assert.equal(t.toast.text, 'gone: P1 (1 pcs), P2 (1 pcs), P3 (1 pcs), +2 more.');
+});
+
+test('a good answer to "Perbarui" ends the "Masuk lagi" state and wakes the sync', async (context) => {
+    let resumed = 0;
+    const t = till({ loop: { resume: () => resumed++ } });
+    t.text = {};
+    t.load({ ...shop().catalog });
+    context.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => ({ ...t.catalog }) }));
+    t.syncState = 'signin';
+    await t.refreshData();
+    assert.deepEqual([t.refreshResult, t.syncState, resumed], ['ok', 'idle', 1]);
+    await t.refreshData();
+    assert.equal(resumed, 1);
 });
