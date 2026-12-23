@@ -495,9 +495,19 @@ export function till(deps = {}) {
             return `${angka(product.stock_on_hand)} ${this.baseName(product)}`;
         },
 
+        /** The first `count` goods that left the cart, long names cut, and how many more: the toast opens the whole list. */
+        goneNames(count) {
+            const names = this.gone.slice(0, count).map((item) => (item.length > 22 ? `${item.slice(0, 21).trimEnd()}…` : item));
+            if (this.gone.length > count) names.push(this.text.more.replace(':count', this.gone.length - count));
+            return names.join(', ');
+        },
         get goneText() {
-            const more = this.gone.length > 3 ? [this.text.more.replace(':count', this.gone.length - 3)] : [];
-            return this.text.lines_gone.replace(':items', () => [...this.gone.slice(0, 3), ...more].join(', '));
+            return this.text.lines_gone.replace(':items', () => this.goneNames(3));
+        },
+        /** The toast as shown: while paying, the change, the keys and the finish button need the room. */
+        get toastText() {
+            if (this.view !== 'pay' || !this.gone.length) return this.toast?.text;
+            return `${this.text.not_sold.replace(':items', () => this.goneNames(1))} ${this.toast?.message ?? ''}`.trim();
         },
 
         /** What is left of the toast once a message is over: the goods warning, while there is one. */

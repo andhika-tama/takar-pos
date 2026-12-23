@@ -14,7 +14,7 @@
 <div x-data="till" data-checkout-url="{{ route('pos.checkout') }}" data-snapshot-url="{{ route('api.till.snapshot') }}"
     data-sync-url="{{ route('api.sync.sales') }}" data-devices-url="{{ route('api.devices.store') }}" class="flex h-dvh flex-col">
     {{-- One header for every view (OFF-11). Phones: cart and payment show Kembali, the title and a short status. --}}
-    <header :class="{ 'max-sm:pl-2': inner, 'max-sm:short:h-11': view === 'pay' }" class="z-10 flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface pr-2 pl-3 sm:h-15 sm:gap-3 sm:pr-3 sm:pl-4">
+    <header :class="{ 'max-sm:pl-2': inner, 'max-sm:short:h-11': view === 'pay' }" class="z-10 flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface pr-2 pl-3 sm:h-15 sm:short:h-11 sm:gap-3 sm:pr-3 sm:pl-4">
         <button type="button" x-show="inner" x-cloak @click="view === 'pay' ? back() : (view = 'sell')" :aria-disabled="(view === 'pay' && locked).toString()" aria-label="{{ __('Back') }}"
             x-ref="headerBack" class="tk-iconbtn tk-iconbtn--plain sm:hidden">
             <x-icon.chevron-left class="ic" />
@@ -31,14 +31,14 @@
                 <span x-show="status.kind === 'online'" class="tk-sync tk-sync--online"><span class="tk-sync__dot"></span><span x-text="status.text">{{ __('Online') }}</span></span>
                 <span x-show="status.kind !== 'online'" x-cloak
                     :class="{ 'tk-sync--danger': status.kind === 'danger', 'tk-sync--warning': status.kind === 'warning', 'tk-sync--neutral': status.kind === 'neutral' }"
-                    class="tk-sync min-w-0">
+                    class="tk-sync min-w-0 text-left max-sm:h-auto max-sm:min-h-8 max-sm:py-0.5">
                     <x-icon.triangle-alert x-show="status.icon === 'insecure'" class="ic-xs" />
                     <x-icon.lock x-show="status.icon === 'signin'" class="ic-xs" />
                     <x-icon.circle-x x-show="status.icon === 'rejected'" class="ic-xs" />
                     <x-icon.clock x-show="status.icon === 'stale'" class="ic-xs" />
                     <x-icon.wifi-off x-show="status.icon === 'offline'" class="ic-xs" />
                     <x-icon.refresh-cw x-show="status.icon === 'sending'" class="ic-xs motion-safe:animate-spin" />
-                    <span :class="inner && 'max-sm:sr-only'" class="truncate" x-text="status.text"></span>
+                    <span :class="inner ? 'max-sm:sr-only' : 'max-sm:whitespace-normal'" class="sm:truncate" x-text="status.text"></span>
                     {{-- The short form on the phone's cart and payment headers: the counts as figures. --}}
                     <template x-if="inner">
                         <span aria-hidden="true" class="flex items-center gap-2 sm:hidden">
@@ -53,7 +53,7 @@
             {{-- DEMO-2: next to the status, outside its live region; it never changes. --}}
             <span data-demo-badge class="tk-badge tk-badge--neutral shrink-0">{{ __('Demo') }}</span>
         @endif
-        {{-- The name gives way first, so the status keeps its count. --}}
+        {{-- The name gives way first; then, on phones, the status takes a second line. It is never cut there. --}}
         <div :class="inner && 'max-sm:hidden'" class="ml-auto flex min-w-11 shrink-[999] items-center gap-1">
             <span class="min-w-0 truncate text-body-sm font-semibold">{{ auth()->user()->name }}<span class="max-sm:hidden"> · @can('owner'){{ __('Owner') }}@else{{ __('Cashier') }}@endcan</span></span>
             <button type="button" popovertarget="till-menu" aria-label="{{ __('Till menu') }}" class="tk-iconbtn tk-iconbtn--plain">
@@ -64,14 +64,21 @@
 
     {{-- One toast at a time, under the header: the bottom belongs to the cart bar. --}}
     {{-- The goods warning does not time out, so it takes its own room instead of covering the total. Over the camera it floats. --}}
-    <div :class="gone.length && !cameraOn ? 'relative w-full shrink-0 px-3 pt-2' : 'fixed inset-x-3 top-16 z-50 sm:top-17'" class="pointer-events-none mx-auto max-w-md">
+    <div :class="gone.length && !cameraOn ? 'relative w-full shrink-0 px-3 pt-2 short:pt-1' : 'fixed inset-x-3 top-16 z-50 sm:top-17 sm:short:top-13'" class="pointer-events-none mx-auto max-w-md">
         <div x-show="toast" x-cloak :role="toast?.kind === 'success' ? 'status' : 'alert'"
-            :class="{ 'bg-danger-subtle text-danger': toast?.kind === 'danger', 'bg-warning-subtle text-warning': toast?.kind === 'warning' }"
+            :class="{ 'bg-danger-subtle text-danger': toast?.kind === 'danger', 'bg-warning-subtle text-warning': toast?.kind === 'warning', 'short:min-h-11 short:gap-2 short:py-0 short:pl-3 short:text-body-sm short:leading-[18px]': gone.length && view === 'pay', 'flex-wrap justify-end': gone.length }"
             class="tk-toast pointer-events-auto">
             <x-icon.circle-check x-show="toast?.kind === 'success'" class="ic-sm" />
             <x-icon.circle-x x-show="toast?.kind === 'danger'" class="ic-sm" />
             <x-icon.triangle-alert x-show="toast?.kind === 'warning'" class="ic-sm" />
-            <span class="min-w-0 flex-1" x-text="toast?.text"></span>
+            <span x-show="!gone.length" class="min-w-0 flex-1" x-text="toast?.text"></span>
+            {{-- SELL: every good that left the cart can be found, also where the line above has no room for all the names. --}}
+            <details x-show="gone.length" x-effect="view, gone.length, ($el.open = false)" class="min-w-40 flex-1">
+                <summary class="flex min-h-11 cursor-pointer items-center gap-1"><span class="min-w-0 flex-1 wrap-anywhere" x-text="gone.length ? toastText : ''"></span><x-icon.chevron-down class="ic-xs" /></summary>
+                <ul class="max-h-[30dvh] list-disc overflow-y-auto pb-1.5 pl-4">
+                    <template x-for="(item, i) in gone" :key="i"><li class="wrap-anywhere" x-text="item"></li></template>
+                </ul>
+            </details>
             {{-- !!: Alpine calls a function an expression returns, which would undo at once.
                  The toast's action colour is for the plain toast; on a tinted one it would be unreadable. --}}
             <button type="button" x-show="!!toast?.undo" @click="toast?.undo?.()" :class="toast?.kind !== 'success' && 'text-current'" class="tk-btn tk-btn--ghost">{{ __('Undo') }}</button>
@@ -126,6 +133,8 @@
                                 <span x-show="wide && productQty(product.id)" class="tk-count"><span x-text="productQty(product.id)"></span><span class="sr-only" x-text="' ' + text.in_cart"></span></span>
                             </button>
                             <div :class="wide ? 'tk-tile__foot flex-wrap' : 'tk-units max-w-[55%] flex-wrap justify-end'">
+                                {{-- Phones: with the buttons gone, the count of a sold-out product still in the cart stands alone. --}}
+                                <span x-show="!wide && stockLevel(product) === 'out' && productQty(product.id)" class="tk-count"><span x-text="productQty(product.id)"></span><span class="sr-only" x-text="' ' + text.in_cart"></span></span>
                                 <span x-show="wide" class="tk-prow__stock" :class="{ 'tk-prow__stock--low': stockLevel(product) === 'low', 'tk-prow__stock--out': stockLevel(product) === 'out' }" x-text="stockText(product)"></span>
                                 <div :class="wide ? 'ml-auto flex flex-wrap justify-end gap-1.5' : 'contents'">
                                     <template x-for="unit in stockLevel(product) === 'out' ? [] : product.units.slice(1)" :key="unit.id">
@@ -249,8 +258,8 @@
                 </div>
 
                 <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
-                    <fieldset :disabled="locked || unsettled" :class="{ 'gap-5 pb-5': method === 'tunai' && !keypad, 'gap-4': method === 'tunai' && keypad, 'gap-4.5 pb-5': method === 'qris' }"
-                        class="flex min-w-0 shrink-0 grow flex-col px-4 pt-5 short:gap-2 short:pt-2 short:pb-2">
+                    <fieldset :disabled="locked || unsettled" :class="{ 'short:gap-2 short:py-2': !gone.length, 'short:gap-1 short:py-1': gone.length, 'gap-5 pb-5': method === 'tunai' && !keypad, 'gap-4': method === 'tunai' && keypad, 'gap-4.5 pb-5': method === 'qris' }"
+                        class="flex min-w-0 shrink-0 grow flex-col px-4 pt-5">
                         <p x-show="totals.invalid" x-cloak class="tk-banner tk-banner--danger" role="alert">
                             <x-icon.circle-x class="ic-sm" />{{ __('A discount no longer fits its price. Fix the marked discount first.') }}
                         </p>
@@ -299,15 +308,16 @@
                         <template x-if="method === 'tunai' && keypad">
                             <div class="tk-keypad mt-auto">
                                 <template x-for="key in ['1', '2', '3', '4', '5', '6', '7', '8', '9', '000', '0']" :key="key">
-                                    <button type="button" @click="press(key)" x-text="key" :class="key === '000' && 'alt'"></button>
+                                    <button type="button" @click="press(key)" x-text="key" :class="key === '000' && 'alt'" class="sm:short:h-12"></button>
                                 </template>
-                                <button type="button" @click="press('back')" aria-label="{{ __('Delete digit') }}" class="alt grid place-items-center"><x-icon.delete class="ic" /></button>
+                                <button type="button" @click="press('back')" aria-label="{{ __('Delete digit') }}" class="alt grid sm:short:h-12 place-items-center"><x-icon.delete class="ic" /></button>
                             </div>
                         </template>
 
                         <template x-if="method === 'qris'">
                             <div class="flex flex-col gap-4.5 short:gap-2">
-                                <ol class="flex flex-col gap-3 short:gap-1">
+                                {{-- Short screens: an unsettled sale has been paid, so its message takes the room of the steps and the reference. --}}
+                                <ol :class="unsettled && 'short:hidden'" class="flex flex-col gap-3 short:gap-1">
                                     <li class="flex gap-3 short:gap-2"><span aria-hidden="true" class="tk-steps"><span class="on"><b>1</b></span></span><span class="min-w-0 short:text-body-sm">{!! __('The customer scans the shop QRIS and pays :amount.', ['amount' => '<b x-text="rupiah(totals.grand_total)"></b>']) !!}</span></li>
                                     <li class="flex gap-3 short:gap-2"><span aria-hidden="true" class="tk-steps"><span class="on"><b>2</b></span></span><span class="min-w-0 short:text-body-sm">{{ __('Check the money-in notification on the shop phone or in the merchant app.') }}</span></li>
                                 </ol>
@@ -315,7 +325,7 @@
                                     <x-icon.triangle-alert class="ic-sm" />
                                     <span>{!! __(':warning as proof of payment. Wait for the notification.', ['warning' => '<b>'.e(__('Do not accept a screenshot')).'</b>']) !!}</span>
                                 </p>
-                                <div class="tk-field short:gap-1">
+                                <div :class="unsettled && 'short:hidden'" class="tk-field short:gap-1">
                                     <label for="pay-reference">{{ __('Reference or last 4 digits (optional)') }}</label>
                                     <input id="pay-reference" type="text" x-model="reference" maxlength="32" autocomplete="off" placeholder="{{ __('e.g. 4821') }}" class="tk-input">
                                 </div>
@@ -420,14 +430,14 @@
     {{-- OFF-9, OFF-11: the sales on this device, opened from the status in the app bar and from the menu. Sent sales are not kept, so none is listed. --}}
     <div id="till-status" popover role="dialog" aria-modal="true" aria-labelledby="till-status-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'; open && refreshOutbox()" x-trap.noscroll="open"
         class="tk-sheet inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full scroll-pb-32 overflow-y-auto border-0 pb-0 text-fg backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-xl">
-        <div class="tk-sheet__handle sm:hidden"></div>
-        <div class="mb-3 flex items-center justify-between gap-2">
+        <div class="tk-sheet__handle short:mb-1 sm:hidden"></div>
+        <div class="mb-3 flex items-center justify-between gap-2 short:mb-1">
             <h2 id="till-status-title" tabindex="-1" class="tk-sheet__title">{{ __('Sales on this device') }}</h2>
             <button type="button" popovertarget="till-status" popovertargetaction="hide" aria-label="{{ __('Close') }}" class="tk-iconbtn tk-iconbtn--plain">
                 <x-icon.x class="ic" />
             </button>
         </div>
-        <div class="flex flex-col gap-3">
+        <div class="flex flex-col gap-3 short:gap-2">
             <p x-show="!window.isSecureContext" x-cloak role="alert" class="tk-banner tk-banner--danger">
                 <x-icon.triangle-alert class="ic-sm" />{{ __('This page is not open over HTTPS, so offline selling, the camera scanner and Bluetooth printing are off. Open the till with an https:// address.') }}
             </p>
@@ -450,7 +460,7 @@
             <div>
                 <ul x-show="unsentList.length" x-cloak aria-label="{{ __('Not sent yet') }}">
                     <template x-for="sale in unsentList" :key="sale.key">
-                        <li class="flex justify-between gap-3 border-t border-line py-3">
+                        <li class="flex justify-between gap-3 border-t border-line py-3 short:py-1.5">
                             <span class="min-w-0"><span class="block font-semibold" x-text="receiptNumber(sale.key)"></span><span class="block text-body-sm text-fg-muted" x-text="saleMeta(sale)"></span></span>
                             <span class="flex shrink-0 flex-col items-end gap-1"><b class="text-money-sm" x-text="rupiah(sale.body.client_total)"></b><span class="tk-badge tk-badge--warning"><x-icon.clock class="ic-xs" />{{ __('Not sent yet') }}</span></span>
                         </li>
@@ -486,7 +496,7 @@
             <p class="tk-banner tk-banner--neutral"><x-icon.info class="ic-sm" />{{ __('Do not clear the browser data: unsent sales are kept only on this device.') }}</p>
         </div>
         {{-- Stuck to the foot of the sheet: with a few sales waiting it would otherwise be out of sight on a short phone. --}}
-        <div :class="counts.unsent && 'border-t border-line'" class="sticky bottom-0 -mx-4 mt-3 flex flex-col gap-2 bg-surface px-4 pt-3 pb-[calc(12px+var(--safe-bottom))]">
+        <div :class="counts.unsent && 'border-t border-line'" class="sticky bottom-0 -mx-4 mt-3 flex flex-col gap-2 bg-surface px-4 pt-3 short:mt-2 short:pt-2 pb-[calc(12px+var(--safe-bottom))]">
             <p id="send-reason" x-show="counts.unsent && !online" x-cloak class="text-center text-body-sm text-fg-muted" x-text="counts.unsent && !online ? text.needs_connection : ''"></p>
             <button type="button" x-show="counts.unsent" x-cloak @click="sendNow()" :disabled="!canSend" aria-describedby="send-reason" class="tk-btn tk-btn--primary tk-btn--lg tk-btn--block">
                 <x-icon.refresh-cw class="ic-sm" />{{ __('Send now') }}
@@ -517,51 +527,51 @@
 
     {{-- Menu: Tutup kasir and sign-out stay reachable from the till; the Owner also gets back to Beranda. --}}
     <div id="till-menu" popover role="dialog" aria-modal="true" aria-labelledby="till-menu-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'; refreshResult = null" x-trap.noscroll="open"
-        class="tk-sheet inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto border-0 pb-[calc(20px+var(--safe-bottom))] text-fg backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-xl">
-        <div class="tk-sheet__handle sm:hidden"></div>
-        <div class="mb-3 flex items-center justify-between gap-2">
+        class="tk-sheet inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto border-0 pb-[calc(20px+var(--safe-bottom))] short:pb-[calc(8px+var(--safe-bottom))] text-fg backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-xl">
+        <div class="tk-sheet__handle short:mb-1 sm:hidden"></div>
+        <div class="mb-3 flex items-center justify-between gap-2 short:mb-1">
             <h2 id="till-menu-title" class="tk-sheet__title">{{ __('Till menu') }}</h2>
             <button type="button" popovertarget="till-menu" popovertargetaction="hide" aria-label="{{ __('Close') }}" class="tk-iconbtn tk-iconbtn--plain">
                 <x-icon.x class="ic" />
             </button>
         </div>
-        <div class="flex items-center gap-3 px-1 pb-3.5">
+        <div class="flex items-center gap-3 px-1 pb-3.5 short:pb-1">
             <span class="tk-avatar size-11">{{ auth()->user()->initials() }}</span>
             <span class="min-w-0"><b class="block text-[17px] wrap-anywhere">{{ auth()->user()->name }}</b><span class="text-body-sm text-fg-muted">@can('owner'){{ __('Owner') }}@else{{ __('Cashier') }}@endcan</span></span>
         </div>
         <nav aria-label="{{ __('Menu') }}">
             @can('owner')
-            <a href="{{ route('home') }}" @click="needsConnection($event, 'owner')" class="tk-row w-full px-1 py-3.5 text-left">
+            <a href="{{ route('home') }}" @click="needsConnection($event, 'owner')" class="tk-row w-full px-1 py-3.5 short:py-0.5 text-left">
                 <span class="tk-attn__icon tk-attn__icon--neutral"><x-icon.house class="ic-sm" /></span>
                 <span class="tk-row__text"><span class="tk-row__title">{{ __('Home') }}</span></span>
                 <x-icon.chevron-right class="ic-sm text-fg-muted" />
             </a>
             @endcan
-            <a href="{{ route('closing') }}" @click="needsConnection($event, 'closing')" class="tk-row w-full px-1 py-3.5 text-left">
+            <a href="{{ route('closing') }}" @click="needsConnection($event, 'closing')" class="tk-row w-full px-1 py-3.5 short:py-0.5 text-left">
                 <span class="tk-attn__icon tk-attn__icon--neutral"><x-icon.wallet class="ic-sm" /></span>
                 <span class="tk-row__text"><span class="tk-row__title">{{ __('Day closing') }}</span><span class="tk-row__sub">{{ __('Count the money in the drawer') }}</span></span>
                 <x-icon.chevron-right class="ic-sm text-fg-muted" />
             </a>
             {{-- Closed and opened by hand: with popovertarget the sheet would stack on this menu. --}}
-            <button type="button" @click="document.getElementById('till-menu').hidePopover(); document.getElementById('till-status').showPopover()" class="tk-row w-full px-1 py-3.5 text-left">
+            <button type="button" @click="document.getElementById('till-menu').hidePopover(); document.getElementById('till-status').showPopover()" class="tk-row w-full px-1 py-3.5 short:py-0.5 text-left">
                 <span class="tk-attn__icon tk-attn__icon--neutral"><x-icon.receipt class="ic-sm" /></span>
                 <span class="tk-row__text"><span class="tk-row__title">{{ __('Sales on this device') }}</span>
                     <span class="tk-row__sub" x-text="[counts.unsent && text.status_unsent.replace(':count', counts.unsent), counts.rejected && text.status_rejected.replace(':count', counts.rejected)].filter(Boolean).join(' · ') || text.nothing_waiting"></span></span>
                 <x-icon.chevron-right class="ic-sm text-fg-muted" />
             </button>
             {{-- SCAN-3: scan sounds, per device. The whole row is the switch. --}}
-            <button type="button" role="switch" @click="toggleSound()" :aria-checked="(!muted).toString()" class="tk-row w-full px-1 py-3.5 text-left">
+            <button type="button" role="switch" @click="toggleSound()" :aria-checked="(!muted).toString()" class="tk-row w-full px-1 py-3.5 short:py-0.5 text-left">
                 <span class="tk-attn__icon tk-attn__icon--neutral"><x-icon.volume-2 class="ic-sm" /></span>
                 <span class="tk-row__text"><span class="tk-row__title">{{ __('Scan sound') }}</span><span class="tk-row__sub">{{ __('Beep when a barcode is read') }}</span></span>
                 <span aria-hidden="true" class="tk-switch"></span>
             </button>
             {{-- KasirGelap: the till only, off until chosen on this device. --}}
-            <button type="button" role="switch" @click="toggleDark()" :aria-checked="dark.toString()" class="tk-row w-full px-1 py-3.5 text-left">
+            <button type="button" role="switch" @click="toggleDark()" :aria-checked="dark.toString()" class="tk-row w-full px-1 py-3.5 short:py-0.5 text-left">
                 <span class="tk-attn__icon tk-attn__icon--neutral"><x-icon.moon class="ic-sm" /></span>
                 <span class="tk-row__text"><span class="tk-row__title">{{ __('Dark theme') }}</span></span>
                 <span aria-hidden="true" class="tk-switch"></span>
             </button>
-            <div class="tk-row px-1 py-3.5">
+            <div class="tk-row px-1 py-3.5 short:py-0.5">
                 <span class="tk-attn__icon tk-attn__icon--neutral"><x-icon.refresh-cw class="ic-sm" /></span>
                 <span class="tk-row__text">
                     <span class="tk-row__title">{{ __('Product data') }}</span>
@@ -572,7 +582,7 @@
             </div>
         </nav>
         {{-- The unsent guard (capture phase) speaks first; with nothing unsent, offline sign-out is refused like other server actions. --}}
-        <form method="POST" action="{{ route('logout') }}" data-unsent-guard="{{ __('Cannot sign out: :count sales not sent yet.') }}" @submit="needsConnection($event, 'signout')" class="border-t border-line pt-3.5">
+        <form method="POST" action="{{ route('logout') }}" data-unsent-guard="{{ __('Cannot sign out: :count sales not sent yet.') }}" @submit="needsConnection($event, 'signout')" class="border-t border-line pt-3.5 short:pt-2">
             @csrf
             <button type="submit" class="tk-btn tk-btn--secondary tk-btn--block">
                 <x-icon.log-out class="ic-sm" />{{ __('Sign out') }}

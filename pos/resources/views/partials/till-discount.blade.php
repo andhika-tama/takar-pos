@@ -1,9 +1,13 @@
 {{--
     The till's discount editor (SELL-2, KasirDiskon), for an item or the transaction; app.js decides which (editing). A popover,
     so a scan is refused while it is open (SCAN-3); Escape, Back and a tap outside close it and drop the draft.
+    The browser gives the focus back to the opener, except after a tap outside: then to what was tapped, or else the opener.
 --}}
 <div id="till-discount" popover role="dialog" aria-modal="true" aria-labelledby="till-discount-title"
-    x-effect="$el.togglePopover(editing !== null)" @toggle="$event.newState === 'closed' && closeDiscount()" x-trap.noscroll="editing !== null"
+    x-data="{ opener: null, tapped: null }" @pointerdown.window="tapped = $event.target"
+    x-effect="$el.togglePopover(editing !== null)" x-trap.noscroll.noreturn="editing !== null"
+    @beforetoggle="if ($event.newState === 'open') { opener = document.activeElement; tapped = null }"
+    @toggle="if ($event.newState === 'closed') { closeDiscount(); if (tapped && !$el.contains(tapped)) (tapped.closest('button, a, input') ?? opener).focus() }"
     class="tk-sheet inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto border-0 pb-[calc(20px+var(--safe-bottom))] text-fg backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-xl">
     <div class="tk-sheet__handle sm:hidden"></div>
     <div class="mb-3 flex items-center justify-between gap-2 short:mb-1.5">

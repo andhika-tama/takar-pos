@@ -917,3 +917,19 @@ test('Back has a step for the cart view on phones only; from 640 px the cart is 
     Object.assign(t, { view: 'cart', keypad: false, cameraOn: true }); // the camera is a step of its own, over any view
     assert.equal(t.depth, 1);
 });
+
+test('while paying the warning names one good in short and counts the rest; a message is still said with it', () => {
+    const t = reloading();
+    t.text.more = '+:count more';
+    t.catalog.products[0].name = 'Minyak Goreng Kemasan Pouch 2 Liter';
+    for (const unit of [10, 20, 30]) put(t, unit, 1);
+    t.load(without(t, 1, 2));
+    assert.equal(t.toastText, 'gone: Minyak Goreng Kemasan…, P2 (1 pcs).');
+    t.view = 'pay';
+    assert.equal(t.toastText, 'not sold Minyak Goreng Kemasan…, +1 more');
+    t.say('hello');
+    assert.equal(t.toastText, 'not sold Minyak Goreng Kemasan…, +1 more hello');
+    assert.deepEqual(t.gone, ['Minyak Goreng Kemasan Pouch 2 Liter (1 pcs)', 'P2 (1 pcs)']); // the whole list keeps every name
+    t.dismissToast();
+    assert.equal(t.toastText, undefined);
+});
