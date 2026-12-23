@@ -57,12 +57,17 @@ class Movements extends Component
         $movements = $in = $out = null;
 
         if ($product) {
-            // On-hand after a row = on-hand now minus every newer movement, of any type, so a filter cannot change it.
             $movements = $product->stockMovements()->with('user:id,name')
                 ->when(in_array($this->type, self::TYPES, true), fn ($query) => $query->where('type', $this->type))
-                ->select('stock_movements.*')
-                ->selectRaw('? - coalesce((select sum(newer.quantity) from stock_movements newer where newer.product_id = stock_movements.product_id and newer.id > stock_movements.id), 0) as stock_after', [$product->stock_on_hand])
                 ->latest('id')->paginate(20);
+
+            // On-hand after a row = on-hand now minus every newer movement, of any type, so a filter cannot change it.
+            // Only for the rows shown: in the query above, Postgres would work it out for every row it skips too.
+            $after = $product->stockMovements()->whereKey($movements->pluck('id'))
+                ->select('id')
+                ->selectRaw('? - coalesce((select sum(newer.quantity) from stock_movements newer where newer.product_id = stock_movements.product_id and newer.id > stock_movements.id), 0) as stock_after', [$product->stock_on_hand])
+                ->pluck('stock_after', 'id');
+            $movements->each(fn ($movement) => $movement->stock_after = $after[$movement->id]);
 
             // D12: the last 30 shop days, today included.
             $month = $product->stockMovements()->where('created_at', '>=', CarbonImmutable::now($zone)->startOfDay()->subDays(29)->utc())

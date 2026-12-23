@@ -74,6 +74,21 @@ class StockHistoryTest extends TestCase
         $this->assertCount(7, $rows('bogus'));
     }
 
+    public function test_a_later_page_of_a_type_keeps_the_true_on_hand_after_each_row(): void
+    {
+        $product = Product::factory()->create();
+        app(AdjustStock::class)->handle($product, 100, 'Stok awal', $this->owner);
+        foreach (range(1, 22) as $i) {
+            $this->sell($this->owner, [[$product->baseUnit(), 1]]);
+            app(AdjustStock::class)->handle($product->refresh(), 3, 'Bonus', $this->owner); // hidden by the filter, but counted
+        }
+
+        $rows = Livewire::withQueryParams(['product' => $product->id, 'type' => 'sale', 'page' => 2])->test(Movements::class)->viewData('movements');
+
+        // The two oldest sales: 100 - 1 + 3 - 1, and 100 - 1.
+        $this->assertSame([101, 99], $rows->getCollection()->map(fn ($m) => (int) $m->stock_after)->all());
+    }
+
     public function test_a_product_deactivated_during_the_count_stays_in_the_total(): void
     {
         [$teh] = [Product::factory()->create(['name' => 'Teh']), Product::factory()->create(['name' => 'Air'])];
