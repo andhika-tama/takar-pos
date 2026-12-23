@@ -186,3 +186,34 @@ test('SELL-4: answer lost, then the session ends: signing in in a new tab keeps 
     expect(recorded).toHaveLength(before + 1);
     expect(recorded.filter((key) => key === keys[0])).toHaveLength(1);
 });
+
+/** A refused link closes the menu, which lies over the toast (top layer), and leaves the Kasir on the till. */
+async function refused(page, open, message) {
+    await page.getByRole('button', { name: 'Menu kasir' }).click();
+    await open(page.locator('#till-menu'));
+    await expect(page.locator('#till-menu')).toBeHidden();
+    await expect(page.getByRole('alert').filter({ hasText: message })).toBeInViewport({ ratio: 1 });
+    expect(new URL(page.url()).pathname).toBe('/pos');
+}
+
+test.describe('a refusal from the till menu is seen', () => {
+    test.use({ viewport: { width: 360, height: 560 } });
+
+    test('SELL-4: Tutup kasir with an unsettled sale', async ({ page }) => {
+        await page.addInitScript(() => { indexedDB.open = () => { throw new Error('no storage'); }; });
+        await page.route('**/pos/checkout', (route) => route.abort());
+        await openPay(page, ['Produk 15']);
+        await page.getByRole('button', { name: 'Uang pas' }).click();
+        await finish(page, 'Selesai').click();
+        await expect(page.locator('#finish-unsettled')).toBeVisible();
+        for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).click();
+        await refused(page, (menu) => menu.getByRole('link', { name: 'Tutup kasir' }).click(), 'Server belum menjawab.');
+    });
+
+    test('OFF-7: Keluar while offline', async ({ page, context }) => {
+        await signIn(page);
+        await expect(product(page, 'Teh Botol')).toBeVisible();
+        await context.setOffline(true);
+        await refused(page, (menu) => menu.getByRole('button', { name: 'Keluar' }).click(), 'Ini butuh koneksi.');
+    });
+});

@@ -465,6 +465,7 @@ test.describe('Task 29 on one device', () => {
         await expect(product(page, 'Teh Botol')).toBeAttached(); // still the till, not a network error page
 
         await context.setOffline(false);
+        await page.getByRole('button', { name: 'Menu' }).click(); // the refusal closed the menu, to be seen
         await page.getByRole('button', { name: 'Keluar' }).click();
         await page.waitForURL('**/login');
     });

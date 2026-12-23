@@ -675,3 +675,25 @@ test('"Transaksi baru" ignores a tap in the first 500 ms after the sale', () => 
     t.nextSale();
     assert.deepEqual([t.view, t.done], ['sell', null]);
 });
+
+test('a link away is refused while the sale is being sent, and every refusal closes the till menu first', () => {
+    let hidden = 0;
+    globalThis.document = { getElementById: (id) => (id === 'till-menu' ? { hidePopover: () => hidden++ } : null) };
+    try {
+        const t = reloading();
+        t.text.needs_connection = 'offline';
+        let prevented = 0;
+        const event = { preventDefault: () => prevented++ };
+        t.needsConnection(event, 'closing');
+        assert.deepEqual([prevented, hidden], [0, 0]);
+        t.busy = true;
+        for (const link of ['owner', 'closing', 'signout']) t.needsConnection(event, link);
+        assert.deepEqual([prevented, hidden, t.toast.text], [3, 3, 'locked']);
+        t.busy = false;
+        t.online = false;
+        t.needsConnection(event, 'signout');
+        assert.deepEqual([prevented, hidden, t.toast.text], [4, 4, 'offline']);
+    } finally {
+        delete globalThis.document;
+    }
+});

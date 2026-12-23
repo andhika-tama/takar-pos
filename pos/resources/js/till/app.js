@@ -308,16 +308,16 @@ export function till(deps = {}) {
             this.rev++;
         },
 
-        /** OFF-7: a link that needs the server is refused while offline. */
+        /** OFF-7, SELL-4: a link away is refused while offline, or while a sale is being sent or unsettled. */
         needsConnection(event, action) {
             // Leaving would drop the key of a sale that may be recorded: entering the goods again could sell them twice.
-            if (this.unsettled) {
-                event.preventDefault();
-                return this.say(this.text.maybe_recorded, 'warning');
-            }
-            if (this.online || !requiresConnection(action)) return;
+            const why = this.locked ? this.text.locked
+                : this.unsettled ? this.text.maybe_recorded
+                : !this.online && requiresConnection(action) ? this.text.needs_connection : null;
+            if (why === null) return;
             event.preventDefault();
-            this.say(this.text.needs_connection, 'warning');
+            globalThis.document?.getElementById('till-menu')?.hidePopover(); // the menu's top layer would cover the toast
+            this.say(why, 'warning');
         },
 
         post(url, body) {
