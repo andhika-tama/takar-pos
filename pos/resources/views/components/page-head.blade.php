@@ -80,6 +80,16 @@
     </header>
 @endif
 
+{{-- The side menu and the Lainnya sheet are outside the Livewire root, so an action does not redraw them: each new set of
+     counts is copied into them. The key makes a changed set a new element, so it runs again. --}}
+@if ($owner)
+    @php($counts = json_encode(array_map(fn (array $destination) => $destination['count'] ? angka($destination['count']) : '', $menu)))
+    <span hidden wire:key="menu-counts-{{ md5($counts) }}" data-counts="{{ $counts }}" x-data x-init="
+        const counts = JSON.parse($el.dataset.counts);
+        document.querySelectorAll('[data-menu-count]').forEach((el) => { el.textContent = counts[el.dataset.menuCount]; el.hidden = ! el.textContent; });
+    "></span>
+@endif
+
 {{-- DEMO-2: every Owner page says the figures are made up. --}}
 @if ($owner && config('takar.demo'))
     <p class="flex items-start gap-2 rounded-md bg-surface-muted p-3 text-body text-fg">

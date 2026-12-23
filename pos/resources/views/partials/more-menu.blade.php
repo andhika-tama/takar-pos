@@ -4,12 +4,12 @@
     $running = \App\Models\Promo::inForce(now())->count();
     $kasirs = \App\Models\User::where('role', \App\Enums\Role::Kasir)->where('active', true)->count();
     $backup = \App\Support\Backup::lastSuccessfulAt();
-    $row = fn (array $item, string $icon, ?string $sub = null, ?int $count = null, ?string $title = null) => [
-        'href' => route($item['route']), 'current' => request()->routeIs(...($item['routes'] ?? [$item['route']])), 'title' => $title ?? $item['label'], 'icon' => $icon, 'sub' => $sub, 'count' => $count,
+    $row = fn (array $item, string $icon, ?string $sub = null, ?string $menu = null, ?string $title = null, ?int $count = null) => [
+        'href' => route($item['route']), 'current' => request()->routeIs(...($item['routes'] ?? [$item['route']])), 'title' => $title ?? $item['label'], 'icon' => $icon, 'sub' => $sub, 'menu' => $menu, 'count' => $count,
     ];
     $groups = [
         '' => [
-            $row($menu['sales'], 'receipt', Str::ucfirst(Str::lower(implode(', ', array_column($menu['sales']['tabs'], 'label')))), $menu['sales']['count']),
+            $row($menu['sales'], 'receipt', Str::ucfirst(Str::lower(implode(', ', array_column($menu['sales']['tabs'], 'label')))), 'sales', count: $menu['sales']['count']),
             $row($menu['promos'], 'tag', $running ? __(':count running', ['count' => angka($running)]) : null),
             $row($menu['reports'], 'chart-column', __('Omzet, profit, tax')),
         ],
@@ -45,8 +45,8 @@
                                 <span class="tk-row__sub">{{ $item['sub'] }}</span>
                             @endif
                         </span>
-                        @if ($item['count'])
-                            <span class="tk-count">{{ angka($item['count']) }}</span>
+                        @if ($item['menu'])
+                            <span class="tk-count" data-menu-count="{{ $item['menu'] }}" @if (! $item['count']) hidden @endif>{{ angka($item['count'] ?? 0) }}</span>
                         @endif
                         <x-icon.chevron-right class="ic-sm text-fg-muted" />
                     </a>

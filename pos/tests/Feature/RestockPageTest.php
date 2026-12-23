@@ -4,14 +4,18 @@ namespace Tests\Feature;
 
 use App\Actions\AdjustStock;
 use App\Actions\CorrectSale;
+use App\Actions\ReceiveStock;
 use App\Jobs\RefreshForecasts;
 use App\Livewire\Restock;
 use App\Models\ForecastResult;
 use App\Models\ForecastRun;
 use App\Models\Product;
 use App\Models\Supplier;
+use App\Models\SupplierOrder;
 use App\Models\User;
+use App\Support\Menu;
 use App\Support\RestockReason;
+use App\Support\RestockSummary;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
@@ -70,6 +74,43 @@ class RestockPageTest extends TestCase
         $result->save();
 
         return $result;
+    }
+
+    /** D4: Beranda, the menu and Belanja count the same rows, and Beranda costs them as Belanja does. */
+    public function test_the_advice_counted_is_only_what_belanja_still_asks_about(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-09 08:00', 'Asia/Jakarta'));
+        $run = $this->forecastRun('2026-11-09 02:00');
+        $product = function (string $name, array $result = [], ?Supplier $supplier = null) use ($run): Product {
+            $stored = $this->store($run, $name, $result);
+            $product = Product::findOrFail($stored->product_id);
+            $product->forceFill(['cost_price' => 100, 'supplier_id' => $supplier?->id ?? $product->supplier_id])->save();
+
+            return $product;
+        };
+        // 25 pcs in a dus of 24 is 2 dus: 48 pcs. 5 pcs at a supplier's minimum of 10 is 10 pcs.
+        $dus = $product('Dus', ['suggested_quantity' => 25]);
+        $dus->update(['purchase_unit_id' => $dus->units()->create(['name' => 'dus', 'factor' => 24, 'sell_price' => 1000])->id]);
+        $product('Minimum', ['suggested_quantity' => 5], Supplier::factory()->create(['min_order_qty' => 10]));
+        $product('Tanpa Supplier', ['suggested_quantity' => 3])->forceFill(['supplier_id' => null])->save();
+        $drafted = $product('Draf', ['suggested_quantity' => 7]);
+        SupplierOrder::create(['supplier_id' => $drafted->supplier_id, 'status' => 'draft', 'created_by' => $this->owner->id])
+            ->items()->create(['product_unit_id' => $drafted->baseUnit()->id, 'quantity' => 7]);
+        $product('Dipesan', ['suggested_quantity' => 7])->forceFill(['on_order' => 7])->save();
+        $received = $product('Diterima', ['suggested_quantity' => 7]);
+        app(ReceiveStock::class)->handle($received->supplier, [['product_unit_id' => $received->baseUnit()->id, 'quantity' => 1, 'unit_cost' => 100]], $this->owner);
+        $product('Nonaktif', ['suggested_quantity' => 7])->forceFill(['deactivated_at' => now()])->save();
+        $product('Cukup', ['suggested_quantity' => 0]);
+
+        $this->assertSame(['count' => 3, 'cost' => (48 + 10 + 3) * 100], RestockSummary::summary());
+        $this->assertSame(3, RestockSummary::count());
+        $this->assertSame(3, Menu::for($this->owner)['restock']['tabs'][0]['count']);
+        $page = Livewire::actingAs($this->owner)->test(Restock::class);
+        $asked = $page->viewData('toOrder')->filter(fn (array $row) => ! $row['draftSupplierId'] && ! $row['inactive'] && $row['packs'] > 0);
+        $this->assertSame(['Dus', 'Minimum', 'Tanpa Supplier'], $asked->pluck('name')->values()->all());
+        $this->assertSame(RestockSummary::summary()['cost'], $asked->sum('estimate'));
+        $this->assertSame(2, $page->viewData('suppliers')->sum('count'));
+        $this->assertSame(['Tanpa Supplier'], $page->viewData('orphans')->pluck('name')->all());
     }
 
     public function test_reason_states_demand_lead_time_stock_and_quantity_in_the_purchase_unit(): void

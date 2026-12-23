@@ -39,6 +39,8 @@
                                         {{-- Why there is no delete button, when the product count does not say it. --}}
                                         @if ($supplier->products_count === 0 && $supplier->purchase_receipts_exists)
                                             <span class="block text-body-sm text-fg-muted">{{ __('Has goods received, cannot be deleted') }}</span>
+                                        @elseif ($supplier->products_count > 0 && $supplier->active_count === 0)
+                                            <span class="block text-body-sm text-fg-muted">{{ __('Used by inactive products, cannot be deleted') }}</span>
                                         @endif
                                     </td>
                                     <td class="max-lg:order-2 max-lg:basis-full max-lg:text-body-sm max-lg:text-fg-muted">{{ $supplier->whatsapp ? \App\Rules\WhatsAppNumber::local($supplier->whatsapp) : __('No WhatsApp number') }}</td>

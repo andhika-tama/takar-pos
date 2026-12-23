@@ -12,7 +12,9 @@ use App\Models\StockMovement;
 use App\Models\User;
 use App\Support\SalesReport;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonPeriod;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\Concerns\SellsProducts;
 use Tests\TestCase;
@@ -306,6 +308,24 @@ class OmzetReportTest extends TestCase
         $page('?grain=day')->assertSee($link(['tab' => 'produk', 'grain' => 'day']), false)->assertSee($link(['grain' => 'day']), false);
         $page('?tab=produk&year=2025')->assertSee($link(['tab' => 'jam', 'year' => 2025]), false);
         $page('?grain=decade&year=abc')->assertSee($link(['tab' => 'produk']), false);
+    }
+
+    public function test_products_with_the_same_margin_and_name_are_listed_by_id(): void
+    {
+        $products = Product::factory()->count(30)->create(['name' => 'Sama', 'cost_price' => 500]);
+        foreach ($products->reverse() as $product) {
+            $product->baseUnit()->update(['sell_price' => 1000]);
+            StockMovement::record($product, 1, 'adjustment', $this->owner, 'Stok awal');
+            $this->sell($this->kasir, [[$product->baseUnit()->refresh(), 1]]);
+        }
+        $today = CarbonImmutable::now('Asia/Jakarta')->startOfDay();
+
+        // Groups by hashing instead of sorting on the id, so equal rows arrive in no order of their own.
+        DB::statement('SET LOCAL enable_sort = off');
+
+        $rows = app(SalesReport::class)->marginByProduct(CarbonPeriod::create($today, $today));
+
+        $this->assertSame($products->modelKeys(), array_column($rows, 'product_id'));
     }
 
     public function test_a_top_product_below_the_minimum_margin_is_flagged(): void

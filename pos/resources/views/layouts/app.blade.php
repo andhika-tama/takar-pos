@@ -28,9 +28,7 @@
                 @endif
                 <x-nav-link :href="route($destination['route'])" :active="$at($key)">
                     <x-dynamic-component :component="'icon.'.$destination['icon']" class="ic-sm" />{{ $destination['label'] }}
-                    @if ($destination['count'])
-                        <span class="tk-count">{{ angka($destination['count']) }}</span>
-                    @endif
+                    <span class="tk-count" data-menu-count="{{ $key }}" @if (! $destination['count']) hidden @endif>{{ angka($destination['count'] ?? 0) }}</span>
                 </x-nav-link>
             @endforeach
             <div class="tk-side__foot flex-wrap">

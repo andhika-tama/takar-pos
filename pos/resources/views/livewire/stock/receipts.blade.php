@@ -27,7 +27,7 @@
     @endif
 
     {{-- Two columns only from 1440 px: below that a three-digit quantity no longer fits in the line table. --}}
-    <x-list-form form-first :open="$showForm" :title="__('Record goods received')" class="min-[1440px]:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
+    <x-list-form form-first :open="$showForm" :title="__('Record goods received')" class="min-[1440px]:grid-cols-[minmax(0,5fr)_minmax(260px,2fr)]">
         <div class="grid gap-4 lg:grid-cols-2">
             <x-select name="supplier_id" :label="__('Supplier')" wire:model="supplier_id">
                 <option value="">{{ __('Choose a supplier') }}</option>
@@ -47,8 +47,9 @@
         <x-product-search :capped="$capped" />
 
         {{-- UNIT-5: any unit; stock rises by quantity × the unit's size, and the cost per base unit is set. --}}
-        <table class="tk-table -mx-5 w-[calc(100%+40px)] max-lg:block lg:table-fixed">
-            <colgroup><col class="w-[38%]"><col class="w-[13%]"><col class="w-[21%]"><col class="w-[18%]"><col class="w-[10%]"></colgroup>
+        <table class="tk-table -mx-5 w-[calc(100%+40px)] max-lg:block lg:table-fixed lg:[&_td]:px-2 lg:[&_th]:px-2">
+            {{-- Fixed figure columns, so a 4-digit quantity fits; the product choice takes the rest. --}}
+            <colgroup><col><col class="w-22"><col class="w-32"><col class="w-38"><col class="w-14"></colgroup>
             <thead class="max-lg:hidden">
                 <tr>
                     <th scope="col">{{ __('Product and unit') }}</th>

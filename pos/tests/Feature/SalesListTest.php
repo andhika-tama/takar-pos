@@ -314,6 +314,15 @@ class SalesListTest extends TestCase
         $this->assertSame(['count' => 2, 'omzet' => null], $summary('2026-12-07', '2026-12-13')); // a voided sale is still a selling day
         $this->close('2026-12-10');
         $this->assertSame(['count' => 2, 'omzet' => 3000], $summary('2026-12-07', '2026-12-13'));
+
+        // 00.30 WIB on the 11th is 17.30 on the 10th in UTC: it is the 11th that waits, and the closed 10th does not cover it.
+        $this->travelTo(CarbonImmutable::parse('2026-12-11 00:30', 'Asia/Jakarta'));
+        $this->sell($this->kasir, [[$this->product->baseUnit()->refresh(), 4]]);
+        $this->travelTo(CarbonImmutable::parse('2026-12-14 08:00', 'Asia/Jakarta'));
+        $this->assertSame(['count' => 2, 'omzet' => 3000], $summary('2026-12-07', '2026-12-10')); // the day before the border
+        $this->assertSame(['count' => 1, 'omzet' => null], $summary('2026-12-11', '2026-12-11')); // the day after it
+        $this->close('2026-12-11');
+        $this->assertSame(['count' => 1, 'omzet' => 4000], $summary('2026-12-11', '2026-12-11'));
     }
 
     public function test_list_filters_by_payment_and_shows_what_is_left_of_a_returned_sale(): void

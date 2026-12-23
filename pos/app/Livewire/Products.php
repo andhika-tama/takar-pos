@@ -318,7 +318,7 @@ class Products extends Component
         $zone = ShopSetting::current()->time_zone;
         $changes = $product->baseUnit()->priceChanges()->latest('effective_at')->latest('id')->limit(6)->get();
         $received = PurchaseReceipt::whereHas('items', fn (Builder $q) => $q->whereIn('product_unit_id', $product->units()->select('id')))
-            ->latest()->first();
+            ->latest()->latest('id')->first();
 
         return [
             'stock' => $product->stock_on_hand,
@@ -413,7 +413,7 @@ class Products extends Component
         $filter = $this->activeFilter();
         $query = $filter === '' && trim((string) $this->search) !== '' ? Product::query() : StockFilter::for($filter);
 
-        return $query->search((string) $this->search)->orderBy('name');
+        return $query->search((string) $this->search)->orderBy('name')->orderBy('id');
     }
 
     /**

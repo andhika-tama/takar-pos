@@ -147,7 +147,7 @@ class StockCount extends Component
             ->when($count->category_id, fn ($q) => $q->where('category_id', $count->category_id)) : null;
         $limit = trim((string) $this->search) === '' ? 30 : 8;
         $found = $count
-            ? (clone $uncounted)->search((string) $this->search)->orderBy('name')->limit($limit + 1)
+            ? (clone $uncounted)->search((string) $this->search)->orderBy('name')->orderBy('id')->limit($limit + 1)
                 ->with(['units' => fn ($q) => $q->where('factor', 1)])->get()
             : collect();
 

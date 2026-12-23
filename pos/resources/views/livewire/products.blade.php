@@ -33,6 +33,7 @@
                         $countClass = $value === 'perlu' ? '' : 'max-lg:hidden';
                     @endphp
                     <button type="button" wire:key="filter-{{ $value }}" wire:click="$set('filter', '{{ $value }}')" aria-pressed="{{ $activeFilter === $value ? 'true' : 'false' }}"
+                        @if ($activeFilter === $value) x-init="$nextTick(() => $el.scrollIntoView({ block: 'nearest', inline: 'nearest' }))" @endif
                         class="tk-chip {{ $phoneOnly ? 'lg:hidden' : '' }} {{ $phoneLast ? 'max-lg:order-last' : '' }}">
                         {{ $label }}<span class="{{ $countClass }}"> · {{ angka($counts[$value]) }}</span>
                     </button>

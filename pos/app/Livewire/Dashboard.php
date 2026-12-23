@@ -137,7 +137,7 @@ class Dashboard extends Component
             $add('warning', 'triangle-alert', ReviewNotices::gapsText($gaps), $this->names($names, count($names)), 'stock.gaps');
         }
         if ($low = StockFilter::lowOrOut()->count()) {
-            $names = StockFilter::lowOrOut()->orderBy('stock_on_hand')->orderBy('name')->limit(3)->pluck('name')->all();
+            $names = StockFilter::lowOrOut()->orderBy('stock_on_hand')->orderBy('name')->orderBy('id')->limit(3)->pluck('name')->all();
             $add('warning', 'package', __(':count products running out', ['count' => angka($low)]), $this->names($names, $low), 'products', ['filter' => 'perlu']);
         }
         $advice = RestockSummary::summary();

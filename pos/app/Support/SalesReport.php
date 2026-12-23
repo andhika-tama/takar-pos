@@ -86,7 +86,7 @@ final class SalesReport
     /** @return list<array{product_id: int, name: string, quantity: int, revenue: int, cost: int, margin: int}> highest margin first */
     public function marginByProduct(CarbonPeriod $period): array
     {
-        return $this->products($period)->orderByDesc('margin')->orderBy('name')->get()
+        return $this->products($period)->orderByDesc('margin')->orderBy('name')->orderBy('product_id')->get()
             ->map(fn ($row) => [
                 'product_id' => (int) $row->product_id,
                 'name' => $row->name,

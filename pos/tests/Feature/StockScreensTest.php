@@ -80,10 +80,14 @@ class StockScreensTest extends TestCase
         $empty = Supplier::factory()->create(['name' => 'Kosong']);
         $other = Supplier::factory()->create(['name' => 'Lain']);
 
+        $this->assertSame(1, substr_count(Livewire::test(Suppliers::class)->html(), 'Masih dipakai produk nonaktif'));
         Livewire::test(Suppliers::class)
             ->assertViewHas('suppliers', fn ($list) => $list->pluck('active_count', 'name')->all() === ['Aktif' => 1, 'Kosong' => 0, 'Lain' => 0, 'Lama' => 0])
             ->assertSeeHtml("confirmDelete({$empty->id})")
             ->assertDontSeeHtml("confirmDelete({$used->id})")->assertDontSeeHtml("confirmDelete({$retired->id})")
+            // "0 produk" and no delete button: the row of the one with only inactive products says why, once.
+            ->assertSeeInOrder(['Lama', 'Masih dipakai produk nonaktif, tidak bisa dihapus'])
+            ->assertSeeHtmlInOrder(['supplier-'.$retired->id, 'Masih dipakai produk nonaktif'])
             // "+" after an edit starts an empty form, not a rename.
             ->call('edit', $used->id)->call('create')->assertSet('editingId', null)->assertSet('name', '')->assertSet('min_order_qty', 1)
             // The delete sheet leaves the form beside it alone.

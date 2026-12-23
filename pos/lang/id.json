@@ -902,6 +902,7 @@
     ":range: :count transactions. Omzet per payment method appears after day closing.": ":range: :count transaksi. Omzet per cara bayar tampil setelah tutup kasir.",
     "Omzet per payment method appears after day closing.": "Omzet per cara bayar tampil setelah tutup kasir.",
     "A return or void made later is counted here on the day it was made, so an amount can differ from Reports.": "Retur atau pembatalan yang dibuat belakangan dihitung di sini pada hari dibuatnya, jadi angkanya bisa berbeda dengan Laporan.",
+    "Used by inactive products, cannot be deleted": "Masih dipakai produk nonaktif, tidak bisa dihapus",
     "Has goods received, cannot be deleted": "Ada barang masuk, tidak bisa dihapus",
     "Create all": "Buat semua",
     "Show": "Tampilkan",

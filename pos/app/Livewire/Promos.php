@@ -238,7 +238,7 @@ class Promos extends Component
         $rows = Product::whereNull('deactivated_at')
             ->where(fn ($q) => $q->whereIn('id', $productIds)->orWhereIn('category_id', $categoryIds))
             ->with(['units' => fn ($q) => $q->whereNull('deactivated_at')->orderBy('factor')])
-            ->orderBy('name')->get()
+            ->orderBy('name')->orderBy('id')->get()
             ->map(function (Product $product) use ($promo, $minimum) {
                 $priced = Pricing::price($product->units->map(fn (ProductUnit $u) => [
                     'unit_price' => $u->sell_price, 'quantity' => 1, 'base_quantity' => $u->factor, 'promo' => $promo,
