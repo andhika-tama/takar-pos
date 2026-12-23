@@ -53,7 +53,8 @@
             <h2 id="order-title" class="sr-only">{{ __('To order (:count)', ['count' => $toOrder->count()]) }}</h2>
             @if ($toOrder->isEmpty())
                 <p class="text-body text-fg-muted">{{ __('Nothing needs ordering right now.') }}</p>
-            @else
+            @endif
+            @if ($toOrder->isNotEmpty() || $orphans->isNotEmpty())
                 <div class="grid gap-4 lg:grid-cols-3">
                     <x-stat :label="__('Estimated cost')" :value="rupiah($suppliers->sum('cost'))">{{ __(':count products ready to order', ['count' => angka($suppliers->sum('count'))]) }}</x-stat>
                     <x-stat :label="__('Runs out within 2 days')" :value="__(':count products', ['count' => angka($soon)])" class="*:[dd]:first-of-type:text-danger">

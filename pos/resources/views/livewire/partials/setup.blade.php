@@ -6,9 +6,9 @@
     $words = [
         'shop' => [__('Set up your shop'), __('Fill in the name, address and time zone of the shop.'), __('The shop name is filled in.'), 'settings', __('Set up your shop')],
         'category' => [__('Add category'), __('Group the products, for example Drinks and Snacks.'), __(':count categories', ['count' => angka($setup['category']['count'])]), 'categories', __('Add category')],
-        'product' => [__('Add product'), __('Fill in the name, sell price, cost and opening stock. The barcode can be scanned with a phone.'), __(':count products', ['count' => angka($setup['product']['count'])]), 'products', __('Add product')],
+        'product' => [__('Add product'), __('Fill in the name, sell price and cost. The barcode can be scanned with a phone.'), __(':count products', ['count' => angka($setup['product']['count'])]), 'products', __('Add product')],
         'kasir' => [__('Add kasir'), __('Make an account for the person who minds the till.'), __(':count kasir', ['count' => angka($setup['kasir']['count'])]), 'staff', __('Add kasir')],
-        'sale' => [__('Try selling one item'), __('Start selling and finish one practice sale.'), null, 'pos', __('Start selling')],
+        'sale' => [__('Try selling one item'), __('Enter the stock through Goods received first, then finish one practice sale.'), null, 'pos', __('Start selling')],
     ];
 @endphp
 

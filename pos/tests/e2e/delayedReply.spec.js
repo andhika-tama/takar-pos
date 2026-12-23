@@ -275,6 +275,37 @@ async function removeWithChecksOut(page, checked, remove, selector, lost = false
     await page.unrouteAll({ behavior: 'ignoreErrors' });
 }
 
+test('a removed row stays away when the answer to an earlier field check comes last', async ({ page }) => {
+    await signIn(page, OWNER);
+    await page.goto('/stock/receipts');
+    const costs = page.locator('input[id^="lines."][id$=".unit_cost"]');
+    await field(page, 'lines.0.unit_cost').fill('1000');
+    await page.getByRole('button', { name: 'Tambah baris' }).click();
+    await field(page, 'lines.1.unit_cost').fill('2000');
+    await field(page, 'lines.1.unit_cost').blur();
+    await page.waitForLoadState('networkidle');
+
+    // Two checks out, the second one slow; the removal is answered at once.
+    let checks = 0;
+    await page.route(/livewire[^/]*\/update/, async (route) => {
+        const response = await route.fetch();
+        if (!/"method":"remove/.test(route.request().postData())) await new Promise((done) => setTimeout(done, ++checks === 1 ? 700 : 2500));
+        await route.fulfill({ response });
+    });
+    for (const [id, value] of [['lines.0.quantity', '3'], ['lines.0.unit_cost', '1500']]) {
+        await field(page, id).fill(value);
+        await field(page, id).blur();
+        await page.waitForTimeout(200); // each its own request
+    }
+    await page.getByRole('button', { name: 'Hapus baris' }).first().click();
+    await page.waitForTimeout(4000);
+    expect(checks).toBe(2);
+    await expect(costs).toHaveCount(1);
+    await expect(costs).toHaveValue('2000');
+    await expect(page.locator('[inert]')).toHaveCount(0);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('rows take no text from the press on a removal until its answer, with two field checks still out', async ({ page }) => {
     await signIn(page, OWNER);
     await page.goto('/stock/receipts');

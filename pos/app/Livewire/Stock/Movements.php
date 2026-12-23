@@ -4,8 +4,11 @@ namespace App\Livewire\Stock;
 
 use App\Livewire\Concerns\PicksProducts;
 use App\Models\Product;
+use App\Models\PurchaseReceipt;
+use App\Models\SaleCorrection;
 use App\Models\ShopSetting;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use Livewire\Attributes\Url;
@@ -57,7 +60,10 @@ class Movements extends Component
         $movements = $in = $out = null;
 
         if ($product) {
-            $movements = $product->stockMovements()->with('user:id,name')
+            $movements = $product->stockMovements()->with(['user:id,name', 'source' => fn (MorphTo $source) => $source->morphWith([
+                SaleCorrection::class => ['sale:id'],
+                PurchaseReceipt::class => ['supplier:id,name'],
+            ])])
                 ->when(in_array($this->type, self::TYPES, true), fn ($query) => $query->where('type', $this->type))
                 ->latest('id')->paginate(20);
 

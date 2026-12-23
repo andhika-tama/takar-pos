@@ -127,7 +127,7 @@ class Omzet extends Component
             $to = $today->min($from->endOfYear())->startOfDay();
             if ($to >= $from) {
                 $change = Money::changePercent(
-                    $this->sum($report, $from, $to),
+                    $omzet,
                     $this->sum($report, $from->subYear(), $year === $today->year ? $to->subYearNoOverflow() : $from->subDay()),
                 );
             }

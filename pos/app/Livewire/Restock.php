@@ -93,7 +93,8 @@ class Restock extends Component
         }
 
         $rows = $this->rows($run);
-        $toOrder = $rows->where('group', 'order')->values();
+        // An inactive product without a supplier asks nothing of the Owner.
+        $toOrder = $rows->where('group', 'order')->reject(fn (array $row) => $row['inactive'] && ! $row['hasSupplier'])->values();
         // D14: one card per supplier, products without one apart.
         $suppliers = $toOrder->where('hasSupplier', true)->groupBy('supplierId')->map(fn (Collection $group) => [
             'id' => $group->first()['supplierId'],
@@ -114,10 +115,10 @@ class Restock extends Component
             'hasRun' => $run !== null,
             'toOrder' => $toOrder,
             'suppliers' => $suppliers,
-            'orphans' => $toOrder->where('hasSupplier', false)->values(),
+            'orphans' => $rows->where('needsSupplier', true)->values(),
             'soon' => $toOrder->filter(fn (array $row) => $row['stock'] <= 0 || ($row['days'] !== null && $row['days'] <= 2))->count(),
             'out' => $toOrder->where('stock', '<=', 0)->pluck('name'),
-            'notPossible' => $rows->where('group', 'impossible')->values(),
+            'notPossible' => $rows->where('group', 'impossible')->where('needsSupplier', false)->values(),
             'notNeeded' => $rows->where('group', 'none')->values(),
         ])->title(__('Restock advice'));
     }
@@ -186,6 +187,13 @@ class Restock extends Component
             'arrived' => __('Arrived'),
             default => null,
         };
+        $group = match (true) {
+            $r->suggested_quantity === null || $r->status === 'missing_lead_time' => 'impossible',
+            $r->suggested_quantity > 0 => 'order',
+            default => 'none',
+        };
+        // The service names no quantity without a lead time, so these stand in both groups.
+        $needsSupplier = ! $supplier && ! $product->deactivated_at && $group !== 'none';
         $packs = $this->packs[$r->product_id] ?? ($met ? 0 : (int) $r->default_packs);
         // D14: days left only where the product's own sales support a rate (RST-5).
         $days = $r->status === 'ok' && $r->weekly_rate > 0 ? (int) floor(max($stock, 0) * 7 / $r->weekly_rate) : null;
@@ -218,14 +226,11 @@ class Restock extends Component
             'packs' => $packs,
             'order' => angka($packs).' '.$unit->name.($unit->factor > 1 && $packs ? ' ('.angka($packs * $unit->factor).')' : ''),
             'estimate' => $packs * $unit->factor * $product->cost_price,
-            'group' => match (true) {
-                $r->suggested_quantity === null || $r->status === 'missing_lead_time' => 'impossible',
-                $r->suggested_quantity > 0 => 'order',
-                default => 'none',
-            },
+            'group' => $group,
+            'needsSupplier' => $needsSupplier,
             'status' => $r->status,
             'quantity' => $r->suggested_quantity > 0 ? RestockReason::quantity($r) : null,
-            'reason' => RestockReason::for($r),
+            'reason' => $needsSupplier ? __('No supplier yet. Choose one first, so the order can be worked out.') : RestockReason::for($r),
             // RST-7: one weekly figure when all 4 weeks show the same, otherwise each week.
             'forecast' => match (true) {
                 $weeks === [] => null,

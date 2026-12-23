@@ -172,9 +172,10 @@
   .tk-card { background: var(--takar-surface); border: 1px solid var(--takar-line); border-radius: var(--takar-radius-lg); }
   .tk-card__head { display: flex; align-items: center; justify-content: space-between; gap: var(--takar-space-3); padding: var(--takar-space-4) var(--takar-space-5) var(--takar-space-3); }
   .tk-card__title { font-size: 18px; line-height: 24px; font-weight: 700; }
-  .tk-stat { background: var(--takar-surface); border: 1px solid var(--takar-line); border-radius: var(--takar-radius-lg); padding: var(--takar-space-5); display: flex; flex-direction: column; gap: var(--takar-space-2); }
+  .tk-stat { container-type: inline-size; background: var(--takar-surface); border: 1px solid var(--takar-line); border-radius: var(--takar-radius-lg); padding: var(--takar-space-5); display: flex; flex-direction: column; gap: var(--takar-space-2); }
   .tk-stat__label { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--takar-fg-muted); }
-  .tk-stat__value { font-size: 28px; line-height: 34px; font-weight: 800; letter-spacing: -0.01em; }
+  /* A character of a long figure is at most 0.57em wide, so 174cqi / --chars fits the longest word; --stat is the usual size. */
+  .tk-stat__value { font-size: min(var(--stat, 28px), calc(174cqi / var(--chars, 1))); overflow-wrap: anywhere; line-height: 34px; font-weight: 800; letter-spacing: -0.01em; }
   .tk-stat__delta { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--takar-fg-muted); }
   .tk-stat--hero { background: var(--takar-primary); border-color: var(--takar-primary); color: var(--takar-on-primary); }
   .tk-stat--hero .tk-stat__label, .tk-stat--hero .tk-stat__delta { color: var(--takar-on-primary); }

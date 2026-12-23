@@ -366,4 +366,10 @@ class DashboardTest extends TestCase
                 ]],
             ])->assertForbidden();
     }
+
+    /** components.css sizes the figure by its longest word. */
+    public function test_a_stat_card_knows_its_longest_word(): void
+    {
+        $this->blade('<x-stat label="Laba" value="Rugi Rp12.345.678.901" />')->assertSee('--chars: 16', false);
+    }
 }

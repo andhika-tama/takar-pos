@@ -410,6 +410,18 @@ class SalesListTest extends TestCase
             ->set('to', 'garbage')->assertOk();
     }
 
+    public function test_a_date_postgresql_does_not_know_does_not_break_the_list(): void
+    {
+        $this->sale($this->kasir);
+
+        $list = fn (string $from, string $to) => Livewire::actingAs($this->owner)->test(Index::class)
+            ->set('from', $from)->set('to', $to)->set('method', 'tunai')->viewData('sales')->total();
+
+        // Year 0 leaves the end open; the oldest and the latest dates are real ones.
+        $this->assertSame([1, 1, 1, 0], [$list('0000-01-01', ''), $list('', '0000-01-01'), $list('0001-01-01', '9999-12-31'), $list('', '0001-01-01')]);
+        $this->actingAs($this->owner)->get('/sales?from=0000-01-01')->assertOk();
+    }
+
     public function test_day_boundaries_follow_the_shop_time_zone(): void
     {
         $late = $this->sale();

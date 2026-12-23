@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -72,6 +73,23 @@ class StockMovement extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** What made the movement: a Sale, a SaleCorrection or a PurchaseReceipt; null for an adjustment. */
+    public function source(): MorphTo
+    {
+        return $this->morphTo();
+    }
+
+    /** Where it comes from, in words: the reason, else the sale's number or the supplier. */
+    public function origin(): ?string
+    {
+        return $this->reason ?? match ($this->source_type) {
+            Sale::class => $this->source->number,
+            SaleCorrection::class => $this->source->sale->number,
+            PurchaseReceipt::class => $this->source->supplier->name,
+            default => null,
+        };
     }
 
     public function typeLabel(): string

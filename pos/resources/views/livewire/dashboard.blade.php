@@ -15,7 +15,7 @@
         [$omzet, $week, $month, $count] = $kpis;
     @endphp
     <div class="grid grid-cols-2 gap-3 lg:gap-4 xl:grid-cols-4">
-        <x-stat hero class="col-span-2 max-lg:[&_.tk-stat\_\_value]:text-[32px] max-lg:[&_.tk-stat\_\_value]:leading-[38px] lg:col-span-1" :label="$omzet['label']" :value="rupiah($omzet['amount'])">
+        <x-stat hero class="col-span-2 max-lg:[--stat:32px] max-lg:[&_.tk-stat\_\_value]:leading-[38px] lg:col-span-1" :label="$omzet['label']" :value="rupiah($omzet['amount'])">
             @if ($omzet['trend'] === 'up')
                 <x-icon.trending-up class="ic-xs" /><span class="sr-only">{{ __('Up') }}</span>
             @elseif ($omzet['trend'] === 'down')
@@ -23,13 +23,13 @@
             @endif
             {{ $omzet['comparison'] }}
         </x-stat>
-        <x-stat class="max-lg:p-4 max-lg:[&_.tk-stat\_\_value]:text-title" :label="__('Gross profit')" :value="$profit['margin'] < 0 ? __('Loss :amount', ['amount' => rupiah(-$profit['margin'])]) : rupiah($profit['margin'])">
+        <x-stat class="max-lg:p-4 max-lg:[--stat:1.25rem] max-lg:[&_.tk-stat\_\_value]:leading-[1.625rem] max-lg:[&_.tk-stat\_\_value]:font-bold" :label="__('Gross profit')" :value="$profit['margin'] < 0 ? __('Loss :amount', ['amount' => rupiah(-$profit['margin'])]) : rupiah($profit['margin'])">
             @include('livewire.reports.change-badge', ['change' => $profit['change']])
             @if ($profit['percent'] !== null)
                 <span class="max-lg:hidden">{{ __('margin :percent%', ['percent' => $profit['percent']]) }}</span>
             @endif
         </x-stat>
-        <x-stat class="max-lg:p-4 max-lg:[&_.tk-stat\_\_value]:text-title" :label="$count['label']" :value="angka($count['amount'])">
+        <x-stat class="max-lg:p-4 max-lg:[--stat:1.25rem] max-lg:[&_.tk-stat\_\_value]:leading-[1.625rem] max-lg:[&_.tk-stat\_\_value]:font-bold" :label="$count['label']" :value="angka($count['amount'])">
             @include('livewire.reports.change-badge', ['change' => $count['change']])
             @if ($count['amount'] > 0)
                 <span class="max-lg:hidden">{{ __('average :amount', ['amount' => rupiah(intdiv($omzet['amount'] * 2 + $count['amount'], $count['amount'] * 2))]) }}</span>
@@ -74,7 +74,7 @@
                     <span class="text-body-sm text-fg-muted">{{ __('number = sales') }}</span>
                 </div>
                 @php($peak = max(1, ...$hours))
-                <ol class="flex gap-1 overflow-x-auto px-4 pt-1 pb-4 lg:gap-1.5 lg:px-5 lg:pb-5">
+                <ol class="relative flex gap-1 overflow-x-auto px-4 pt-1 pb-4 lg:gap-1.5 lg:px-5 lg:pb-5">
                     @foreach ($hours as $hour => $sales)
                         <li class="flex min-w-4.5 flex-1 flex-col items-center gap-1.5" wire:key="busy-{{ $hour }}">
                             <span class="grid h-10 w-full place-items-center rounded-sm text-body-sm font-bold {{ match (true) {

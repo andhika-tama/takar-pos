@@ -50,7 +50,7 @@
                             <th scope="col" class="r">{{ __('Change, in :unit', ['unit' => $unitName]) }}</th>
                             <th scope="col" class="r">{{ __('On hand after') }}</th>
                             <th scope="col">{{ __('By') }}</th>
-                            <th scope="col">{{ __('Reason') }}</th>
+                            <th scope="col">{{ __('Origin') }}</th>
                         </tr>
                     </thead>
                     <tbody class="max-lg:block">
@@ -66,7 +66,7 @@
                                     <b class="max-lg:hidden">{{ angka($movement->stock_after) }}</b>
                                 </td>
                                 <td class="max-lg:order-6 max-lg:text-right max-lg:text-body-sm max-lg:text-fg-muted">{{ $movement->user->name }}</td>
-                                <td class="text-fg-muted max-lg:order-5 max-lg:text-body-sm">{{ $movement->reason }}</td>
+                                <td class="text-fg-muted max-lg:order-5 max-lg:text-body-sm">{{ $movement->origin() }}</td>
                             </tr>
                         @endforeach
                     </tbody>

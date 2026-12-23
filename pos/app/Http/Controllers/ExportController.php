@@ -23,9 +23,11 @@ class ExportController extends Controller
         $day = function (string $key) use ($request, $zone, $today) {
             $date = $request->query->has($key) ? $request->query($key) : $today; // a cleared one arrives as null
 
-            return is_string($date) && CarbonImmutable::canBeCreatedFromFormat($date, 'Y-m-d')
+            // PostgreSQL has no year 0.
+            return is_string($date) && $date >= '0001-01-01' && CarbonImmutable::canBeCreatedFromFormat($date, 'Y-m-d')
                 ? CarbonImmutable::createFromFormat('!Y-m-d', $date, $zone) : null;
         };
+        $cashier = $request->query('cashier');
         $from = $day('from');
         $to = $day('to');
 
@@ -40,7 +42,7 @@ class ExportController extends Controller
             // Day edges are bound with their offset so the DB session zone cannot shift them.
             ->when($from, fn ($query) => $query->where('s.sold_at', '>=', $from->toIso8601String()))
             ->when($to, fn ($query) => $query->where('s.sold_at', '<', $to->addDay()->toIso8601String()))
-            ->when(ctype_digit((string) $request->query('cashier')), fn ($query) => $query->where('s.cashier_id', (int) $request->query('cashier')))
+            ->when(is_string($cashier) && ctype_digit($cashier), fn ($query) => $query->where('s.cashier_id', (int) $cashier))
             ->when(in_array($request->query('method'), ['tunai', 'qris'], true), fn ($query) => $query->where('p.method', $request->query('method')))
             ->selectRaw('s.id AS sale_id, s.sold_at, u.name AS cashier, p.method, i.product_name, i.unit_name, i.unit_factor, i.quantity,
                 i.unit_price, i.item_discount, i.transaction_discount_share, i.net_total, i.tax_share, i.unit_cost,

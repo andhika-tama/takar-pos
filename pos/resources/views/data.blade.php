@@ -63,7 +63,7 @@
                         <span class="tk-attn__icon tk-attn__icon--neutral"><x-icon.package class="ic-sm" /></span>
                         <span class="min-w-0 flex-1 basis-44">
                             <b class="block">{{ __('Stock (Excel)') }}</b>
-                            <span class="block text-body-sm text-fg-muted">{{ __('Every product with today\'s stock, cost and sell price.') }}</span>
+                            <span class="block text-body-sm text-fg-muted">{{ __('Every product with today\'s stock and cost.') }}</span>
                         </span>
                         <a href="{{ route('exports.stock') }}" class="tk-btn tk-btn--secondary"><x-icon.download class="ic-sm" />{{ __('Download') }}</a>
                     </li>

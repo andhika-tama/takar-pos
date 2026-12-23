@@ -26,8 +26,11 @@ if (navigator.serviceWorker) {
 
 // Livewire sends a wholly changed array (two edited rows) as the live object itself and compares the reply against it,
 // so whatever is typed while the request is out is overwritten. Compare against a copy of what was sent.
-document.addEventListener('livewire:init', () => window.Livewire.interceptMessage(({ message, onSend }) => {
+// `answers` holds a promise per request that is still out, for $focusAfter.
+const answers = new Map();
+document.addEventListener('livewire:init', () => window.Livewire.interceptMessage(({ message, onSend, onFinish }) => {
     onSend(() => { message.updates = JSON.parse(JSON.stringify(message.updates)); });
+    answers.set(message, new Promise((done) => onFinish(() => { answers.delete(message); done(); })));
 }));
 
 // The till page (GET /pos). Alpine comes with Livewire and starts on DOMContentLoaded, after this module has run.
@@ -41,7 +44,9 @@ document.addEventListener('alpine:init', () => window.Alpine.data('productPicker
 // add button may be far below. From the press until the reply is applied, or the request fails, `removing` in the nearest
 // x-data is true: the rows bind :inert to it, as what is typed there would be overwritten. wire:loading would only start when
 // the removal is sent, and the reply to an earlier request takes its attribute away.
-document.addEventListener('alpine:init', () => window.Alpine.magic('focusAfter', (el) => (removal, to) => {
+// The removal is sent once the field checks still out are answered: Livewire waits for the first of them only, and a later
+// one's reply, made before the removal, would bring the row back.
+document.addEventListener('alpine:init', () => window.Alpine.magic('focusAfter', (el) => (remove, to) => {
     const [rows, scope] = [el.closest('table'), el.closest('[data-tiers], form')];
     const data = window.Alpine.$data(el);
     data.removing = true;
@@ -50,7 +55,13 @@ document.addEventListener('alpine:init', () => window.Alpine.magic('focusAfter',
         const at = document.activeElement;
         if (at === document.body || rows.contains(at)) scope.querySelector(to).focus({ preventScroll: true });
     });
-    removal.then(settled, settled);
+    const send = async () => {
+        const out = [...answers].filter(([message]) => message.component.el.contains(el)).map(([, answer]) => answer);
+        if (!out.length) return remove();
+        await Promise.all(out);
+        return send(); // a check that was still waiting to be sent
+    };
+    send().then(settled, settled);
 }));
 
 // A popover closes: after Escape or its own buttons the browser gives the focus back to the opener. After a tap outside it

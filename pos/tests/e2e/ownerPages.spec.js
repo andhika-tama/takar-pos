@@ -29,6 +29,30 @@ const aSale = () => php(`App\\Models\\Sale::value('id') ?? (function () {
     ]), App\\Models\\User::where('username', 'kasir')->first())->id;
 })()`);
 
+test('Beranda: many hours do not slide the page on a phone, and a figure in the billions stays on one line in its card', async ({ page }) => {
+    aSale(); // a shop without a sale shows the setup steps
+    await signIn(page, OWNER);
+    for (const [width, height] of [[360, 800], [1280, 800]]) {
+        await page.setViewportSize({ width, height });
+        await page.goto('/');
+        const [slid, figures] = await page.evaluate(() => {
+            const hours = document.querySelector('[aria-labelledby="hours-title"] ol');
+            while (hours.children.length < 24) hours.append(hours.firstElementChild.cloneNode(true));
+            const main = document.querySelector('main');
+            main.scrollLeft = 500;
+            const figures = [...document.querySelectorAll('.tk-stat__value')].filter((el) => el.offsetParent && el.textContent.includes('Rp')).map((el) => {
+                el.textContent = 'Rp12.345.678.901';
+                el.parentElement.style.setProperty('--chars', 16); // as x-stat sets it
+                return el.scrollWidth <= el.clientWidth && el.offsetHeight < 1.5 * parseFloat(getComputedStyle(el).lineHeight);
+            });
+            return [main.scrollLeft, figures];
+        });
+        expect(slid).toBe(0);
+        expect(figures.length).toBeGreaterThan(1);
+        expect(figures).not.toContain(false);
+    }
+});
+
 test('owner pages do not scroll sideways or away from the menu at 1024 and 390 px', async ({ page }) => {
     const product = php("App\\Models\\Product::orderBy('id')->value('id')");
     const pages = ['/', '/sales', `/sales/${aSale()}`, '/sales/rejected', '/closing', '/closing?business_date=2026-01-01', '/products', `/products?edit=${product}`,

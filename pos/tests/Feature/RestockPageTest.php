@@ -182,6 +182,32 @@ class RestockPageTest extends TestCase
             ->assertSee('Tidak ada yang perlu dipesan saat ini.');
     }
 
+    /** What the forecast service returns for a product without a supplier: no lead time, so no quantity. */
+    public function test_products_without_a_supplier_stand_in_their_own_section_and_card(): void
+    {
+        $run = $this->forecastRun('2026-11-09 02:00');
+        $noLeadTime = ['status' => 'missing_lead_time', 'suggested_quantity' => null, 'lead_time_snapshot' => null];
+        $this->store($run, 'Garam', $noLeadTime)->product->update(['supplier_id' => null]);
+        $this->store($run, 'Produk Baru', ['status' => 'insufficient_data', 'method' => null, 'forecast' => [], 'baseline' => [], 'weekly_rate' => null, 'suggested_quantity' => null])->product->update(['supplier_id' => null]);
+        $this->store($run, 'Lama', $noLeadTime)->product->forceFill(['supplier_id' => null, 'deactivated_at' => now()])->save();
+        $this->store($run, 'Minyak Goreng', $noLeadTime); // its supplier has no lead time yet
+        $page = fn () => Livewire::actingAs($this->owner)->test(Restock::class);
+        $names = fn (string $key) => $page()->viewData($key)->pluck('name')->all();
+
+        // Also with nothing to order.
+        $page()->assertSee('Tidak ada yang perlu dipesan saat ini.')
+            ->assertSeeInOrder(['Belum punya supplier', '2 produk', 'Belum ada supplier', 'Garam', 'Belum ada supplier. Pilih supplier dulu supaya jumlah pesan bisa dihitung.', 'Produk Baru', 'Belum bisa dihitung (2)'])
+            ->assertSeeHtml(route('products', ['edit' => Product::where('name', 'Garam')->value('id')]));
+        $this->assertSame(['Garam', 'Produk Baru'], $names('orphans'));
+        $this->assertSame(['Lama', 'Minyak Goreng'], $names('notPossible'));
+
+        // And beside an order; the numbers of Beranda and the menu stay what can be ordered (D4).
+        $this->store($run, 'Gula');
+        $this->assertSame(['Garam', 'Produk Baru'], $names('orphans'));
+        $this->assertSame(['Gula'], $names('toOrder'));
+        $this->assertSame(1, RestockSummary::count());
+    }
+
     // D14: per supplier, sold per day = weekly_rate / 7 and days left = floor(stock / that), on the stock the ledger
     // has after a voided and a returned sale.
     public function test_each_supplier_shows_cost_sold_per_day_and_days_left(): void

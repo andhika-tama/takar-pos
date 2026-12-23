@@ -54,11 +54,11 @@ class Index extends Component
     public function render(): View
     {
         $timeZone = ShopSetting::current()->time_zone;
-        // An empty or unreadable date leaves that end open. Day edges are built in the shop zone and bound as UTC.
-        $day = fn (string $date) => CarbonImmutable::canBeCreatedFromFormat($date, 'Y-m-d')
+        // An empty or unreadable date leaves that end open; PostgreSQL has no year 0. Day edges are built in the shop zone.
+        $day = fn (string $date) => $date >= '0001-01-01' && CarbonImmutable::canBeCreatedFromFormat($date, 'Y-m-d')
             ? CarbonImmutable::createFromFormat('!Y-m-d', $date, $timeZone) : null;
-        $start = $day($this->from)?->utc()->toIso8601String(); // with the offset, so the DB session zone cannot shift it
-        $end = $day($this->to)?->addDay()->utc()->toIso8601String();
+        $start = $day($this->from)?->toIso8601String(); // with the offset, so the DB session zone cannot shift it
+        $end = $day($this->to)?->addDay()->toIso8601String();
         $byMethod = in_array($this->method, ['tunai', 'qris'], true);
 
         $filtered = Sale::query()

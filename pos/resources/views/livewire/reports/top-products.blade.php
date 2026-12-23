@@ -8,7 +8,7 @@
         <p class="border-t border-line px-4 py-3.5 text-fg-muted lg:px-5">{{ __('No sales in this period yet.') }}</p>
     @else
         <table class="tk-table block lg:table lg:table-fixed">
-            <colgroup><col class="w-[6%]"><col class="w-[54%]"><col class="w-[22%]"><col class="w-[18%]"></colgroup>
+            <colgroup><col class="w-[6%]"><col class="w-[42%]"><col class="w-[22%]"><col class="w-[30%]"></colgroup>
             <thead class="sr-only lg:not-sr-only">
                 <tr>
                     <th scope="col">#</th>

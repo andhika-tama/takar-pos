@@ -173,6 +173,17 @@ class ExportTest extends TestCase
         $this->assertSame([3], $quantities('')); // Beranda's link names no date
     }
 
+    public function test_a_date_postgresql_does_not_know_or_a_list_of_cashiers_does_not_break_the_file(): void
+    {
+        $this->sell($this->kasir, [[$this->product('Teh', 1000)->baseUnit()->refresh(), 1]]);
+
+        // Year 0 leaves the end open; the oldest and the latest dates are real ones.
+        foreach (['from=0000-01-01&to=', 'from=0001-01-01&to=9999-12-31', 'from=&to=&cashier[]=1'] as $query) {
+            $this->assertCount(1, $this->rows('/exports/sales?'.$query), $query);
+        }
+        $this->assertCount(0, $this->rows('/exports/sales?from=&to=0001-01-01'));
+    }
+
     public function test_stock_export_has_one_row_per_product(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-11-13 10:00', 'Asia/Jakarta'));

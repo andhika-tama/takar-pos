@@ -10,7 +10,10 @@ use App\Livewire\StockCount as StockCountPage;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductUnit;
+use App\Models\Sale;
+use App\Models\SaleCorrection;
 use App\Models\StockCount;
+use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -72,6 +75,24 @@ class StockHistoryTest extends TestCase
         $this->assertSame([[2, 137], [3, 135]], $rows('return'));
         $this->assertSame([[40, 140]], $rows('purchase'));
         $this->assertCount(7, $rows('bogus'));
+    }
+
+    /** RiwayatStok, "Keterangan": the reason when there is one, else the sale's number or the supplier. */
+    public function test_each_movement_says_where_it_comes_from(): void
+    {
+        $product = $this->history();
+        $supplier = Supplier::sole();
+        [$returned, $voided] = Sale::orderBy('id')->get()->all();
+        // A gap has no reason of its own; it belongs to the offline sale that was short.
+        StockMovement::record($product, 1, 'sync_gap', $this->owner, null, $voided);
+        StockMovement::record($product, 1, 'return', $this->owner, null, SaleCorrection::where('sale_id', $returned->id)->sole());
+
+        $page = Livewire::test(Movements::class)->set('product_id', $product->id)->assertSee('Keterangan')->assertDontSee('Alasan');
+        $this->assertSame(
+            [$returned->number, $voided->number, 'Rusak', 'Rusak', 'Salah', $voided->number, $returned->number, $supplier->name, 'Stok awal'],
+            $page->viewData('movements')->getCollection()->map(fn (StockMovement $m) => $m->origin())->all(),
+        );
+        $page->assertSeeInOrder([$returned->number, $supplier->name, 'Stok awal']);
     }
 
     public function test_a_later_page_of_a_type_keeps_the_true_on_hand_after_each_row(): void

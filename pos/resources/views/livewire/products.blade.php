@@ -240,7 +240,7 @@
                                         </td>
                                         <td class="max-lg:text-right">
                                             @if ($i > 0)
-                                                <button type="button" x-on:click="tierUnit = 0; $focusAfter($wire.removeUnit({{ $i }}), '[data-add-unit]')" aria-label="{{ __('Remove unit') }}" class="tk-iconbtn tk-iconbtn--plain text-fg-muted">
+                                                <button type="button" x-on:click="tierUnit = 0; $focusAfter(() => $wire.removeUnit({{ $i }}), '[data-add-unit]')" aria-label="{{ __('Remove unit') }}" class="tk-iconbtn tk-iconbtn--plain text-fg-muted">
                                                     <x-icon.trash-2 class="ic-sm" />
                                                 </button>
                                             @endif
@@ -341,7 +341,7 @@
                                                         @endif
                                                     </td>
                                                     <td class="max-lg:col-span-2 max-lg:text-right">
-                                                        <button type="button" x-on:click="$focusAfter($wire.removeTier({{ $i }}, {{ $j }}), '[data-add-tier]')" aria-label="{{ __('Remove grosir price') }}" class="tk-iconbtn tk-iconbtn--plain text-fg-muted">
+                                                        <button type="button" x-on:click="$focusAfter(() => $wire.removeTier({{ $i }}, {{ $j }}), '[data-add-tier]')" aria-label="{{ __('Remove grosir price') }}" class="tk-iconbtn tk-iconbtn--plain text-fg-muted">
                                                             <x-icon.trash-2 class="ic-sm" />
                                                         </button>
                                                     </td>
