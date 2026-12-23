@@ -335,3 +335,48 @@ test('the finished sale reads as method, items, total and the shop clock', () =>
     t.done = { method: 'tunai', receipt: { sold_at: '2026-12-23T07:32:00Z', grand_total: 47500, items: [{ quantity: 2 }, { quantity: 3 }] } };
     assert.equal(t.doneSummary, 'Tunai · 5 barang · Rp47.500 · 14.32');
 });
+
+// "Penjualan di HP ini" and the till menu (KasirPerangkat, KasirMenu).
+test('"Kirim sekarang" needs a connection and a running loop, and not a lost session', () => {
+    let woken = 0;
+    const t = till({ loop: { wake: () => woken++ } });
+    t.online = true;
+    assert.equal(t.canSend, true);
+    t.sendNow();
+    t.online = false;
+    assert.equal(t.canSend, false);
+    t.sendNow();
+    t.online = true;
+    t.syncState = 'signin';
+    t.sendNow();
+    assert.deepEqual([woken, t.canSend], [1, false]);
+    const none = till();
+    none.online = true;
+    assert.equal(none.canSend, false);
+});
+
+test('"Perbarui" says whether it worked, and does not fetch while a sale is in flight', async (context) => {
+    const t = shop();
+    const snapshot = { ...t.catalog };
+    let fetched = 0;
+    context.mock.method(globalThis, 'fetch', async () => { fetched++; return { ok: true, json: async () => snapshot }; });
+    await t.refreshData();
+    assert.equal(t.refreshResult, 'ok');
+    globalThis.fetch.mock.mockImplementation(async () => { throw new TypeError('offline'); });
+    await t.refreshData();
+    assert.equal(t.refreshResult, 'failed');
+    t.busy = true;
+    await t.refreshData();
+    assert.deepEqual([t.refreshResult, fetched, t.refreshing], ['held', 1, false]);
+});
+
+test('the age of the product data, and a waiting sale in one line', () => {
+    const t = shop();
+    t.text = { data_now: 'now', data_minutes: ':count min', data_hours: ':count h', data_at: 'at :time', items_count: ':count barang', cash: 'Tunai', qris: 'QRIS' };
+    t.catalog.shop = { time_zone: 'Asia/Jakarta' };
+    const ago = (minutes) => { t.catalog.generated_at = new Date(Date.now() - minutes * 60000).toISOString(); return t.dataAge; };
+    assert.deepEqual([ago(0), ago(10), ago(150)], ['now', '10 min', '2 h']);
+    assert.match(ago(3000), /^at /);
+    const sale = { created_at: '2026-12-23T07:32:00Z', body: { payment: { method: 'qris' } }, receipt: { items: [{ quantity: 1 }, { quantity: 2 }] } };
+    assert.match(t.saleMeta(sale), /^3 barang · QRIS · .*14\.32$/);
+});

@@ -243,6 +243,35 @@ test.describe('SELL-10, SELL-11: the till at 360 px', () => {
         await drained(page);
     });
 
+    test('KasirMenu and KasirPerangkat: "Perbarui" says how it went, the menu opens the sales, "Kirim sekarang" waits for the connection', async ({ page, context }) => {
+        await signIn(page);
+        await tillReady(page);
+        await page.getByRole('button', { name: 'Menu kasir' }).click();
+        const menu = page.locator('#till-menu');
+        await menu.getByRole('button', { name: /Perbarui/ }).click();
+        await expect(menu.getByText('Data barang sudah diperbarui.')).toBeVisible();
+        const sound = menu.getByRole('switch', { name: /Suara scan/ });
+        await expect(sound).toHaveAttribute('aria-checked', 'true');
+        await sound.click();
+        await expect(sound).toHaveAttribute('aria-checked', 'false');
+        await page.keyboard.press('Escape');
+
+        await context.setOffline(true);
+        await sell(page, ['Produk 09']);
+        await page.getByRole('button', { name: 'Menu kasir' }).click();
+        await menu.getByRole('button', { name: /Perbarui/ }).click();
+        await expect(menu.getByText('Gagal memperbarui. Periksa koneksi.')).toBeVisible();
+        await targetsAtLeast44(page, '#till-menu');
+        await menu.getByRole('button', { name: /Penjualan di HP ini/ }).click();
+        const sheet = page.locator('#till-status');
+        await expect(menu).toBeHidden();
+        await expect(sheet.getByText(/^1 barang · Tunai · /)).toBeVisible();
+        await expect.poll(() => sheet.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+        await expect(sheet.getByRole('button', { name: 'Kirim sekarang' })).toBeDisabled();
+        await context.setOffline(false);
+        await drained(page);
+    });
+
     test('Task 29: the status sheet fits at 360 px', async ({ page, context }) => {
         await signIn(page);
         await tillReady(page);

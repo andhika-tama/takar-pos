@@ -84,6 +84,8 @@ export function till(deps = {}) {
         syncFailures: 0,
         syncState: 'idle', // idle | sending | retrying | signin (the sync loop)
         persisted: true, // false: the browser refused persistent storage (D16)
+        refreshing: false, // "Perbarui" in the menu is fetching
+        refreshResult: null, // ok | failed | held: how the last "Perbarui" ended
         done: null,
         shareError: false, // the typed WhatsApp number is read from its field when sent and never kept (PRIV-1)
         sound: null,
@@ -209,6 +211,41 @@ export function till(deps = {}) {
             if (!outbox) return;
             [this.counts, this.unsentList, this.rejectedList, unsent] = await Promise.all([outbox.counts(), outbox.unsent(), outbox.rejected(), outbox.unsentQtyByProduct()]);
             this.rev++;
+        },
+
+        /** "Kirim sekarang": not offline, without a loop, or while it waits for a sign-in (wake() would do nothing). */
+        get canSend() {
+            this.rev;
+            return this.online && loop !== null && this.syncState !== 'signin';
+        },
+        sendNow() {
+            if (this.canSend) loop.wake(); // the loop takes the Web Lock itself
+        },
+
+        /** A waiting or rejected sale in one line, from what was sent. */
+        saleMeta(sale) {
+            const count = sale.receipt.items.reduce((n, l) => n + l.quantity, 0);
+            return [this.text.items_count.replace(':count', angka(count)), sale.body.payment.method === 'tunai' ? this.text.cash : this.text.qris, this.when(sale.created_at)].join(' · ');
+        },
+
+        /** How old the product data is, in words. */
+        get dataAge() {
+            this.rev;
+            const minutes = Math.floor((Date.now() + skew - Date.parse(this.catalog.generated_at)) / 60000);
+            if (minutes < 1) return this.text.data_now;
+            if (minutes < 60) return this.text.data_minutes.replace(':count', minutes);
+            if (minutes < 1440) return this.text.data_hours.replace(':count', Math.floor(minutes / 60));
+            return this.text.data_at.replace(':time', () => this.when(this.catalog.generated_at));
+        },
+
+        /** "Perbarui": reload() on demand. Nothing is fetched while a sale is in flight or unsettled. */
+        async refreshData() {
+            if (this.refreshing) return;
+            if (this.locked || this.unsettled) return void (this.refreshResult = 'held');
+            this.refreshing = true;
+            this.refreshResult = null;
+            this.refreshResult = (await this.reload(true)) ? 'ok' : 'failed';
+            this.refreshing = false;
         },
 
         /** OFF-9: the Kasir clears a rejected sale off this device; the server keeps its own record. */
@@ -784,8 +821,10 @@ export function till(deps = {}) {
                 const fetchedAt = Date.now();
                 if (db) await saveSnapshot(db, snapshot).catch(() => {});
                 this.load(snapshot, fetchedAt);
+                return true;
             } catch {
                 if (!quiet) this.say(this.text.no_connection, 'danger');
+                return false;
             }
         },
 
