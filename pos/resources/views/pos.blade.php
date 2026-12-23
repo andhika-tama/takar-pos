@@ -16,7 +16,7 @@
     {{-- One header for every view (OFF-11). Phones: cart and payment show Kembali, the title and a short status. --}}
     <header :class="{ 'max-sm:pl-2': inner, 'max-sm:short:h-11': view === 'pay' }" class="z-10 flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface pr-2 pl-3 sm:h-15 sm:gap-3 sm:pr-3 sm:pl-4">
         <button type="button" x-show="inner" x-cloak @click="view === 'pay' ? back() : (view = 'sell')" :aria-disabled="(view === 'pay' && locked).toString()" aria-label="{{ __('Back') }}"
-            class="tk-iconbtn tk-iconbtn--plain sm:hidden">
+            x-ref="headerBack" class="tk-iconbtn tk-iconbtn--plain sm:hidden">
             <x-icon.chevron-left class="ic" />
         </button>
         <span class="tk-logo mr-2 text-[20px] max-sm:hidden">{{ Str::lower(config('app.name')) }}</span>
@@ -398,7 +398,7 @@
                 <div role="status">
                     <div x-show="lastScan" class="tk-banner tk-banner--success items-center">
                         <x-icon.circle-check class="ic-sm" />
-                        <span class="min-w-0 flex-1 wrap-anywhere"><b x-text="lastScan?.name"></b> <span x-text="'· ' + text.scan_last.replace(':unit', () => lastScan?.unit.name)"></span></span>
+                        <span class="min-w-0 flex-1 wrap-anywhere"><b x-text="lastScan?.name"></b> <span x-text="'· ' + text.scan_last.replace(':unit', () => lastScan?.unit.name)"></span> <span x-text="'· ' + text.scan_total.replace(':count', unitQty(lastScan?.unit.id)).replace(':unit', () => lastScan?.unit.name)"></span></span>
                         <button type="button" @click="undoScan()" class="tk-btn tk-btn--ghost -my-1 h-11 text-success">{{ __('Undo') }}</button>
                     </div>
                 </div>
@@ -417,10 +417,10 @@
 
     {{-- OFF-9, OFF-11: the sales on this device, opened from the status in the app bar and from the menu. Sent sales are not kept, so none is listed. --}}
     <div id="till-status" popover role="dialog" aria-modal="true" aria-labelledby="till-status-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'; open && refreshOutbox()" x-trap.noscroll="open"
-        class="tk-sheet inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto border-0 pb-[calc(20px+var(--safe-bottom))] text-fg backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-xl">
+        class="tk-sheet inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full scroll-pb-32 overflow-y-auto border-0 pb-0 text-fg backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-xl">
         <div class="tk-sheet__handle sm:hidden"></div>
         <div class="mb-3 flex items-center justify-between gap-2">
-            <h2 id="till-status-title" class="tk-sheet__title">{{ __('Sales on this device') }}</h2>
+            <h2 id="till-status-title" tabindex="-1" class="tk-sheet__title">{{ __('Sales on this device') }}</h2>
             <button type="button" popovertarget="till-status" popovertargetaction="hide" aria-label="{{ __('Close') }}" class="tk-iconbtn tk-iconbtn--plain">
                 <x-icon.x class="ic" />
             </button>
@@ -482,7 +482,11 @@
             <p class="text-body-sm text-fg-muted"><span>{{ __('Product data') }}</span> · <span x-text="when(catalog.generated_at)"></span></p>
             <p x-show="staleHours" x-cloak class="tk-banner tk-banner--warning"><x-icon.clock class="ic-sm" />{{ __('More than 24 hours old: prices and stock may have changed. Selling is still allowed.') }}</p>
             <p class="tk-banner tk-banner--neutral"><x-icon.info class="ic-sm" />{{ __('Do not clear the browser data: unsent sales are kept only on this device.') }}</p>
-            <button type="button" x-show="counts.unsent" x-cloak @click="sendNow()" :disabled="!canSend" class="tk-btn tk-btn--primary tk-btn--lg tk-btn--block">
+        </div>
+        {{-- Stuck to the foot of the sheet: with a few sales waiting it would otherwise be out of sight on a short phone. --}}
+        <div :class="counts.unsent && 'border-t border-line'" class="sticky bottom-0 -mx-4 mt-3 flex flex-col gap-2 bg-surface px-4 pt-3 pb-[calc(12px+var(--safe-bottom))]">
+            <p id="send-reason" x-show="counts.unsent && !online" x-cloak class="text-center text-body-sm text-fg-muted" x-text="counts.unsent && !online ? text.needs_connection : ''"></p>
+            <button type="button" x-show="counts.unsent" x-cloak @click="sendNow()" :disabled="!canSend" aria-describedby="send-reason" class="tk-btn tk-btn--primary tk-btn--lg tk-btn--block">
                 <x-icon.refresh-cw class="ic-sm" />{{ __('Send now') }}
             </button>
         </div>
@@ -626,7 +630,12 @@
         'data_at' => __('Data updated :time'),
         'refresh_ok' => __('Product data updated.'),
         'refresh_failed' => __('Could not update. Check the connection.'),
-        'refresh_held' => __('Not now: a sale is still being sent.'),
+        'refresh_gone' => __('Product data updated. Some goods left the cart.'),
+        'refresh_locked' => __('The sale is being sent. The cart cannot change now.'),
+        'refresh_unsettled' => __('The server has not answered. The sale may already be recorded. Tap again, do not change the cart.'),
+        'refresh_signin' => __('The session has ended. Sign in again so the sales can be sent.'),
+        'lines_gone' => __('No longer sold, taken out of the cart: :items.'),
+        'scan_total' => __('now :count :unit'),
         'online' => __('Online'),
         'offline' => __('Offline'),
         'status_unsent' => __(':count not sent yet'),

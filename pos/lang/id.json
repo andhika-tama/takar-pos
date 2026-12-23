@@ -948,5 +948,7 @@
     "Data updated :time": "Diperbarui :time",
     "Product data updated.": "Data barang sudah diperbarui.",
     "Could not update. Check the connection.": "Gagal memperbarui. Periksa koneksi.",
-    "Not now: a sale is still being sent.": "Belum bisa: ada penjualan yang belum selesai dikirim."
+    "Product data updated. Some goods left the cart.": "Data barang diperbarui. Ada barang yang keluar dari keranjang.",
+    "No longer sold, taken out of the cart: :items.": "Tidak dijual lagi, dikeluarkan dari keranjang: :items.",
+    "now :count :unit": "jadi :count :unit"
 }

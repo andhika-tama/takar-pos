@@ -268,6 +268,39 @@ test.describe('SELL-10, SELL-11: the till at 360 px', () => {
         await expect(sheet.getByText(/^1 barang · Tunai · /)).toBeVisible();
         await expect.poll(() => sheet.evaluate((el) => el.contains(document.activeElement))).toBe(true);
         await expect(sheet.getByRole('button', { name: 'Kirim sekarang' })).toBeDisabled();
+        await expect(sheet.getByText('Ini butuh koneksi. Coba lagi saat online.')).toBeVisible();
+        await context.setOffline(false);
+        await drained(page);
+    });
+
+    test('at 360 × 560 "Kirim sekarang" is in sight, the last sale scrolls clear of it, and focus stays in the sheet after "Hapus"', async ({ page, context }) => {
+        await page.setViewportSize({ width: 360, height: 560 });
+        await signIn(page);
+        await tillReady(page);
+        await context.setOffline(true);
+        for (let i = 0; i < 3; i++) await sell(page, ['Produk 10']);
+        await page.locator('header button[popovertarget=till-status]').click();
+        const sheet = page.locator('#till-status');
+        const send = sheet.getByRole('button', { name: 'Kirim sekarang' });
+        await expect(send).toBeInViewport({ ratio: 1 });
+        expect(await sheet.evaluate((el) => el.scrollTop)).toBe(0);
+        const last = sheet.locator('ul li:visible').last();
+        await last.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+        const [row, footer] = [await last.boundingBox(), await send.boundingBox()];
+        expect(row.y + row.height).toBeLessThanOrEqual(footer.y);
+
+        await page.evaluate(() => new Promise((resolve) => {
+            const open = indexedDB.open('takar-till');
+            open.onsuccess = () => {
+                const store = open.result.transaction('outbox', 'readwrite').objectStore('outbox');
+                store.getAll().onsuccess = (e) => { store.put({ ...e.target.result[0], status: 'rejected', reason: 'price_mismatch' }).onsuccess = () => { open.result.close(); resolve(); }; };
+            };
+        }));
+        await page.keyboard.press('Escape');
+        await page.locator('header button[popovertarget=till-status]').click();
+        await sheet.getByRole('button', { name: 'Hapus dari perangkat' }).click();
+        await sheet.getByRole('button', { name: 'Hapus', exact: true }).click();
+        await expect(sheet.getByRole('heading', { name: 'Penjualan di HP ini' })).toBeFocused();
         await context.setOffline(false);
         await drained(page);
     });

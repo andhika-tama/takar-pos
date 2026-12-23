@@ -10,7 +10,7 @@ const product = (id, stock) => ({
 
 const loaded = () => {
     const t = till();
-    t.text = { stock_low: 'sisa :count', stock_out: 'Habis' };
+    t.text = { stock_low: 'sisa :count', stock_out: 'Habis', lines_gone: 'gone: :items.' };
     t.load({ products: [product(1, 1000), product(2, 3)], promos: [], tax: { enabled: false }, discount_limit_bp: 10000, user: { role: 'kasir' }, generated_at: new Date().toISOString() });
     return t;
 };
@@ -67,7 +67,7 @@ const shop = (overrides = {}) => {
     const t = till();
     t.text = {
         emptied: 'emptied', removed: 'removed', stock: 'stock :name', locked: 'locked', stock_adjusted: 'left :items', discount_dropped: 'dropped',
-        discount_limit: 'max :percent', discount_max: ':percent (:amount)', invalid_number: 'number', promo: 'promo',
+        discount_limit: 'max :percent', discount_max: ':percent (:amount)', invalid_number: 'number', promo: 'promo', lines_gone: 'gone: :items.',
     };
     const grosir = product(3, 100);
     grosir.units[0].tiers = [{ min_qty: 10, unit_price: 900 }];
@@ -367,7 +367,7 @@ test('"Perbarui" says whether it worked, and does not fetch while a sale is in f
     assert.equal(t.refreshResult, 'failed');
     t.busy = true;
     await t.refreshData();
-    assert.deepEqual([t.refreshResult, fetched, t.refreshing], ['held', 1, false]);
+    assert.deepEqual([t.refreshResult, fetched, t.refreshing], ['locked', 1, false]);
 });
 
 test('the age of the product data, and a waiting sale in one line', () => {
@@ -379,4 +379,118 @@ test('the age of the product data, and a waiting sale in one line', () => {
     assert.match(ago(3000), /^at /);
     const sale = { created_at: '2026-12-23T07:32:00Z', body: { payment: { method: 'qris' } }, receipt: { items: [{ quantity: 1 }, { quantity: 2 }] } };
     assert.match(t.saleMeta(sale), /^3 barang · QRIS · .*14\.32$/);
+});
+
+// A catalog reload that takes a product off sale says which lines left the cart; "Perbarui" never claims more than it did.
+const reloading = () => {
+    const t = shop();
+    t.text = { ...t.text, lines_gone: 'gone: :items.', total_changed: 'total :amount', maybe_recorded: 'recorded', not_sent: 'not sent' };
+    t.online = true;
+    return t;
+};
+const without = (t, ...ids) => ({ ...t.catalog, products: t.catalog.products.filter((p) => !ids.includes(p.id)) });
+
+test('a reload names the one or two lines that left the cart, for at least 6 s', (context) => {
+    context.mock.timers.enable({ apis: ['setTimeout'] });
+    const t = reloading();
+    put(t, 10, 2);
+    put(t, 21, 1);
+    put(t, 30, 1);
+    t.load(without(t, 1));
+    assert.deepEqual([t.toast.kind, t.toast.text], ['warning', 'gone: P1 (2 pcs).']);
+    context.mock.timers.tick(5999);
+    assert.equal(t.toast.text, 'gone: P1 (2 pcs).');
+    context.mock.timers.tick(1);
+    assert.equal(t.toast, null);
+
+    const two = reloading();
+    put(two, 10, 1);
+    put(two, 21, 1);
+    put(two, 30, 1);
+    two.load(without(two, 1, 2));
+    assert.equal(two.toast.text, 'gone: P1 (1 pcs), P2 (1 dus).');
+    assert.equal(two.lines.length, 1);
+});
+
+test('all lines gone leaves the cart and payment views; none gone says nothing', () => {
+    const t = reloading();
+    put(t, 10, 1);
+    t.view = 'pay';
+    t.load({ ...t.catalog });
+    assert.deepEqual([t.toast, t.view], [null, 'pay']);
+    t.load(without(t, 1));
+    assert.deepEqual([t.toast.text, t.view, t.lines.length], ['gone: P1 (1 pcs).', 'sell', 0]);
+});
+
+test('on the QRIS screen the line that left and the new total are both said', () => {
+    const t = reloading();
+    put(t, 10, 1);
+    put(t, 20, 1);
+    t.view = 'pay';
+    t.showQris();
+    t.load(without(t, 1));
+    assert.equal(t.toast.text, 'gone: P1 (1 pcs). total Rp1.000');
+});
+
+/** A sale sent and never answered, with nowhere to store it: unsettled. */
+const unsettle = async (t) => {
+    t.method = 'tunai';
+    t.paid = 100000;
+    await t.finish();
+    assert.equal(t.unsettled, true);
+};
+
+test('a held catalog says what left when release() applies it, and nothing for the lines complete() sold', async (context) => {
+    let answer = async () => { throw new TypeError('lost'); };
+    context.mock.method(globalThis, 'fetch', () => answer());
+    const t = reloading();
+    put(t, 10, 1);
+    put(t, 20, 1);
+    await unsettle(t);
+    t.load(without(t, 1));
+    assert.equal(t.lines.length, 2);
+    t.release();
+    assert.deepEqual([t.toast.text, t.lines.length], ['gone: P1 (1 pcs).', 1]);
+
+    const sold = reloading();
+    put(sold, 10, 1);
+    await unsettle(sold);
+    sold.load(without(sold, 1));
+    answer = async () => ({ ok: true, status: 201, json: async () => ({ number: 'TRX-1' }) });
+    await sold.finish();
+    assert.deepEqual([sold.view, !!sold.toast?.text.startsWith('gone'), sold.catalog.products.length], ['done', false, 2]);
+});
+
+test('"Perbarui" does not claim success for a catalog it had to hold back, or for lines it dropped', async (context) => {
+    const t = reloading();
+    put(t, 10, 1);
+    let release;
+    const snapshot = new Promise((resolve) => (release = resolve));
+    context.mock.method(globalThis, 'fetch', (url, options) => (options.method === 'POST' ? Promise.reject(new TypeError('lost')) : snapshot));
+    const refreshing = t.refreshData();
+    await unsettle(t);
+    release({ ok: true, json: async () => without(t, 1) });
+    await refreshing;
+    assert.deepEqual([t.refreshResult, t.lines.length], ['unsettled', 1]);
+
+    const g = reloading();
+    put(g, 10, 1);
+    globalThis.fetch.mock.mockImplementation(async () => ({ ok: true, json: async () => without(g, 1) }));
+    await g.refreshData();
+    assert.equal(g.refreshResult, 'gone');
+});
+
+test('"Perbarui" gives up after 20 s, and names a session that ended', async (context) => {
+    const asked = [];
+    context.mock.method(AbortSignal, 'timeout', (ms) => (asked.push(ms), new AbortController().signal));
+    let response;
+    let sent;
+    context.mock.method(globalThis, 'fetch', async (url, options) => ((sent = options), response));
+    for (const [status, type] of [[401, 'basic'], [419, 'basic'], [0, 'opaqueredirect']]) {
+        const t = reloading();
+        response = { ok: false, status, type };
+        await t.refreshData();
+        assert.deepEqual([t.refreshResult, t.syncState], ['signin', 'signin']);
+    }
+    assert.deepEqual([asked.at(-1), sent.redirect, !!sent.signal], [20000, 'manual', true]);
 });

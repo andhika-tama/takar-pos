@@ -47,7 +47,7 @@ test('SCAN-4: offline, the camera adds a unit by the same rules as a scanner, an
     await expect(overlay(page)).toBeVisible();
 
     await show(page, '8991000000028'); // Teh Botol dus
-    await expect(page.getByText('Teh Botol · 1 dus ditambah')).toBeVisible();
+    await expect(overlay(page).getByText('Teh Botol · 1 dus ditambah')).toBeVisible();
     await expect(cartBar(page)).toHaveText('1 barang');
 
     await show(page, '0000000000000'); // the same refusal a scanner gets
@@ -79,9 +79,27 @@ test('KasirScan: "Urungkan" takes back the last scan, and "Bayar" under the came
     await camera(page).click();
     await show(page, '8991000000028');
     await expect(cartBar(page)).toHaveText('2 barang');
+    await expect(overlay(page).getByText('· jadi 1 dus')).toBeVisible();
+    await show(page); // out of view, then the same product again: the panel's text changes
+    await page.waitForTimeout(1800);
+    await show(page, '8991000000028');
+    await expect(overlay(page).getByText('· jadi 2 dus')).toBeVisible();
     await overlay(page).getByRole('button', { name: 'Urungkan' }).click();
-    await expect(cartBar(page)).toHaveText('1 barang');
+    await expect(cartBar(page)).toHaveText('2 barang');
+    await show(page);
+    await page.waitForTimeout(1800);
+    await show(page, '8991000000028');
+    await overlay(page).getByRole('button', { name: 'Urungkan' }).click();
+    await expect(cartBar(page)).toHaveText('2 barang');
     await expect(overlay(page).getByRole('button', { name: 'Urungkan' })).toBeHidden();
+    await page.keyboard.press('Escape'); // focus goes back to the button that opened the camera
+    await expect(camera(page)).toBeFocused();
+    await camera(page).click();
+    await overlay(page).locator('.tk-cartbar__count').click(); // the opener is hidden in the cart view on a phone
+    await expect(page.locator('header').getByRole('button', { name: 'Kembali' })).toBeFocused();
+    await page.locator('header').getByRole('button', { name: 'Kembali' }).click();
+    await camera(page).click();
+    await show(page);
     await overlay(page).getByRole('button', { name: /^Bayar Rp/ }).click();
     await expect(overlay(page)).toBeHidden();
     await expect(page.getByRole('button', { name: 'Selesai', exact: true })).toBeVisible();
@@ -113,7 +131,7 @@ test.describe('on a tablet', () => {
 
         await camera(page).click(); // still on screen beside the done view
         await show(page, '8991000000028'); // the first read starts the next sale
-        await expect(page.getByText('Teh Botol · 1 dus ditambah')).toBeVisible();
+        await expect(overlay(page).getByText('Teh Botol · 1 dus ditambah')).toBeVisible();
         await expect(overlay(page)).toBeVisible();
         expect(await page.evaluate(() => window.__tracks.some((t) => t.readyState === 'live'))).toBe(true);
     });

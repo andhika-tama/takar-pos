@@ -15,6 +15,9 @@ import { availableBaseQty, offlineCashier, requiresConnection } from './offlineR
 import { loadSnapshot, requestPersistence, saveSnapshot } from './snapshot.js';
 import { receiptNumber, staleHours, startSyncLoop, submitSale } from './sync.js';
 
+// As in sync.js: a signed-out user is answered 401 or 419, or redirected to /login.
+const signedOut = (response) => response?.type === 'opaqueredirect' || response?.status === 401 || response?.status === 419;
+
 const json = (doc, id) => JSON.parse(doc.getElementById(id).textContent);
 
 // randomUUID needs a secure context; a shop till on plain http gets the same v4 UUID from getRandomValues.
@@ -43,6 +46,9 @@ export function till(deps = {}) {
     let trial = null; // a copy of what the open discount editor is about; it prices the draft
     let toastTimer = null;
     let stopCamera = null;
+    let opener = null; // what had focus when the camera opened
+    let gone = []; // lines a reload just took out of the cart, named in every toast for 6 s
+    let goneTimer = null;
     let db = null;
     let attempt = null; // the sale being sent, or sent without an answer: a retry sends exactly this one (SELL-4)
     let held = null; // the load() arguments of a catalog that came in during an attempt
@@ -131,6 +137,7 @@ export function till(deps = {}) {
         /** SCAN-4: the camera feeds the same scan() as the keyboard scanner; its own overlay is not a dialog for SCAN-3. */
         openCamera() {
             if (this.refuseChange()) return;
+            opener = globalThis.document?.activeElement ?? null;
             this.cameraOn = true;
             this.$nextTick(() => {
                 if (!this.cameraOn || stopCamera) return; // closed meanwhile, or already running: no second stream
@@ -148,6 +155,10 @@ export function till(deps = {}) {
             stopCamera = null;
             this.cameraOn = false;
             this.lastScan = null;
+            const back = opener;
+            opener = null;
+            // After the focus trap has let go. On a phone the opener is hidden in the cart view: the header's Kembali then.
+            if (back) setTimeout(() => (back.checkVisibility() ? back : this.$refs.headerBack)?.focus());
         },
 
         /** fetchedAt: the device time a snapshot was fetched in this page session; only then does the skew change. */
@@ -156,11 +167,26 @@ export function till(deps = {}) {
             if (attempt) return void (held = [catalog, fetchedAt]);
             if (fetchedAt !== null) skew = Date.parse(catalog.generated_at) - fetchedAt;
             const options = { promos: catalog.promos, taxBp: catalog.tax.enabled ? catalog.tax.rate_bp : 0, discountLimitBp: catalog.discount_limit_bp };
+            const before = cart?.lines() ?? [];
             if (cart) cart.rebase(catalog.products, options);
             else cart = createCart({ ...options, available: (p) => this.available(p), owner: catalog.user.role === 'owner', now: clock });
             this.catalog = catalog;
             this.priceRev++;
+            const kept = new Set(cart.lines().map((l) => l.unit.id));
+            const left = before.filter((l) => !kept.has(l.unit.id));
             this.changed();
+            if (left.length) this.sayGone(left);
+            return left.length > 0;
+        },
+
+        /** SELL: goods on the counter must not go unbilled without a word. */
+        sayGone(lines) {
+            gone.push(...lines.map((l) => `${l.product.name} (${angka(l.quantity)} ${l.unit.name})`));
+            clearTimeout(goneTimer);
+            goneTimer = setTimeout(() => (gone = []), 6000);
+            if (!this.lines.length && this.inner) this.view = 'sell';
+            this.say('', 'warning');
+            this.checkQuote(); // on the QRIS screen the new total is said after it
         },
 
         /** OFF-5: base units of a product this device may still sell. */
@@ -241,10 +267,15 @@ export function till(deps = {}) {
         /** "Perbarui": reload() on demand. Nothing is fetched while a sale is in flight or unsettled. */
         async refreshData() {
             if (this.refreshing) return;
-            if (this.locked || this.unsettled) return void (this.refreshResult = 'held');
+            if (this.locked || this.unsettled) return void (this.refreshResult = this.locked ? 'locked' : 'unsettled');
             this.refreshing = true;
             this.refreshResult = null;
-            this.refreshResult = (await this.reload(true)) ? 'ok' : 'failed';
+            const result = await this.reload(true);
+            if (result === 'signin') { // as after a signed-out checkout: the status leads to the sign-in link
+                this.syncState = 'signin';
+                loop?.signin();
+            }
+            this.refreshResult = result !== 'held' ? result : this.locked ? 'locked' : 'unsettled';
             this.refreshing = false;
         },
 
@@ -253,6 +284,8 @@ export function till(deps = {}) {
             await outbox?.dismissRejected(key);
             this.dismissing = null;
             await this.refreshOutbox();
+            // The focused button leaves with its row. By id: Alpine's $refs cannot be reached from a removed element.
+            if (globalThis.document) setTimeout(() => document.getElementById('till-status-title')?.focus());
         },
 
         takeOffStock(products) {
@@ -417,8 +450,15 @@ export function till(deps = {}) {
 
         say(text, kind = 'success', undo = null) {
             clearTimeout(toastTimer);
+            let ms = kind === 'success' && !undo ? 2000 : 4000;
+            // What left the cart is not replaced by the next message: it is said with it.
+            if (gone.length) {
+                text = `${this.text.lines_gone.replace(':items', () => gone.join(', '))} ${text}`.trim();
+                if (kind === 'success') kind = 'warning';
+                ms = 6000;
+            }
             this.toast = { text, kind, undo };
-            toastTimer = setTimeout(() => (this.toast = null), kind === 'success' && !undo ? 2000 : 4000);
+            toastTimer = setTimeout(() => (this.toast = null), ms);
         },
 
         refusal(code, product) {
@@ -741,10 +781,10 @@ export function till(deps = {}) {
             };
             const unanswered = attempt !== null; // an earlier try of this sale
             if (this.online) attempt = sale; // offline it does not leave the device
-            let signedOut = false;
+            let lostSession = false;
             const send = async (...args) => {
                 const response = await fetch(...args);
-                signedOut = response.type === 'opaqueredirect' || response.status === 401 || response.status === 419; // as in sync.js
+                lostSession = signedOut(response);
                 return response;
             };
             const result = await submitSale(record, { fetch: send, outbox, url: this.urls.checkout, csrf: this.urls.csrf, online: this.online });
@@ -756,7 +796,7 @@ export function till(deps = {}) {
                 return this.complete(sale, result.answer);
             }
             if (result.status === 'failed') {
-                if (!signedOut) return this.sayUnsaved(); // an attempt stays, with its key
+                if (!lostSession) return this.sayUnsaved(); // an attempt stays, with its key
                 this.syncState = 'signin'; // the status leads to the sign-in link, also without a sync loop
                 loop?.signin();
                 if (unanswered) return this.sayUnsaved();
@@ -811,20 +851,25 @@ export function till(deps = {}) {
 
         /**
          * Fetch the catalog again, keep it on the device and re-price the cart, which stays as it was: after a refusal,
-         * and quietly whenever online (OFF-11).
+         * and quietly whenever online (OFF-11). Returns ok, gone (lines left the cart), held, signin or failed.
          */
         async reload(quiet = false) {
             try {
-                const res = await fetch(this.urls.snapshot, { headers: { Accept: 'application/json' } });
+                const res = await fetch(this.urls.snapshot, { headers: { Accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(20000) });
+                if (signedOut(res)) {
+                    if (!quiet) this.say(this.text.no_connection, 'danger');
+                    return 'signin';
+                }
                 if (!res.ok) throw new Error(res.status);
                 const snapshot = await res.json();
                 const fetchedAt = Date.now();
                 if (db) await saveSnapshot(db, snapshot).catch(() => {});
-                this.load(snapshot, fetchedAt);
-                return true;
+                const held = attempt !== null;
+                const left = this.load(snapshot, fetchedAt);
+                return held ? 'held' : left ? 'gone' : 'ok';
             } catch {
                 if (!quiet) this.say(this.text.no_connection, 'danger');
-                return false;
+                return 'failed';
             }
         },
 
