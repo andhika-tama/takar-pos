@@ -37,7 +37,9 @@ class SavedNoticeTest extends TestCase
         $supplier = Supplier::factory()->create(['name' => 'CV Sumber']);
         $product = Product::factory()->create(['name' => 'Gula Pasir']);
         $promo = Promo::factory()->create(['name' => 'Diskon Akhir Tahun']);
-        $promo->products()->attach(Product::factory()->create());
+        $promoted = Product::factory()->create(['cost_price' => 1000]);
+        $promoted->baseUnit()->update(['sell_price' => 5000]); // above cost after the promo: below it the page shows another notice
+        $promo->products()->attach($promoted);
 
         foreach ([[Staff::class, $kasir], [Categories::class, $category], [Suppliers::class, $supplier], [Products::class, $product], [Promos::class, $promo]] as [$page, $row]) {
             Livewire::test($page)
