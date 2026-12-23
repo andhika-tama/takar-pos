@@ -151,6 +151,8 @@ test('product form: a later unit takes no text while a unit is being removed, an
     await save(page);
     expect(php("App\\Models\\Product::where('name', 'Produk 29')->first()->units()->whereNull('deactivated_at')->orderBy('factor')->pluck('sell_price', 'name')"))
         .toEqual({ pcs: 3900, bal: 36000 });
+    // As it was, for a repeat of this test on the same database.
+    php("App\\Models\\Product::where('name', 'Produk 29')->first()->units()->where('factor', '>', 1)->update(['deactivated_at' => now()])");
 });
 
 test('product form: a later grosir row takes no text while one is being removed, and what is typed after is saved', async ({ page }) => {
@@ -218,4 +220,128 @@ test('removing a line at the top of a long goods-in form does not scroll to the 
     await expect(lines).toHaveCount(8);
     await expect(page.getByRole('button', { name: 'Tambah baris' })).toBeFocused();
     expect(await top()).toBe(before);
+});
+
+/**
+ * A row removal pressed while two field checks are out: the later rows refuse typing from the press until the removal is
+ * answered, also after the second check has redrawn the table. With `lost`, the removal itself gets no answer.
+ */
+async function removeWithChecksOut(page, checked, remove, selector, lost = false) {
+    const last = page.locator(selector).last();
+    const [had, rows] = [await last.inputValue(), await page.locator(selector).count()];
+    let answered = 0;
+    await page.route(/livewire[^/]*\/update/, async (route) => {
+        const removal = /"method":"remove/.test(route.request().postData());
+        await new Promise((done) => setTimeout(done, 1500));
+        if (lost && removal) await route.abort();
+        else await route.continue();
+        answered++;
+    });
+    for (const [id, value] of checked) {
+        await field(page, id).fill(value);
+        await field(page, id).blur();
+        await page.waitForTimeout(400); // each its own request
+    }
+    // Every frame from the press on in which the last row takes typing.
+    await page.evaluate((selector) => {
+        window.__open = 0;
+        document.addEventListener('click', () => {
+            const count = document.querySelectorAll(selector).length;
+            const look = () => {
+                const rows = document.querySelectorAll(selector);
+                if (window.__done || rows.length < count) return;
+                if (!rows[count - 1].closest('[inert]')) window.__open++;
+                requestAnimationFrame(look);
+            };
+            window.__done = false;
+            requestAnimationFrame(look);
+        }, { once: true });
+    }, selector);
+    await remove.click();
+    for (const seen of [0, 2]) { // before the removal is sent, and after the second check's reply
+        await expect.poll(() => answered).toBeGreaterThanOrEqual(seen);
+        if (seen) await page.waitForTimeout(300);
+        await last.click({ force: true });
+        await page.keyboard.type('9');
+        await expect(last).toHaveValue(had);
+        await expect(page.locator(selector)).toHaveCount(rows); // still waiting for the reply
+    }
+    if (lost) await page.evaluate(() => { window.__done = true; });
+    expect(await page.evaluate(() => window.__open)).toBe(0);
+    await expect(page.locator('[inert]')).toHaveCount(0);
+    await expect(page.locator(selector)).toHaveCount(lost ? rows : rows - 1);
+    await expect(page.locator(selector).last()).toHaveValue(had);
+    await page.locator(selector).last().fill('4321'); // open again
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+}
+
+test('rows take no text from the press on a removal until its answer, with two field checks still out', async ({ page }) => {
+    await signIn(page, OWNER);
+    await page.goto('/stock/receipts');
+    for (const i of [0, 1, 2]) {
+        if (i) await page.getByRole('button', { name: 'Tambah baris' }).click();
+        await field(page, `lines.${i}.unit_cost`).fill(`${i + 1}000`);
+    }
+    const removeLine = page.getByRole('button', { name: 'Hapus baris' }).first();
+    const costs = 'input[id^="lines."][id$=".unit_cost"]';
+    await removeWithChecksOut(page, [['lines.0.quantity', '3'], ['lines.0.unit_cost', '1500']], removeLine, costs, true);
+    await removeWithChecksOut(page, [['lines.0.quantity', '4'], ['lines.0.unit_cost', '1600']], removeLine, costs);
+
+    await page.goto(`/products?edit=${php("App\\Models\\Product::where('name', 'Produk 26')->value('id')")}`);
+    for (const [i, name, factor, price] of [[1, 'pak', '5', '19000'], [2, 'bal', '10', '37000']]) {
+        await page.getByRole('button', { name: 'Tambah satuan' }).click();
+        await field(page, `units.${i}.name`).fill(name);
+        await field(page, `units.${i}.factor`).fill(factor);
+        await field(page, `units.${i}.sell_price`).fill(price);
+    }
+    await removeWithChecksOut(page, [['units.0.sell_price', '3700'], ['cost_price', '2900']],
+        page.getByRole('button', { name: 'Hapus satuan' }).first(), 'input[id^="units."][id$=".sell_price"]');
+    for (const [j, quantity, price] of [[0, '5', '3500'], [1, '10', '3400']]) {
+        await page.getByRole('button', { name: 'Tambah harga grosir' }).first().click();
+        await field(page, `units.0.tiers.${j}.min_qty`).fill(quantity);
+        await field(page, `units.0.tiers.${j}.unit_price`).fill(price);
+    }
+    await removeWithChecksOut(page, [['units.0.sell_price', '3800'], ['cost_price', '3000']],
+        page.getByRole('button', { name: 'Hapus harga grosir' }).first(), 'input[id^="units.0.tiers."][id$=".unit_price"]');
+});
+
+test('a second Escape, or a double tap on Kembali, closes only the confirm sheet: the form behind it keeps its text', async ({ page }) => {
+    await signIn(page, OWNER);
+    const sheet = page.getByRole('dialog');
+    const ways = {
+        Escape: () => page.keyboard.press('Escape'),
+        Kembali: () => sheet.getByRole('button', { name: 'Kembali' }).click(),
+    };
+    for (const [how, press] of Object.entries(ways)) {
+        const close = async () => {
+            await press();
+            await page.waitForTimeout(100);
+            await press();
+        };
+        await page.goto(`/products?edit=${php("App\\Models\\Product::where('name', 'Teh Botol')->value('id')")}`);
+        await field(page, 'name').fill('Teh Botol Besar');
+        await page.getByRole('switch', { name: 'Aktif' }).click();
+        await expect(sheet).toBeVisible();
+        await slow(page);
+        await close();
+        await expect(sheet).toBeHidden();
+        await page.waitForTimeout(2000); // a second cancel would be answered by now
+        await expect(field(page, 'name'), how).toHaveValue('Teh Botol Besar');
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
+
+        await page.goto('/staff');
+        const add = page.getByRole('button', { name: 'Tambah kasir' });
+        if (await add.isVisible()) await add.click();
+        await field(page, 'name').fill('Rina');
+        await field(page, 'username').fill('rina');
+        await page.getByRole('button', { name: 'Nonaktifkan' }).first().click();
+        await expect(sheet).toBeVisible();
+        await slow(page);
+        await close();
+        await expect(sheet).toBeHidden();
+        await page.waitForTimeout(2000);
+        await expect(field(page, 'name'), how).toHaveValue('Rina');
+        await expect(field(page, 'username'), how).toHaveValue('rina');
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
 });

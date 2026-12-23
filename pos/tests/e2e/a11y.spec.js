@@ -51,7 +51,7 @@ async function tabThrough(page, what) {
             const box = drawn.getBoundingClientRect();
             const free = [0.15, 0.85].every((y) => {
                 const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height * y);
-                return top && (el.contains(top) || el.closest('label, .tk-field, .relative')?.contains(top));
+                return top && (el.contains(top) || el.closest('label, .tk-field, .relative:not(main)')?.contains(top));
             });
             return free ? null : `${name}: covered or out of view`;
         });
@@ -133,6 +133,22 @@ test('Lainnya and the confirm sheet hold the focus, and Escape gives it back', a
     await page.mouse.click(200, 30);
     await expect(page.locator('#more-menu')).toBeHidden();
     await expect(button(page, 'Lainnya')).toBeFocused();
+    // A tap outside on a select or on a label: that field has the focus.
+    await page.setViewportSize({ width: 390, height: 1100 });
+    await page.goto('/stock/adjustments');
+    await button(page, 'Sesuaikan stok').click();
+    const select = page.locator('#product_id');
+    await expect(select).toBeVisible();
+    for (const tapped of [page.locator('label[for=product_id]'), select]) {
+        await page.locator('nav [popovertarget=more-menu]').click();
+        await expect(page.locator('#more-menu')).toBeVisible();
+        await tapped.click();
+        await expect(page.locator('#more-menu')).toBeHidden();
+        await page.waitForTimeout(100);
+        await expect(select).toBeFocused();
+        await select.blur();
+    }
+    await page.setViewportSize({ width: 390, height: 740 });
     await page.goto('/staff');
     await holdsFocus(page, page.getByRole('button', { name: 'Nonaktifkan' }).first(), page.getByRole('dialog'));
     expect(php("App\\Models\\User::where('active', false)->count()")).toBe(0);

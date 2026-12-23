@@ -38,13 +38,19 @@ document.addEventListener('alpine:init', () => window.Alpine.data('productPicker
 
 // Removing a row takes away the button that was pressed: the focus goes to the add button (`to`, within the row's panel or
 // form) once the reply is in. Only a focus the removal lost: a field chosen meanwhile keeps it. Without scrolling, as the
-// add button may be far below.
+// add button may be far below. From the press until the reply is applied, or the request fails, `removing` in the nearest
+// x-data is true: the rows bind :inert to it, as what is typed there would be overwritten. wire:loading would only start when
+// the removal is sent, and the reply to an earlier request takes its attribute away.
 document.addEventListener('alpine:init', () => window.Alpine.magic('focusAfter', (el) => (removal, to) => {
     const [rows, scope] = [el.closest('table'), el.closest('[data-tiers], form')];
-    removal.then(() => setTimeout(() => {
+    const data = window.Alpine.$data(el);
+    data.removing = true;
+    const settled = () => setTimeout(() => {
+        data.removing = false;
         const at = document.activeElement;
         if (at === document.body || rows.contains(at)) scope.querySelector(to).focus({ preventScroll: true });
-    }));
+    });
+    removal.then(settled, settled);
 }));
 
 // A popover closes: after Escape or its own buttons the browser gives the focus back to the opener. After a tap outside it
@@ -59,7 +65,7 @@ document.addEventListener('beforetoggle', ({ target, newState }) => {
 }, true);
 document.addEventListener('toggle', ({ target, newState }) => {
     if (!target.popover || newState !== 'closed' || !tapped || target.contains(tapped)) return; // <details> toggles too
-    (tapped.closest('button, a, input, summary') ?? openers.get(target))?.focus();
+    (tapped.closest('button, a, input, select, textarea, summary') ?? tapped.closest('label')?.control ?? openers.get(target))?.focus();
 }, true);
 
 // Tab leaves a control that is partly under a sticky bar, or cut by the edge of a scrolling row, where it is: show all of

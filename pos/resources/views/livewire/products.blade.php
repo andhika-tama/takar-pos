@@ -148,7 +148,7 @@
 
             {{-- Two columns only from 1440 px: below that the unit names, contents and prices no longer fit in the table. --}}
             <div class="grid grid-cols-1 items-start gap-4 {{ $editing ? 'min-[1440px]:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]' : '' }}">
-                <form id="product-form" wire:submit="save" x-data="{ tierUnit: 0 }" class="flex min-w-0 flex-col gap-4">
+                <form id="product-form" wire:submit="save" x-data="{ tierUnit: 0, removing: false }" class="flex min-w-0 flex-col gap-4">
                     <section class="tk-card overflow-hidden">
                         <div class="tk-card__head"><h2 class="tk-card__title">{{ __('Basic info') }}</h2></div>
                         <div class="grid gap-4 px-5 pt-1 pb-5 sm:grid-cols-2">
@@ -191,7 +191,7 @@
                     {{-- UNIT-1: row 0 is the base unit (factor 1); larger units hold a whole number of it. --}}
                     <section class="tk-card overflow-hidden">
                         <div class="tk-card__head"><h2 class="tk-card__title">{{ __('Units and prices') }}</h2></div>
-                        <table wire:loading.attr="inert" wire:target="removeUnit" class="tk-table max-lg:block lg:table-fixed">
+                        <table :inert="removing" class="tk-table max-lg:block lg:table-fixed">
                             <colgroup><col class="w-[20%]"><col class="w-[15%]"><col class="w-[22%]"><col class="w-[21%]"><col class="w-[12%]"><col class="w-[10%]"></colgroup>
                             <thead class="max-lg:hidden">
                                 <tr>
@@ -279,7 +279,7 @@
                     </section>
 
                     {{-- TIER-1: grosir prices per unit, rising in quantity and falling in price; the server checks the order. --}}
-                    <section wire:loading.attr="inert" wire:target="removeUnit" class="tk-card overflow-hidden">
+                    <section :inert="removing" class="tk-card overflow-hidden">
                         <div class="tk-card__head flex-wrap">
                             <h2 class="tk-card__title">{{ __('Grosir prices') }}</h2>
                             @if (count($units) > 1)
@@ -303,7 +303,7 @@
                                     <p class="tk-field__error px-5 pb-2"><x-icon.circle-x class="ic-xs" />{{ $message }}</p>
                                 @enderror
                                 @if ($tierCount($unit))
-                                    <table wire:loading.attr="inert" wire:target="removeTier" class="tk-table max-lg:block lg:table-fixed">
+                                    <table x-data="{ removing: false }" :inert="removing" class="tk-table max-lg:block lg:table-fixed">
                                         <colgroup><col class="w-[33%]"><col class="w-[26%]"><col class="w-[14%]"><col class="w-[17%]"><col class="w-[10%]"></colgroup>
                                         <thead class="max-lg:hidden">
                                             <tr>

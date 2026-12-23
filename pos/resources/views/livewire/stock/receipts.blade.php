@@ -48,7 +48,7 @@
 
         {{-- UNIT-5: any unit; stock rises by quantity × the unit's size, and the cost per base unit is set. --}}
         {{-- While a removal is out the rows move: inert refuses typing that the reply would overwrite. --}}
-        <table wire:loading.attr="inert" wire:target="removeLine" class="tk-table -mx-5 w-[calc(100%+40px)] max-lg:block lg:table-fixed lg:[&_td]:px-2 lg:[&_th]:px-2 lg:[&_td:first-child]:pl-5 lg:[&_th:first-child]:pl-5 lg:[&_td:last-child]:px-0">
+        <table x-data="{ removing: false }" :inert="removing" class="tk-table -mx-5 w-[calc(100%+40px)] max-lg:block lg:table-fixed lg:[&_td]:px-2 lg:[&_th]:px-2 lg:[&_td:first-child]:pl-5 lg:[&_th:first-child]:pl-5 lg:[&_td:last-child]:px-0">
             {{-- Fixed figure columns, so a 4-digit quantity fits; the product choice takes the rest. --}}
             <colgroup><col><col class="w-22"><col class="w-32"><col class="w-38"><col class="w-11"></colgroup>
             <thead class="max-lg:hidden">
@@ -87,7 +87,7 @@
                         </td>
                         <td class="max-lg:text-right">
                             @if (count($lines) > 1)
-                                <button type="button" x-data x-on:click="$focusAfter($wire.removeLine({{ $i }}), '[data-add-line]')" aria-label="{{ __('Remove line') }}" class="tk-iconbtn tk-iconbtn--plain text-fg-muted">
+                                <button type="button" x-on:click="$focusAfter($wire.removeLine({{ $i }}), '[data-add-line]')" aria-label="{{ __('Remove line') }}" class="tk-iconbtn tk-iconbtn--plain text-fg-muted">
                                     <x-icon.trash-2 class="ic-sm" />
                                 </button>
                             @endif
