@@ -76,6 +76,8 @@ export function till(deps = {}) {
     let held = null; // the load() arguments of a catalog that came in during an attempt
     let quietUntil = 0; // finish() ignores taps until then: a double tap must not answer the total warning
     let newSaleFrom = 0; // "Transaksi baru" ignores taps until then: the second of a double tap must not skip the change
+    let tapsFrom = 0; // product taps are ignored until then: the second of a double tap on "Transaksi baru" lands on what was under it
+    let taken = 0; // how often a recorded sale came off the stock: a snapshot asked for before that still counts its goods
     let { outbox = null, loop = null, deviceId = null, tick = () => performance.now() } = deps;
 
     return {
@@ -205,10 +207,12 @@ export function till(deps = {}) {
             // The server may have recorded the attempt at the old prices: the cart keeps them until that is settled.
             if (attempt) return void (held = [catalog, fetchedAt]);
             if (fetchedAt !== null) skew = Date.parse(catalog.generated_at) - fetchedAt;
-            const options = { promos: catalog.promos, taxBp: catalog.tax.enabled ? catalog.tax.rate_bp : 0, discountLimitBp: catalog.discount_limit_bp };
+            // PROMO-7: the Owner has no limit but the amount itself. Told as a limit, as another tab may sign in another role.
+            const discountLimitBp = catalog.user.role === 'owner' ? 10000 : catalog.discount_limit_bp;
+            const options = { promos: catalog.promos, taxBp: catalog.tax.enabled ? catalog.tax.rate_bp : 0, discountLimitBp };
             const before = cart?.lines() ?? [];
             if (cart) cart.rebase(catalog.products, options);
-            else cart = createCart({ ...options, available: (p) => this.available(p), owner: catalog.user.role === 'owner', now: clock });
+            else cart = createCart({ ...options, available: (p) => this.available(p), now: clock });
             this.catalog = catalog;
             this.priceRev++;
             const kept = new Set(cart.lines().map((l) => l.unit.id));
@@ -222,8 +226,10 @@ export function till(deps = {}) {
         sayGone(lines) {
             this.gone.push(...lines.map(lineText));
             if (!this.lines.length && this.inner) this.view = 'sell';
-            const { message = '', undo = null } = this.toast?.undo ? this.toast : {}; // "Dihapus" keeps its Urungkan
-            this.say(message, 'warning', undo);
+            // "Dihapus" keeps its Urungkan, and the server's refusal that led to this reload stays readable.
+            const refused = this.toast?.kind === 'danger';
+            const { message = '', undo = null } = refused || this.toast?.undo ? this.toast : {};
+            this.say(message, refused ? 'danger' : 'warning', undo);
             this.checkQuote(); // on the QRIS screen the new total is said after it
         },
 
@@ -244,7 +250,7 @@ export function till(deps = {}) {
             try {
                 db = await openTillDb();
                 const saved = await loadSnapshot(db);
-                if (saved && Date.parse(saved.generated_at) > Date.parse(embedded.generated_at)) this.load(saved);
+                if (saved && Date.parse(saved.generated_at) > Date.parse(this.catalog.generated_at)) this.load(saved);
                 else await saveSnapshot(db, embedded);
                 outbox = createOutbox(db);
                 this.refreshOutbox();
@@ -312,9 +318,6 @@ export function till(deps = {}) {
             if (result === 'signin') { // as after a signed-out checkout: the status leads to the sign-in link
                 this.syncState = 'signin';
                 loop?.signin();
-            } else if (result !== 'failed' && this.syncState === 'signin') { // the server answered, so somebody signed in again
-                this.syncState = 'idle';
-                loop?.resume();
             }
             this.refreshResult = result !== 'held' ? result : this.locked ? 'locked' : 'unsettled';
             this.refreshing = false;
@@ -330,6 +333,7 @@ export function till(deps = {}) {
         },
 
         takeOffStock(products) {
+            taken++;
             for (const { product_id: id, base_quantity: qty } of products) {
                 const product = this.catalog.products.find((p) => p.id === id);
                 if (product) product.stock_on_hand -= qty;
@@ -541,21 +545,24 @@ export function till(deps = {}) {
             toastTimer = setTimeout(() => this.clearToast(), ms);
         },
 
+        /** OFF-5: the first product in the cart with more of it than may be sold: a reload lowers the stock, never the cart. */
+        overStock() {
+            const held = baseByProduct(cart.lines());
+            return cart.lines().find((l) => held[l.product.id] > this.available(l.product))?.product;
+        },
+
         refusal(code, product) {
-            if (code === 'stock') {
-                // The cart refuses every change while any line is over its stock: that product is named, not the one tapped.
-                const held = baseByProduct(cart.lines());
-                const over = cart.lines().find((l) => held[l.product.id] > this.available(l.product))?.product ?? product;
-                return this.text.stock.replace(':name', () => over?.name ?? '');
-            }
+            // The cart refuses every change while any line is over its stock: that product is named, not the one tapped.
+            if (code === 'stock') return this.text.stock.replace(':name', () => (this.overStock() ?? product)?.name ?? '');
             if (code === 'discount_limit') return this.text.discount_limit.replace(':percent', () => percentText(this.catalog.discount_limit_bp));
             return this.text[code] ?? this.text.invalid_discount;
         },
 
         /** One function that adds a unit by id: product taps and unit buttons use it, and so will the scanner (Task 22). */
-        addUnit(unitId) {
+        addUnit(unitId, scanned = false) {
             const product = this.catalog.products.find((p) => p.units.some((u) => u.id === unitId));
             if (!product) return 'unknown';
+            if (!scanned && tick() < tapsFrom) return 'early';
             if (this.refuseChange()) return 'locked';
             const code = cart.add(product, product.units.find((u) => u.id === unitId));
             if (code) {
@@ -578,7 +585,7 @@ export function till(deps = {}) {
             if (this.locked || this.view === 'pay') return fail(this.text.scan_locked, 'warning');
             const found = resolveScan(barcode, this.catalog, baseByProduct(cart.lines()));
             if (found.error) return fail(this.text[`scan_${found.error}`].replace(':code', () => barcode), 'danger');
-            if (this.addUnit(found.unit.id)) return this.sound?.error(); // addUnit has said why
+            if (this.addUnit(found.unit.id, true)) return this.sound?.error(); // addUnit has said why
             this.sound?.success();
             if (!this.cameraOn) return this.say(this.text.scan_added.replace(':name', () => found.product.name).replace(':unit', () => found.unit.name), 'success');
             this.clearToast(); // the camera shows it beside its undo instead
@@ -840,8 +847,10 @@ export function till(deps = {}) {
             if (sheet) sheet.hidePopover();
             else if (this.cameraOn) this.closeCamera();
             else if (this.view === 'pay') this.back();
-            else if (this.view === 'done') this.nextSale();
-            else this.view = 'sell';
+            else if (this.view === 'done') {
+                this.nextSale();
+                tapsFrom = 0; // Back is no tap on the screen
+            } else this.view = 'sell';
         },
 
         /**
@@ -894,6 +903,8 @@ export function till(deps = {}) {
             if (this.busy || (this.method === 'qris' && tick() < quietUntil)) return;
             if (this.blocked) return this.say(this.blocked, 'warning');
             if (this.method === 'qris' && !this.confirmed) return this.say(this.text.qris_unconfirmed, 'warning');
+            // OFF-5: online the server refuses it; offline nobody else would.
+            if (!this.online && !attempt && this.overStock()) return this.say(this.refusal('stock'), 'danger');
             this.busy = true;
             try {
                 let sale;
@@ -1021,8 +1032,11 @@ export function till(deps = {}) {
         /**
          * Fetch the catalog again, keep it on the device and re-price the cart, which stays as it was: after a refusal,
          * and quietly whenever online (OFF-11). Returns ok, gone (lines left the cart), held, signin or failed.
+         * A sale recorded while it was under way may not be counted in it: it is asked for again, `tries` times in all.
          */
-        async reload(quiet = false) {
+        async reload(quiet = false, tries = 3) {
+            const newest = () => held?.[0] ?? this.catalog;
+            const [before, sales] = [newest(), taken];
             try {
                 const res = await fetch(this.urls.snapshot, { headers: { Accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(20000) });
                 if (signedOut(res)) {
@@ -1032,10 +1046,20 @@ export function till(deps = {}) {
                 if (!res.ok) throw new Error(res.status);
                 const snapshot = await res.json();
                 const fetchedAt = Date.now();
+                if (this.syncState === 'signin') { // the server answered, so somebody signed in again
+                    this.syncState = 'idle';
+                    loop?.resume();
+                }
+                if (taken !== sales) {
+                    if (tries > 1) return this.reload(quiet, tries - 1);
+                    throw new Error('overtaken');
+                }
+                // Another reload was answered first. Only then: a shop server whose clock was set back is still believed.
+                if (newest() !== before && Date.parse(snapshot.generated_at) < Date.parse(newest().generated_at)) return 'ok';
+                const waits = attempt !== null;
+                const left = this.load(snapshot, fetchedAt); // before the write: a sale may finish during that
                 if (db) await saveSnapshot(db, snapshot).catch(() => {});
-                const held = attempt !== null;
-                const left = this.load(snapshot, fetchedAt);
-                return held ? 'held' : left ? 'gone' : 'ok';
+                return waits ? 'held' : left ? 'gone' : 'ok';
             } catch {
                 if (!quiet) this.say(this.text.no_connection, 'danger');
                 return 'failed';
@@ -1083,7 +1107,9 @@ export function till(deps = {}) {
 
         /** The "Transaksi baru" button. */
         nextSale() {
-            if (tick() >= newSaleFrom) this.newSale();
+            if (tick() < newSaleFrom) return;
+            tapsFrom = tick() + 500;
+            this.newSale();
         },
 
         newSale() {

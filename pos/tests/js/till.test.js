@@ -933,3 +933,184 @@ test('while paying the warning names one good in short and counts the rest; a me
     t.dismissToast();
     assert.equal(t.toastText, undefined);
 });
+
+// The final review of the till: stock that a late snapshot must not put back, and what may end or replace a message.
+const settle = () => new Promise((resolve) => setTimeout(resolve));
+/** fetch as the server: checkouts are recorded, and each snapshot waits until the test answers it. */
+const serving = (context) => {
+    const asked = [];
+    context.mock.method(globalThis, 'fetch', (url, options) => (options.method === 'POST'
+        ? Promise.resolve({ ok: true, status: 201, json: async () => ({ number: 'TRX-1' }) })
+        : new Promise((resolve) => asked.push((snapshot) => resolve({ ok: true, status: 200, json: async () => structuredClone(snapshot) })))));
+    return asked;
+};
+const left = (t, stock, ms = 0) => ({ ...t.catalog, generated_at: new Date(Date.now() + ms).toISOString(), products: t.catalog.products.map((p) => (p.id === 1 ? { ...p, stock_on_hand: stock } : p)) });
+const cash = async (t, unit, n) => {
+    put(t, unit, n);
+    Object.assign(t, { method: 'tunai', paid: 100000 });
+    await t.finish();
+    assert.equal(t.view, 'done');
+    t.newSale();
+};
+
+test('a snapshot asked for before a finished sale does not put its goods back on the shelf', async (context) => {
+    const t = reloading();
+    const asked = serving(context);
+    const old = left(t, 100);
+    const reloaded = t.reload(true);
+    await cash(t, 10, 60);
+    assert.equal(t.catalog.products[0].stock_on_hand, 40);
+    asked[0](old);
+    await settle();
+    assert.deepEqual([t.catalog.products[0].stock_on_hand, asked.length], [40, 2]); // asked again
+    asked[1](left(t, 39));
+    assert.equal(await reloaded, 'ok');
+    assert.equal(t.catalog.products[0].stock_on_hand, 39);
+    await settle();
+    assert.equal(asked.length, 2);
+});
+
+test('a snapshot overtaken by a sale every time is given up, not asked for without end', async (context) => {
+    const t = reloading();
+    const asked = serving(context);
+    const old = left(t, 100);
+    const reloaded = t.reload(true);
+    for (let i = 0; i < 3; i++) {
+        await cash(t, 10, 1);
+        asked[i](old);
+        await settle();
+    }
+    assert.equal(await reloaded, 'failed');
+    assert.deepEqual([asked.length, t.catalog.products[0].stock_on_hand], [3, 97]);
+});
+
+test('of two snapshots the later one stays, whichever answer comes last', async (context) => {
+    const t = reloading();
+    const asked = serving(context);
+    const [first, second] = [t.reload(true), t.reload(true)];
+    asked[1](left(t, 40, 2000));
+    await second;
+    asked[0](left(t, 100, 1000));
+    await first;
+    assert.deepEqual([t.catalog.products[0].stock_on_hand, asked.length], [40, 2]);
+
+    // The shop's server clock was set back: with nothing loaded since it was asked, the answer is the newest there is.
+    const later = t.reload(true);
+    asked[2](left(t, 30, -DAY));
+    await later;
+    assert.equal(t.catalog.products[0].stock_on_hand, 30);
+});
+
+test('of two snapshots held back during a sale the later one is kept', async (context) => {
+    const t = reloading();
+    const asked = serving(context);
+    put(t, 20, 1);
+    const [first, second] = [t.reload(true), t.reload(true)];
+    let answer;
+    const post = new Promise((resolve) => (answer = resolve));
+    const { fetch } = globalThis;
+    globalThis.fetch = (url, options) => (options.method === 'POST' ? post : fetch(url, options));
+    Object.assign(t, { method: 'tunai', paid: 100000 });
+    const finished = t.finish();
+    await settle();
+    asked[1](left(t, 40, 2000));
+    assert.equal(await second, 'held');
+    asked[0](left(t, 100, 1000));
+    await first;
+    answer({ ok: true, status: 201, json: async () => ({ number: 'TRX-1' }) });
+    await finished;
+    globalThis.fetch = fetch;
+    assert.equal(t.catalog.products[0].stock_on_hand, 40);
+});
+
+test('goods that left the cart are said together with the server\'s refusal', async (context) => {
+    const t = reloading();
+    put(t, 10, 1);
+    put(t, 20, 1);
+    context.mock.method(globalThis, 'fetch', async (url, options) => (options.method === 'POST'
+        ? { ok: false, status: 422, json: async () => ({ reason: 'unit', message: 'refused' }) }
+        : { ok: true, status: 200, json: async () => without(t, 1) }));
+    Object.assign(t, { method: 'tunai', paid: 100000 });
+    await t.finish();
+    assert.deepEqual([t.toast.text, t.toast.kind], ['gone: P1 (1 pcs). refused', 'danger']);
+});
+
+test('a quiet reload that is answered again ends "Masuk lagi" too, and a page that is no snapshot does not', async (context) => {
+    let resumed = 0;
+    const t = till({ loop: { resume: () => resumed++ } });
+    t.text = {};
+    t.load({ ...shop().catalog });
+    t.syncState = 'signin';
+    context.mock.method(globalThis, 'fetch', async () => ({ ok: true, status: 200, json: async () => JSON.parse('<html>') }));
+    assert.equal(await t.reload(true), 'failed');
+    assert.deepEqual([t.syncState, resumed], ['signin', 0]);
+    globalThis.fetch.mock.mockImplementation(async () => ({ ok: true, status: 200, json: async () => ({ ...t.catalog }) }));
+    assert.equal(await t.reload(true), 'ok');
+    assert.deepEqual([t.syncState, resumed], ['idle', 1]);
+});
+
+test('OFF-5: offline a line above the known stock is refused, not queued; a sale already under way is still retried', async (context) => {
+    context.mock.method(globalThis, 'fetch', async () => { throw new TypeError('lost'); });
+    const queued = [];
+    const outbox = { add: async (sale) => void queued.push(sale), counts: async () => ({ unsent: queued.length, rejected: 0 }), unsent: async () => queued, rejected: async () => [], unsentQtyByProduct: async () => new Map() };
+    const t = till({ outbox });
+    t.text = { ...reloading().text };
+    t.load({ ...shop().catalog });
+    put(t, 10, 5);
+    put(t, 20, 1);
+    stock(t, { 1: 4 });
+    t.online = false;
+    Object.assign(t, { method: 'tunai', paid: 100000, view: 'pay' });
+    await t.finish();
+    assert.deepEqual([queued.length, t.view, t.toast.text, t.toast.kind], [0, 'pay', 'stock P1', 'danger']);
+    t.step(lineOf(t, 10), -1);
+    await t.finish();
+    assert.deepEqual([queued.length, t.view], [1, 'done']);
+
+    const open = reloading(); // sent once without an answer: the server may have it, so offline changes nothing
+    put(open, 10, 5);
+    await unsettle(open);
+    open.catalog.products[0].stock_on_hand = 4;
+    open.online = false;
+    await open.finish();
+    assert.deepEqual([open.unsettled, open.toast.text], [true, 'recorded']);
+});
+
+test('a product tap in the first 500 ms after "Transaksi baru" is the second of a double tap; a scan is taken', () => {
+    let now = 1000;
+    const t = till({ tick: () => now });
+    t.text = { scan_added: '' };
+    t.load({ ...shop().catalog });
+    t.catalog.products[0].units[0].barcode = 'P1';
+    t.view = 'done';
+    t.nextSale();
+    now += 499;
+    t.addUnit(10);
+    assert.equal(t.lines.length, 0);
+    t.scan('P1');
+    assert.equal(t.unitQty(10), 1);
+    now += 1;
+    t.addUnit(10);
+    assert.equal(t.unitQty(10), 2);
+});
+
+test('PROMO-7: the discount limit follows who the till\'s data now belongs to', () => {
+    const as = (t, role) => t.load({ ...t.catalog, user: { role } });
+    const half = (t) => {
+        t.openDiscount(10, null);
+        Object.assign(t, { discType: 'percent', discText: '50' });
+        t.applyDiscount();
+        return t.discError;
+    };
+    const owner = shop({ discount_limit_bp: 1000, user: { role: 'owner' } });
+    put(owner, 10, 2);
+    assert.equal(half(owner), '');
+    as(owner, 'kasir');
+    assert.equal(half(owner), 'max 10%');
+
+    const kasir = shop({ discount_limit_bp: 1000 });
+    put(kasir, 10, 2);
+    assert.equal(half(kasir), 'max 10%');
+    as(kasir, 'owner');
+    assert.equal(half(kasir), '');
+});

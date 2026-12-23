@@ -54,10 +54,23 @@ document.addEventListener('alpine:init', () => window.Alpine.magic('focusAfter',
 }));
 
 // A popover closes: after Escape or its own buttons the browser gives the focus back to the opener. After a tap outside it
-// does not: then what was tapped has it, or else the opener.
+// does not: then what was tapped has it, or else the opener. That tap does nothing more: the scrim lets it through, so
+// without this it would also press the product or button under it. A click from the keyboard or a script has no detail.
 let tapped = null;
+let outside = false;
 const openers = new WeakMap();
-document.addEventListener('pointerdown', (event) => { tapped = event.target; }, true);
+document.addEventListener('pointerdown', (event) => {
+    tapped = event.target;
+    const open = document.querySelector(':popover-open');
+    outside = !!open && !open.contains(tapped);
+}, true);
+document.addEventListener('click', (event) => {
+    if (!outside || !event.detail) return;
+    outside = false;
+    if (document.querySelector(':popover-open')) return; // not closed by the tap: this is its own opener, which closes it now
+    event.preventDefault();
+    event.stopPropagation();
+}, true);
 document.addEventListener('beforetoggle', ({ target, newState }) => {
     if (newState !== 'open') return;
     openers.set(target, document.activeElement);

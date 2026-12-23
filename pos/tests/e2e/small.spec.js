@@ -103,6 +103,142 @@ test('a tap outside the status, the menu or the share sheet does the same', asyn
     await check(button(page, 'Kirim WA'), page.locator('#till-share'));
 });
 
+/** The middle of a control, to tap where it lies whatever covers it. */
+const middle = async (control) => {
+    await control.scrollIntoViewIfNeeded();
+    const box = await control.boundingBox();
+    return [box.x + box.width / 2, box.y + box.height / 2];
+};
+
+const read = (page, get) => page.evaluate((get) => new Function('t', `return ${get}`)(Alpine.$data(document.querySelector('[x-data="till"]'))), get);
+
+test('a tap outside the till menu only closes it: the product under it is not added', async ({ page }) => {
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await still(page);
+    await signIn(page);
+    await expect(product(page, 'Teh Botol')).toBeVisible();
+    const menu = page.locator('#till-menu');
+    await button(page, 'Menu kasir').click();
+    await page.mouse.click(...await middle(product(page, 'Teh Botol')));
+    await expect(menu).toBeHidden();
+    await page.waitForTimeout(100);
+    expect(await read(page, 't.lines.length')).toBe(0);
+    await product(page, 'Teh Botol').click(); // the next tap counts
+    expect(await read(page, 't.totals.count')).toBe(1);
+
+    // The opener itself still closes it.
+    await button(page, 'Menu kasir').click();
+    await expect(menu).toBeVisible();
+    await page.mouse.click(...await middle(button(page, 'Menu kasir')));
+    await expect(menu).toBeHidden();
+
+    // A drag outside, then a tap on a product, a key press and a scan: all of them count.
+    await button(page, 'Menu kasir').click();
+    const [x, y] = await middle(product(page, 'Teh Botol'));
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 200, { steps: 4 });
+    await page.mouse.up();
+    if (await menu.isVisible()) await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await product(page, 'Teh Botol').click();
+    expect(await read(page, 't.totals.count')).toBe(2);
+    await button(page, 'Menu kasir').click();
+    await page.mouse.click(x, y);
+    await expect(menu).toBeHidden();
+    await product(page, 'Teh Botol').focus();
+    await page.keyboard.press('Enter');
+    expect(await read(page, 't.totals.count')).toBe(3);
+    await page.waitForTimeout(500);
+    await page.keyboard.type('8991000000028'); // Teh Botol, dus
+    await page.keyboard.press('Enter');
+    expect(await read(page, 't.totals.count')).toBe(4);
+});
+
+test('a tap outside the discount panel only closes it: the other line keeps its quantity', async ({ page }) => {
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await still(page);
+    await signIn(page);
+    await product(page, 'Teh Botol').click();
+    await product(page, 'Teh Botol').click();
+    await product(page, 'Gula 1kg').click();
+    const line = (name) => page.locator('.tk-cline').filter({ hasText: name });
+    await line('Gula 1kg').getByRole('button', { name: 'Diskon' }).click();
+    const editor = page.getByRole('dialog', { name: 'Diskon barang' });
+    await expect(editor).toBeVisible();
+    await page.mouse.click(...await middle(line('Teh Botol').getByRole('button', { name: 'Kurangi' })));
+    await expect(editor).toBeHidden();
+    await page.waitForTimeout(100);
+    expect(await read(page, 't.totals.count')).toBe(3);
+});
+
+test('a tap outside Kirim WA only closes it: the change stays on screen', async ({ page }) => {
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await still(page);
+    await signIn(page);
+    await product(page, 'Teh Botol').click();
+    await page.locator('aside').getByRole('button', { name: 'Bayar', exact: true }).click();
+    await button(page, 'Uang pas').click();
+    await button(page, 'Selesai').click();
+    await button(page, 'Kirim WA').click();
+    await expect(page.locator('#till-share')).toBeVisible();
+    await page.mouse.click(...await middle(product(page, 'Teh Botol')));
+    await expect(page.locator('#till-share')).toBeHidden();
+    await page.waitForTimeout(100);
+    expect(await read(page, '[t.view, t.lines.length]')).toEqual(['done', 0]);
+});
+
+test('a tap outside Lainnya does not follow the link under it', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 1100 });
+    await signIn(page, OWNER);
+    await page.goto('/products');
+    const link = page.locator('.tk-tabs a:not([aria-current])').first(); // Barang masuk, above the sheet
+    await button(page, 'Lainnya').click();
+    await expect(page.locator('#more-menu')).toBeVisible();
+    await page.mouse.click(...await middle(link));
+    await expect(page.locator('#more-menu')).toBeHidden();
+    await page.waitForTimeout(300);
+    expect(new URL(page.url()).pathname).toBe('/products');
+    await Promise.all([page.waitForURL('**/stock/receipts'), link.click()]);
+});
+
+test('"Masuk lagi" opens a new tab while the cart holds goods, and with unsent sales the menu says why Keluar will not go', async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await still(page);
+    await signIn(page);
+    const set = (change) => page.evaluate((change) => new Function('t', change)(Alpine.$data(document.querySelector('[x-data="till"]'))), change);
+    const link = page.locator('#till-status a');
+    await expect(product(page, 'Teh Botol')).toBeVisible();
+    await set("t.syncState = 'signin'");
+    await expect(link).not.toHaveAttribute('target');
+    await product(page, 'Teh Botol').click();
+    await expect(link).toHaveAttribute('target', '_blank');
+
+    await button(page, 'Menu kasir').click();
+    const menu = page.locator('#till-menu');
+    const why = menu.getByText('Belum bisa keluar: 2 penjualan belum terkirim.');
+    await expect(menu.getByRole('button', { name: 'Keluar' })).toHaveAccessibleDescription('');
+    await expect(why).toBeHidden();
+    await set('t.counts = { unsent: 2, rejected: 0 }');
+    await expect(why).toBeVisible();
+    await expect(menu.getByRole('button', { name: 'Keluar' })).toHaveAccessibleDescription('Belum bisa keluar: 2 penjualan belum terkirim.');
+});
+
+test('KasirJumlahLain: the title is "Uang diterima" while the keys are up, else "Bayar"', async ({ page }) => {
+    await signIn(page);
+    await product(page, 'Teh Botol').click();
+    await page.getByRole('button', { name: /^Bayar Rp/ }).click();
+    for (const [width, level] of [[360, 1], [1180, 2]]) {
+        await page.setViewportSize({ width, height: 740 });
+        const title = (name) => page.getByRole('heading', { name, exact: true, level });
+        await expect(title('Bayar')).toBeVisible();
+        await button(page, 'Jumlah lain').click();
+        await expect(title('Uang diterima')).toBeVisible();
+        await expect(title('Bayar')).toBeHidden();
+        await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).click();
+    }
+});
+
 test('OFF-11: at 360 px the whole status is readable beside the Demo badge', async ({ page }) => {
     await page.setViewportSize(PHONE);
     await page.addInitScript(() => Object.defineProperty(window, 'isSecureContext', { get: () => false }));
@@ -253,4 +389,30 @@ test('at 360 × 560 the status sheet with one waiting sale needs no scrolling to
     await expect(button(page, 'Kirim sekarang')).toBeInViewport({ ratio: 1 });
     await context.setOffline(false);
     await cartBar(page).waitFor({ state: 'hidden' });
+});
+
+test('KasirTablet: a long name shows two lines on its tile, never a slice of a third', async ({ page }) => {
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await still(page);
+    await signIn(page);
+    await expect(product(page, 'Gula 1kg')).toBeVisible();
+    await reload(page, (p, name) => ({ ...p, name: p.name === 'Gula 1kg' ? name : p.name }), LONG[0]);
+    const name = page.locator('.tk-tile__name').filter({ hasText: LONG[0] });
+    await expect(name).toBeVisible();
+    // The tile as tall as the tallest in its row, as beside one with a promo and two units.
+    await page.locator('.tk-tile').filter({ hasText: LONG[0] }).evaluate((el) => { el.style.height = '200px'; });
+    expect((await name.boundingBox()).height).toBe(40);
+});
+
+test('at 640 px a longer message has the whole width of its toast, with the buttons below it', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 800 });
+    await still(page);
+    await signIn(page);
+    await expect(product(page, 'Gula 1kg')).toBeVisible();
+    await page.evaluate(() => { const t = Alpine.$data(document.querySelector('[x-data="till"]')); t.say(t.text.maybe_recorded, 'danger'); });
+    const toast = page.locator('.tk-toast');
+    const [text, close, pane] = [await toast.locator('[x-text="toast?.text"]').boundingBox(), await toast.getByRole('button', { name: 'Tutup' }).boundingBox(), await page.locator('aside').boundingBox()];
+    expect(text.height).toBeLessThanOrEqual(100);
+    expect(close.y).toBeGreaterThanOrEqual(text.y + text.height);
+    expect(close.x + close.width).toBeLessThanOrEqual(pane.x);
 });

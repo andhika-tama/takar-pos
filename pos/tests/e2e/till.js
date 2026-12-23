@@ -35,6 +35,7 @@ export async function sell(page, names = ['Teh Botol'], timeout = 5000) {
     const number = (await page.locator('[x-text="done?.number"]').textContent()).trim();
     await page.waitForTimeout(500); // the till ignores this button for a moment, against a double tap on Selesai
     await page.getByRole('button', { name: 'Transaksi baru' }).click();
+    await page.waitForTimeout(500); // and then the products, against a double tap on Transaksi baru
     return number;
 }
 

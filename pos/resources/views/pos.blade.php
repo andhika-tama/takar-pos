@@ -23,7 +23,8 @@
         <h1 :class="inner ? 'max-sm:min-w-0 max-sm:flex-1' : 'max-sm:sr-only'" class="line-clamp-2 text-title max-sm:text-label-lg sm:sr-only">
             <span x-show="!inner">{{ __('Cashier') }}</span>
             <span x-show="view === 'cart'" x-cloak>{{ __('Cart') }} <span class="font-semibold text-fg-muted">· <span x-text="totals.count"></span> {{ __('items') }}</span></span>
-            <span x-show="view === 'pay'" x-cloak>{{ __('Pay') }}</span>
+            <span x-show="view === 'pay' && !keypad" x-cloak>{{ __('Pay') }}</span>
+            <span x-show="view === 'pay' && keypad" x-cloak>{{ __('Cash received') }}</span>
         </h1>
         {{-- One sync state, highest priority first; the unsent count is always in it. A live region gives its button no name, so the button points to it. --}}
         <button type="button" popovertarget="till-status" aria-labelledby="till-status-short" class="flex h-11 min-w-0 items-center">
@@ -64,15 +65,16 @@
 
     {{-- One toast at a time, under the header: the bottom belongs to the cart bar. --}}
     {{-- The goods warning does not time out, so it takes its own room instead of covering the total. Over the camera it floats.
-         From 640 px a floating one stays beside the right pane, which holds Kembali and the total. --}}
+         From 640 px a floating one stays beside the right pane, which holds Kembali and the total: under 768 px that is
+         narrow, so the buttons of a longer message go below it. --}}
     <div :class="gone.length && !cameraOn ? 'relative w-full shrink-0 px-3 pt-2 short:pt-1' : ['fixed inset-x-3 top-16 z-50 sm:top-17 sm:short:top-13', !cameraOn && 'sm:right-83 lg:right-98']" class="pointer-events-none mx-auto max-w-md">
         <div x-show="toast" x-cloak :role="toast?.kind === 'success' ? 'status' : 'alert'"
-            :class="{ 'bg-danger-subtle text-danger': toast?.kind === 'danger', 'bg-warning-subtle text-warning': toast?.kind === 'warning', 'short:min-h-11 short:gap-2 short:py-0 short:pl-3 short:text-body-sm short:leading-[18px]': gone.length && view === 'pay', 'flex-wrap justify-end': gone.length }"
+            :class="{ 'bg-danger-subtle text-danger': toast?.kind === 'danger', 'bg-warning-subtle text-warning': toast?.kind === 'warning', 'short:min-h-11 short:gap-2 short:py-0 short:pl-3 short:text-body-sm short:leading-[18px]': gone.length && view === 'pay', 'flex-wrap justify-end': gone.length, 'sm:max-md:flex-wrap sm:max-md:justify-end': toast?.kind !== 'success' }"
             class="tk-toast pointer-events-auto">
             <x-icon.circle-check x-show="toast?.kind === 'success'" class="ic-sm" />
             <x-icon.circle-x x-show="toast?.kind === 'danger'" class="ic-sm" />
             <x-icon.triangle-alert x-show="toast?.kind === 'warning'" class="ic-sm" />
-            <span x-show="!gone.length" class="min-w-0 flex-1" x-text="toast?.text"></span>
+            <span x-show="!gone.length" :class="toast?.kind !== 'success' && 'sm:max-md:basis-3/4'" class="min-w-0 flex-1" x-text="toast?.text"></span>
             {{-- SELL: every good that left the cart can be found, also where the line above has no room for all the names. --}}
             <details x-show="gone.length" x-effect="view, gone.length, ($el.open = false)" class="min-w-40 flex-1">
                 <summary class="flex min-h-11 cursor-pointer items-center gap-1"><span class="min-w-0 flex-1 wrap-anywhere" x-text="gone.length ? toastText : ''"></span><x-icon.chevron-down class="ic-xs" /></summary>
@@ -257,7 +259,7 @@
                     <button type="button" @click="back()" :aria-disabled="locked.toString()" aria-label="{{ __('Back') }}" class="tk-iconbtn tk-iconbtn--plain">
                         <x-icon.chevron-left class="ic" />
                     </button>
-                    <h2 class="px-2 text-label-lg">{{ __('Pay') }}</h2>
+                    <h2 class="px-2 text-label-lg"><span x-show="!keypad">{{ __('Pay') }}</span><span x-show="keypad">{{ __('Cash received') }}</span></h2>
                 </div>
 
                 <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -448,8 +450,8 @@
                 <x-icon.lock class="ic-sm" />
                 <div class="min-w-0">
                     <p>{{ __('The session has ended. Sign in again so the sales can be sent.') }}</p>
-                    {{-- A new tab while a sale is unsettled: leaving this page would lose it with its key (SELL-4). --}}
-                    <a href="{{ route('login') }}" :target="unsettled ? '_blank' : null" rel="noopener" class="flex h-11 items-center font-semibold underline underline-offset-4">{{ __('Sign in again') }}</a>
+                    {{-- A new tab while there are goods in the cart: leaving this page would lose them, and an unsettled sale with its key (SELL-4). --}}
+                    <a href="{{ route('login') }}" :target="lines.length ? '_blank' : null" rel="noopener" class="flex h-11 items-center font-semibold underline underline-offset-4">{{ __('Sign in again') }}</a>
                 </div>
             </div>
             <p x-show="!persisted" x-cloak class="tk-banner tk-banner--warning">
@@ -587,7 +589,8 @@
         {{-- The unsent guard (capture phase) speaks first; with nothing unsent, offline sign-out is refused like other server actions. --}}
         <form method="POST" action="{{ route('logout') }}" data-unsent-guard="{{ __('Cannot sign out: :count sales not sent yet.') }}" @submit="needsConnection($event, 'signout')" class="border-t border-line pt-3.5 short:pt-2">
             @csrf
-            <button type="submit" class="tk-btn tk-btn--secondary tk-btn--block">
+            <p x-show="counts.unsent" x-cloak class="mb-2 flex items-center gap-1.5 text-body-sm text-warning"><x-icon.triangle-alert class="ic-xs" /><span id="signout-unsent" x-text="counts.unsent ? text.signout_unsent.replace(':count', counts.unsent) : ''"></span></p>
+            <button type="submit" aria-describedby="signout-unsent" class="tk-btn tk-btn--secondary tk-btn--block">
                 <x-icon.log-out class="ic-sm" />{{ __('Sign out') }}
             </button>
             <x-unsent-refusal class="mt-2" />
@@ -647,6 +650,7 @@
         'add_one' => __('Add 1 :unit :name'),
         'in_cart' => __('in the cart'),
         'nothing_waiting' => __('Nothing waiting'),
+        'signout_unsent' => __('You cannot sign out yet: :count sales not sent.'),
         'rejected_banner' => __(':count sales rejected by the server.'),
         'data_now' => __('Updated just now'),
         'data_minutes' => __('Updated :count minutes ago'),

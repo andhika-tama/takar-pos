@@ -73,7 +73,7 @@
   /* Product tile (tablet till) */
   .tk-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: var(--takar-space-3); }
   .tk-tile { position: relative; display: flex; flex-direction: column; gap: var(--takar-space-2); min-height: 132px; padding: 14px; border-radius: var(--takar-radius-lg); background: var(--takar-surface); border: 1px solid var(--takar-line); text-align: left; cursor: pointer; }
-  .tk-tile__name { font-size: 15px; line-height: 20px; font-weight: 600; flex: 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .tk-tile__name { font-size: 15px; line-height: 20px; font-weight: 600; flex: none; margin-bottom: auto; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .tk-tile__price { font-size: 17px; line-height: 22px; font-weight: 800; }
   .tk-tile__foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
   .tk-tile--incart { border: 2px solid var(--takar-primary); padding: 13px; }

@@ -458,6 +458,7 @@
     "More than 24 hours old: prices and stock may have changed. Selling is still allowed.": "Lebih dari 24 jam: harga dan stok mungkin sudah berubah. Penjualan tetap bisa.",
     "Do not clear the browser data: unsent sales are kept only on this device.": "Jangan hapus data browser: transaksi yang belum terkirim hanya tersimpan di perangkat ini.",
     "Cannot sign out: :count sales not sent yet.": "Keluar tidak bisa: :count transaksi belum terkirim.",
+    "You cannot sign out yet: :count sales not sent.": "Belum bisa keluar: :count penjualan belum terkirim.",
     "Day closing has to wait: :count sales not sent yet. Connect to the internet and wait until they are sent.": "Tutup kasir belum bisa: :count transaksi belum terkirim. Sambungkan internet dan tunggu sampai terkirim.",
     "No connection": "Tidak ada koneksi",
     "This page needs the internet. The till still works without the internet.": "Halaman ini perlu internet. Kasir tetap bisa dipakai tanpa internet.",
