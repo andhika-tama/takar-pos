@@ -6,7 +6,7 @@
 <!doctype html>
 <html lang="id">
 <head>
-    @include('partials.head', ['title' => __('Sell')])
+    @include('partials.head', ['title' => __('Sell'), 'themed' => true])
     <meta name="csrf-token" content="{{ csrf_token() }}">
     @livewireStyles
 </head>
@@ -72,8 +72,9 @@
             <x-icon.circle-x x-show="toast?.kind === 'danger'" class="ic-sm" />
             <x-icon.triangle-alert x-show="toast?.kind === 'warning'" class="ic-sm" />
             <span class="min-w-0 flex-1" x-text="toast?.text"></span>
-            {{-- !!: Alpine calls a function an expression returns, which would undo at once. --}}
-            <button type="button" x-show="!!toast?.undo" @click="toast?.undo?.()" class="tk-btn tk-btn--ghost">{{ __('Undo') }}</button>
+            {{-- !!: Alpine calls a function an expression returns, which would undo at once.
+                 Dark: the toast's action colour is for the plain toast; on a tinted one it would be unreadable. --}}
+            <button type="button" x-show="!!toast?.undo" @click="toast?.undo?.()" :class="toast?.kind !== 'success' && '[[data-theme=dark]_&]:text-current'" class="tk-btn tk-btn--ghost">{{ __('Undo') }}</button>
             <button type="button" x-show="toast && toast.kind !== 'success'" @click="dismissToast()" class="tk-btn tk-btn--ghost h-11 text-current">{{ __('Close') }}</button>
         </div>
     </div>
@@ -261,7 +262,7 @@
 
                         <div x-show="!keypad" class="flex flex-col gap-2.5">
                             <p id="pay-method" x-show="method === 'tunai'" class="text-[15px] font-bold short:sr-only">{{ __('Payment method') }}</p>
-                            <div :class="unsettled && 'opacity-60'" class="tk-paymethods" role="group" aria-labelledby="pay-method">
+                            <div :class="unsettled && 'opacity-60 [[data-theme=dark]_&]:opacity-85'" class="tk-paymethods" role="group" aria-labelledby="pay-method">
                                 <button type="button" @click="method = 'tunai'" :aria-pressed="method === 'tunai'" class="tk-paymethod"><x-icon.banknote class="ic" />{{ __('Cash') }}</button>
                                 <button type="button" @click="showQris()" :aria-pressed="method === 'qris'" class="tk-paymethod"><x-icon.qr-code class="ic" />{{ __('QRIS') }}</button>
                             </div>
@@ -270,7 +271,7 @@
                         <template x-if="method === 'tunai' && !keypad">
                             <div class="flex flex-col gap-2.5">
                                 <p id="pay-cash" class="text-[15px] font-bold short:sr-only">{{ __('Cash received') }}</p>
-                                <div :class="unsettled && 'opacity-60'" class="tk-cashgrid grid-cols-2 short:grid-cols-3" role="group" aria-labelledby="pay-cash">
+                                <div :class="unsettled && 'opacity-60 [[data-theme=dark]_&]:opacity-85'" class="tk-cashgrid grid-cols-2 short:grid-cols-3" role="group" aria-labelledby="pay-cash">
                                     <template x-for="(amount, i) in suggestions" :key="amount">
                                         <button type="button" @click="paid = amount" :aria-pressed="paid === amount" class="tk-cash" x-text="i === 0 ? text.exact : angka(amount)"></button>
                                     </template>
@@ -552,6 +553,12 @@
             <button type="button" role="switch" @click="toggleSound()" :aria-checked="(!muted).toString()" class="tk-row w-full px-1 py-3.5 text-left">
                 <span class="tk-attn__icon tk-attn__icon--neutral"><x-icon.volume-2 class="ic-sm" /></span>
                 <span class="tk-row__text"><span class="tk-row__title">{{ __('Scan sound') }}</span><span class="tk-row__sub">{{ __('Beep when a barcode is read') }}</span></span>
+                <span aria-hidden="true" class="tk-switch"></span>
+            </button>
+            {{-- KasirGelap: the till only, off until chosen on this device. --}}
+            <button type="button" role="switch" @click="toggleDark()" :aria-checked="dark.toString()" class="tk-row w-full px-1 py-3.5 text-left">
+                <span class="tk-attn__icon tk-attn__icon--neutral"><x-icon.moon class="ic-sm" /></span>
+                <span class="tk-row__text"><span class="tk-row__title">{{ __('Dark theme') }}</span></span>
                 <span aria-hidden="true" class="tk-switch"></span>
             </button>
             <div class="tk-row px-1 py-3.5">

@@ -95,6 +95,7 @@ export function till(deps = {}) {
         shareError: false, // the typed WhatsApp number is read from its field when sent and never kept (PRIV-1)
         sound: null,
         muted: false, // scan sounds off on this device
+        dark: false, // "Tampilan gelap" on this device, set by the head script before the first paint
         cameraOk: false, // SCAN-4: the browser can scan with the camera
         cameraOn: false, // the camera overlay is open
         lastScan: null, // {name, unit}: what the camera added last, offered for undo until the cart changes again
@@ -124,6 +125,7 @@ export function till(deps = {}) {
             this.start(embedded);
             this.sound = createSound();
             this.muted = this.sound.muted;
+            this.dark = document.documentElement.dataset.theme === 'dark';
             // An open menu or sheet (popover) or a native dialog (SCAN-3). The done view is not locked: a scan starts the next sale.
             createDetector({ onScan: (code) => this.scan(code, this.dialogOpen()) });
             cameraSupported().then((ok) => (this.cameraOk = ok));
@@ -534,6 +536,14 @@ export function till(deps = {}) {
         toggleSound() {
             this.sound.setMuted(!this.muted);
             this.muted = this.sound.muted;
+        },
+
+        toggleDark() {
+            this.dark = !this.dark;
+            globalThis.takarTheme(this.dark);
+            try {
+                localStorage.setItem('takar-theme', this.dark ? 'dark' : 'light');
+            } catch {} // storage blocked: the theme holds until the page is left
         },
 
         step(line, by) {

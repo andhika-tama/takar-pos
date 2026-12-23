@@ -1,7 +1,7 @@
 // Task 31: OFF-1, OFF-3, OFF-13, SELL-10, SELL-11, SC-2, SC-3, SC-15, Review Focus 3, and the Task 29 browser carries.
 import { chromium, expect, test } from '@playwright/test';
 import { artisan, BASE_URL, LOCAL, php } from './env.js';
-import { cartBar, drained, expectRecordedOnce, KASIR_2, outbox, product, sell, serverKeys, signIn, tillReady } from './till.js';
+import { cartBar, drained, expectRecordedOnce, KASIR_2, OWNER, outbox, product, sell, serverKeys, signIn, tillReady } from './till.js';
 
 const PHONE = { width: 360, height: 740 };
 const SMALL = { width: 360, height: 560 }; // DESIGN.md: the hard minimum for SELL-10
@@ -564,4 +564,48 @@ test('RCPT-4: an offline sale is shared by WhatsApp with "belum terkirim", and t
         expect(stored).not.toContain(digits);
         expect(bodies.join('\n').replace(/\?text=[^\s]*/g, '')).not.toContain(digits);
     }
+});
+
+test('KasirGelap: the dark till is chosen in the menu, survives an offline reload without a white frame, and the Owner stays light', async ({ page, context }) => {
+    // Records the theme at the moment <body> appears: nothing can be painted before that.
+    await page.addInitScript(() => new MutationObserver((_, seen) => {
+        if (!document.body) return;
+        window.themeAtFirstPaint = document.documentElement.dataset.theme ?? 'light';
+        seen.disconnect();
+    }).observe(document, { childList: true, subtree: true }));
+    const themeColor = page.locator('meta[name=theme-color]');
+    const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    await signIn(page, OWNER);
+    await page.goto('/pos');
+    await tillReady(page);
+    await page.getByRole('button', { name: 'Menu kasir' }).click();
+    const dark = page.locator('#till-menu').getByRole('switch', { name: 'Tampilan gelap' });
+    await expect(dark).toHaveAttribute('aria-checked', 'false');
+    await expect(themeColor).toHaveAttribute('content', '#FFFDF9');
+    await dark.click();
+    await expect(dark).toHaveAttribute('aria-checked', 'true');
+    await expect(themeColor).toHaveAttribute('content', '#211d18');
+    expect(await background()).toBe('rgb(21, 18, 14)');
+
+    await context.setOffline(true);
+    await page.reload();
+    await expect(product(page, 'Teh Botol')).toBeVisible();
+    expect(await page.evaluate(() => window.themeAtFirstPaint)).toBe('dark');
+    expect(await background()).toBe('rgb(21, 18, 14)');
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('dark');
+    await expect(themeColor).toHaveAttribute('content', '#211d18');
+    await context.setOffline(false);
+
+    await page.goto('/');
+    expect(await background()).toBe('rgb(247, 242, 234)');
+    await expect(themeColor).toHaveAttribute('content', '#FFFDF9');
+
+    await page.goto('/pos');
+    await page.getByRole('button', { name: 'Menu kasir' }).click();
+    await expect(dark).toHaveAttribute('aria-checked', 'true');
+    await dark.click();
+    await expect(themeColor).toHaveAttribute('content', '#FFFDF9');
+    await page.reload();
+    await expect(product(page, 'Teh Botol')).toBeVisible();
+    expect(await page.evaluate(() => window.themeAtFirstPaint)).toBe('light');
 });

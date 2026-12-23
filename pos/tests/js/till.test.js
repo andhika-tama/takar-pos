@@ -580,3 +580,23 @@ test('a good answer to "Perbarui" ends the "Masuk lagi" state and wakes the sync
     await t.refreshData();
     assert.equal(resumed, 1);
 });
+
+// KasirGelap: the head script of the till owns the colours (window.takarTheme); the till only flips and keeps the choice.
+test('"Tampilan gelap" flips the theme and keeps the choice, also when storage refuses', () => {
+    const applied = [];
+    const kept = [];
+    const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    globalThis.takarTheme = (dark) => applied.push(dark);
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { setItem: (k, v) => kept.push([k, v]) } });
+    const t = till();
+    assert.equal(t.dark, false);
+    t.toggleDark();
+    t.toggleDark();
+    assert.deepEqual([applied, kept, t.dark], [[true, false], [['takar-theme', 'dark'], ['takar-theme', 'light']], false]);
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: () => { throw new Error('blocked'); } });
+    t.toggleDark();
+    assert.deepEqual([t.dark, applied.at(-1)], [true, true]);
+    delete globalThis.takarTheme;
+    delete globalThis.localStorage;
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage);
+});
