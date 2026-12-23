@@ -85,6 +85,8 @@ test('goods-in: a 4-digit quantity, its cost and its product can be read at 1024
                 if (cell.scrollWidth > cell.clientWidth) out.push(`cell ${cell.cellIndex} overflows at ${width} px`);
             }
             const select = row.querySelector('select');
+            const indent = Math.round(select.getBoundingClientRect().left - document.getElementById('supplier_id').getBoundingClientRect().left);
+            if (indent) out.push(`product choice is ${indent} px off the fields above at ${width} px`);
             if (select.clientWidth < 260) out.push(`product choice is ${select.clientWidth} px at ${width} px`);
             return out;
         }, width));

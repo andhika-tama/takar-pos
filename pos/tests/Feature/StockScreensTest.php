@@ -45,7 +45,10 @@ class StockScreensTest extends TestCase
             ->assertSeeHtml("confirmDelete({$empty->id})")
             // Inactive products still use their category, so it keeps no delete button.
             ->assertDontSeeHtml("confirmDelete({$retired->id})")
-            ->assertDontSeeHtml("confirmDelete({$used->id})");
+            ->assertDontSeeHtml("confirmDelete({$used->id})")
+            // "0 produk" and no delete button: the row says why, once.
+            ->assertSeeHtmlInOrder(['category-'.$retired->id, 'Masih dipakai produk nonaktif, tidak bisa dihapus']);
+        $this->assertSame(1, substr_count(Livewire::test(Categories::class)->html(), 'Masih dipakai produk nonaktif'));
     }
 
     public function test_the_add_button_keeps_what_was_typed_on_a_wide_screen(): void

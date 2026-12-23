@@ -86,3 +86,87 @@ test('stok opname: a count typed while the one before is being saved stays', asy
     await expect(page.getByLabel(second, { exact: true })).toHaveValue('45');
     await expect(page.getByLabel(first, { exact: true })).toHaveValue('3');
 });
+
+/** Clicks a row removal whose reply is held, and expects the later row to refuse typing and to keep what it had. */
+async function removeWhileTyping(page, remove, selector) {
+    const last = page.locator(selector).last();
+    const [had, rows] = [await last.inputValue(), await page.locator(selector).count()];
+    await slow(page);
+    const answered = reply(page);
+    await remove.click();
+    await expect.poll(() => last.evaluate((el) => el.closest('[inert]') !== null)).toBe(true);
+    await last.click({ force: true });
+    await page.keyboard.type('999');
+    await expect(last).toHaveValue(had);
+    await expect(page.locator(selector)).toHaveCount(rows); // still waiting for the reply
+    await answered;
+    await expect(page.locator(selector)).toHaveCount(rows - 1);
+    await expect(page.locator(selector).last()).toHaveValue(had);
+    await expect(page.locator('[inert]')).toHaveCount(0);
+    await page.unroute(/livewire[^/]*\/update/);
+}
+
+/** Opens a product no other spec changes. */
+async function openPlain(page, name) {
+    await signIn(page, OWNER);
+    await page.goto(`/products?edit=${php(`App\\Models\\Product::where('name', '${name}')->value('id')`)}`);
+    await expect(field(page, 'units.0.sell_price')).toBeVisible();
+}
+
+const save = async (page) => {
+    await page.getByRole('button', { name: 'Simpan', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'tersimpan.' })).toBeVisible();
+};
+
+test('goods-in: a later line takes no text while a line is being removed, and what is typed after is saved', async ({ page }) => {
+    await signIn(page, OWNER);
+    await page.goto('/stock/receipts');
+    await field(page, 'supplier_id').selectOption({ index: 1 });
+    for (const i of [0, 1, 2]) {
+        if (i) await page.getByRole('button', { name: 'Tambah baris' }).click();
+        await field(page, `lines.${i}.product_unit_id`).selectOption({ index: i + 1 });
+        await field(page, `lines.${i}.unit_cost`).fill('1000');
+    }
+    const costs = 'input[id^="lines."][id$=".unit_cost"]';
+    await removeWhileTyping(page, page.getByRole('button', { name: 'Hapus baris' }).first(), costs);
+    await expect(page.getByRole('button', { name: 'Tambah baris' })).toBeFocused();
+    await page.locator(costs).last().fill('12345');
+    await page.getByRole('button', { name: 'Simpan barang masuk' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Barang masuk tersimpan.' })).toBeVisible();
+    expect(php("App\\Models\\PurchaseReceiptItem::orderByDesc('id')->limit(2)->pluck('unit_cost')")).toContain(12345);
+});
+
+test('product form: a later unit takes no text while a unit is being removed, and what is typed after is saved', async ({ page }) => {
+    await openPlain(page, 'Produk 29');
+    for (const [i, name, factor, price] of [[1, 'pak', '5', '19000'], [2, 'bal', '10', '37000']]) {
+        await page.getByRole('button', { name: 'Tambah satuan' }).click();
+        await field(page, `units.${i}.name`).fill(name);
+        await field(page, `units.${i}.factor`).fill(factor);
+        await field(page, `units.${i}.sell_price`).fill(price);
+    }
+    const prices = 'input[id^="units."][id$=".sell_price"]';
+    await removeWhileTyping(page, page.getByRole('button', { name: 'Hapus satuan' }).first(), prices);
+    await expect(page.getByRole('button', { name: 'Tambah satuan' })).toBeFocused();
+    await page.locator(prices).last().fill('36000');
+    await save(page);
+    expect(php("App\\Models\\Product::where('name', 'Produk 29')->first()->units()->whereNull('deactivated_at')->orderBy('factor')->pluck('sell_price', 'name')"))
+        .toEqual({ pcs: 3900, bal: 36000 });
+});
+
+test('product form: a later grosir row takes no text while one is being removed, and what is typed after is saved', async ({ page }) => {
+    await openPlain(page, 'Produk 28');
+    const add = page.getByRole('button', { name: 'Tambah harga grosir' }).first();
+    // Five rows, the most there can be, so the add button only comes back with the reply.
+    for (const [j, quantity, price] of [[0, '5', '3700'], [1, '10', '3600'], [2, '15', '3500'], [3, '20', '3400'], [4, '25', '3300']]) {
+        await add.click();
+        await field(page, `units.0.tiers.${j}.min_qty`).fill(quantity);
+        await field(page, `units.0.tiers.${j}.unit_price`).fill(price);
+    }
+    const prices = 'input[id^="units.0.tiers."][id$=".unit_price"]';
+    await removeWhileTyping(page, page.getByRole('button', { name: 'Hapus harga grosir' }).first(), prices);
+    await expect(add).toBeFocused();
+    await page.locator(prices).last().fill('3200');
+    await save(page);
+    expect(php("App\\Models\\Product::where('name', 'Produk 28')->first()->units()->first()->tiers")).toEqual(
+        [[10, 3600], [15, 3500], [20, 3400], [25, 3200]].map(([min_qty, unit_price]) => ({ min_qty, unit_price })));
+});

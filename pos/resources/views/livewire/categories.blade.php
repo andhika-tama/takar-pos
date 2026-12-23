@@ -31,7 +31,13 @@
                         <tbody class="max-lg:block">
                             @foreach ($categories as $category)
                                 <tr wire:key="category-{{ $category->id }}" class="max-lg:flex max-lg:items-center max-lg:gap-3 max-lg:border-t max-lg:border-line max-lg:px-5 max-lg:py-2 *:max-lg:border-0 *:max-lg:p-0">
-                                    <td class="font-bold max-lg:min-w-0 max-lg:flex-1">{{ $category->name }}</td>
+                                    <td class="font-bold max-lg:min-w-0 max-lg:flex-1">
+                                        {{ $category->name }}
+                                        {{-- Why there is no delete button, when the product count does not say it. --}}
+                                        @if ($category->products_count > 0 && $category->active_count === 0)
+                                            <span class="block text-body-sm font-normal text-fg-muted">{{ __('Used by inactive products, cannot be deleted') }}</span>
+                                        @endif
+                                    </td>
                                     <td class="text-fg-muted">{{ __(':count products', ['count' => angka($category->active_count)]) }}</td>
                                     <td>
                                         <div class="flex justify-end gap-1">

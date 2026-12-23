@@ -101,10 +101,12 @@ class RestockPageTest extends TestCase
         app(ReceiveStock::class)->handle($received->supplier, [['product_unit_id' => $received->baseUnit()->id, 'quantity' => 1, 'unit_cost' => 100]], $this->owner);
         $product('Nonaktif', ['suggested_quantity' => 7])->forceFill(['deactivated_at' => now()])->save();
         $product('Cukup', ['suggested_quantity' => 0]);
+        $product('Tanpa Lead Time', ['suggested_quantity' => 9, 'status' => 'missing_lead_time']);
 
         $this->assertSame(['count' => 3, 'cost' => (48 + 10 + 3) * 100], RestockSummary::summary());
         $this->assertSame(3, RestockSummary::count());
         $this->assertSame(3, Menu::for($this->owner)['restock']['tabs'][0]['count']);
+        $this->actingAs($this->owner)->get('/')->assertSeeInOrder(['Saran belanja siap', '3 produk · perkiraan Rp6.100']);
         $page = Livewire::actingAs($this->owner)->test(Restock::class);
         $asked = $page->viewData('toOrder')->filter(fn (array $row) => ! $row['draftSupplierId'] && ! $row['inactive'] && $row['packs'] > 0);
         $this->assertSame(['Dus', 'Minimum', 'Tanpa Supplier'], $asked->pluck('name')->values()->all());

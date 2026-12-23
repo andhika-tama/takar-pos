@@ -19,7 +19,7 @@ final class RestockSummary
     private const FACTOR = 'COALESCE(u.factor, 1)';
 
     /** The suggestion in whole purchase units, at least the supplier's minimum: what an untouched row orders. */
-    private const PACKS = 'GREATEST((COALESCE(forecast_results.suggested_quantity, 0) + '.self::FACTOR.' - 1) / '.self::FACTOR.', COALESCE(s.min_order_qty, 1))';
+    private const PACKS = 'GREATEST((COALESCE(forecast_results.suggested_quantity, 0)::bigint + '.self::FACTOR.' - 1) / '.self::FACTOR.', COALESCE(s.min_order_qty, 1))';
 
     public static function count(): int
     {

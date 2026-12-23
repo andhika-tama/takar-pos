@@ -191,7 +191,7 @@
                     {{-- UNIT-1: row 0 is the base unit (factor 1); larger units hold a whole number of it. --}}
                     <section class="tk-card overflow-hidden">
                         <div class="tk-card__head"><h2 class="tk-card__title">{{ __('Units and prices') }}</h2></div>
-                        <table class="tk-table max-lg:block lg:table-fixed">
+                        <table wire:loading.attr="inert" wire:target="removeUnit" class="tk-table max-lg:block lg:table-fixed">
                             <colgroup><col class="w-[20%]"><col class="w-[15%]"><col class="w-[22%]"><col class="w-[21%]"><col class="w-[12%]"><col class="w-[10%]"></colgroup>
                             <thead class="max-lg:hidden">
                                 <tr>
@@ -240,7 +240,7 @@
                                         </td>
                                         <td class="max-lg:text-right">
                                             @if ($i > 0)
-                                                <button type="button" wire:click="removeUnit({{ $i }})" x-on:click="tierUnit = 0" aria-label="{{ __('Remove unit') }}" class="tk-iconbtn tk-iconbtn--plain text-fg-muted">
+                                                <button type="button" x-on:click="tierUnit = 0; const add = $el.closest('form').querySelector('[data-add-unit]'); $wire.removeUnit({{ $i }}).then(() => setTimeout(() => add.focus()))" aria-label="{{ __('Remove unit') }}" class="tk-iconbtn tk-iconbtn--plain text-fg-muted">
                                                     <x-icon.trash-2 class="ic-sm" />
                                                 </button>
                                             @endif
@@ -255,7 +255,7 @@
                             @endforeach
                         </table>
                         <div class="flex flex-col gap-4 px-5 pt-3 pb-5">
-                            <button type="button" wire:click="addUnit" class="tk-btn tk-btn--ghost self-start px-0"><x-icon.plus class="ic-sm" />{{ __('Add unit') }}</button>
+                            <button type="button" wire:click="addUnit" data-add-unit class="tk-btn tk-btn--ghost self-start px-0"><x-icon.plus class="ic-sm" />{{ __('Add unit') }}</button>
                             @foreach ($preview['warnings'] as $warning)
                                 <x-banner :tone="'warning'">
                                     <b>{{ __(':unit: margin :margin', ['unit' => $warning['unit'], 'margin' => $percent($warning['margin_bp'])]) }}</b>,
@@ -279,7 +279,7 @@
                     </section>
 
                     {{-- TIER-1: grosir prices per unit, rising in quantity and falling in price; the server checks the order. --}}
-                    <section class="tk-card overflow-hidden">
+                    <section wire:loading.attr="inert" wire:target="removeUnit" class="tk-card overflow-hidden">
                         <div class="tk-card__head flex-wrap">
                             <h2 class="tk-card__title">{{ __('Grosir prices') }}</h2>
                             @if (count($units) > 1)
@@ -297,13 +297,13 @@
                         </div>
                         @foreach ($units as $i => $unit)
                             @php($unitName = $unit['name'] ?: '…')
-                            <div wire:key="tiers-{{ $i }}" x-show="tierUnit === {{ $i }}">
+                            <div wire:key="tiers-{{ $i }}" data-tiers x-show="tierUnit === {{ $i }}">
                                 <p class="-mt-1.5 px-5 pb-2 text-body-sm text-fg-muted">{{ __('A lower price per :unit from a minimum quantity. At most 5.', ['unit' => $unitName]) }}</p>
                                 @error('units.'.$i.'.tiers')
                                     <p class="tk-field__error px-5 pb-2"><x-icon.circle-x class="ic-xs" />{{ $message }}</p>
                                 @enderror
                                 @if ($tierCount($unit))
-                                    <table class="tk-table max-lg:block lg:table-fixed">
+                                    <table wire:loading.attr="inert" wire:target="removeTier" class="tk-table max-lg:block lg:table-fixed">
                                         <colgroup><col class="w-[33%]"><col class="w-[26%]"><col class="w-[14%]"><col class="w-[17%]"><col class="w-[10%]"></colgroup>
                                         <thead class="max-lg:hidden">
                                             <tr>
@@ -341,7 +341,7 @@
                                                         @endif
                                                     </td>
                                                     <td class="max-lg:col-span-2 max-lg:text-right">
-                                                        <button type="button" wire:click="removeTier({{ $i }}, {{ $j }})" aria-label="{{ __('Remove grosir price') }}" class="tk-iconbtn tk-iconbtn--plain text-fg-muted">
+                                                        <button type="button" x-on:click="const panel = $el.closest('[data-tiers]'); $wire.removeTier({{ $i }}, {{ $j }}).then(() => setTimeout(() => panel.querySelector('[data-add-tier]').focus()))" aria-label="{{ __('Remove grosir price') }}" class="tk-iconbtn tk-iconbtn--plain text-fg-muted">
                                                             <x-icon.trash-2 class="ic-sm" />
                                                         </button>
                                                     </td>
@@ -352,7 +352,7 @@
                                 @endif
                                 @if ($tierCount($unit) < \App\Livewire\Products::MAX_TIERS)
                                     <div class="px-5 pt-3 pb-4">
-                                        <button type="button" wire:click="addTier({{ $i }})" class="tk-btn tk-btn--ghost px-0"><x-icon.plus class="ic-sm" />{{ __('Add grosir price') }}</button>
+                                        <button type="button" wire:click="addTier({{ $i }})" data-add-tier class="tk-btn tk-btn--ghost px-0"><x-icon.plus class="ic-sm" />{{ __('Add grosir price') }}</button>
                                     </div>
                                 @endif
                             </div>
