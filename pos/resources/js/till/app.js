@@ -139,6 +139,7 @@ export function till(deps = {}) {
             cameraSupported().then((ok) => (this.cameraOk = ok));
             // Paying or leaving the sell view ends scanning; a read from the done view (tablets) starts the next sale and keeps it.
             this.$watch('view', (view) => view !== 'sell' && view !== 'done' && this.closeCamera());
+            this.watchBack();
         },
 
         dialogOpen: () => !!document.querySelector('dialog[open], :popover-open'),
@@ -762,6 +763,49 @@ export function till(deps = {}) {
         get blocked() {
             if (this.totals.invalid) return this.text.fix_discount;
             return this.method === 'qris' ? null : this.short;
+        },
+
+        /** How many steps the phone's Back button has inside the till before it leaves the page, and the cart with it. */
+        get depth() {
+            if (this.view === 'pay') return this.keypad ? 3 : 2;
+            return this.view === 'cart' || this.view === 'done' || this.cameraOn ? 1 : 0;
+        },
+
+        stepBack() {
+            if (this.cameraOn) this.closeCamera();
+            else if (this.view === 'pay') this.back();
+            else if (this.view === 'done') this.newSale();
+            else this.view = 'sell';
+        },
+
+        /**
+         * One history entry per step. Entries are added on the tap that opens the step, never on Back: Chrome skips
+         * entries made without a tap. history.go() lands later, so nothing else moves until its popstate is in.
+         */
+        watchBack() {
+            let at = history.state?.till ?? 0; // after a reload the page may stand on a deeper entry
+            let travelling = false;
+            const go = (steps) => {
+                travelling = true;
+                history.go(steps);
+            };
+            const sync = () => {
+                if (travelling) return;
+                if (this.depth < at) go(this.depth - at);
+                while (!travelling && at < this.depth) history.pushState({ till: ++at }, '');
+            };
+            window.addEventListener('popstate', (event) => {
+                const from = at;
+                at = event.state?.till ?? 0;
+                if (!travelling) {
+                    for (let step = from; step > at; step--) if (this.depth >= step) this.stepBack();
+                    if (this.depth > at && this.depth <= from) return go(this.depth - at); // refused: a sale is being sent
+                }
+                travelling = false;
+                sync();
+            });
+            this.$watch('depth', sync);
+            sync();
         },
 
         back() {
