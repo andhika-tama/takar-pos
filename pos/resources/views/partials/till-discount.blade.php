@@ -29,7 +29,7 @@
             <label for="discount-amount">{{ __('Amount off') }}</label>
             <input id="discount-amount" type="text" x-model="discText" inputmode="decimal" autocomplete="off" @input="discError = ''" @keydown.enter="applyDiscount()"
                 :aria-invalid="(discError !== '').toString()" aria-describedby="discount-error discount-limit" class="tk-input tk-input--money">
-            <p id="discount-error" x-show="discError" role="alert" class="tk-field__error"><x-icon.circle-x class="ic-xs" /><span x-text="discError"></span></p>
+            <p id="discount-error" x-show="discError" x-effect="discError && $nextTick(() => $el.scrollIntoView({ block: 'nearest' }))" role="alert" class="tk-field__error"><x-icon.circle-x class="ic-xs" /><span x-text="discError"></span></p>
             {{-- PROMO-7: the limit binds the Kasir, never the Owner. --}}
             <span id="discount-limit" x-show="discountLimit" class="tk-field__hint" x-text="discountLimit"></span>
         </div>

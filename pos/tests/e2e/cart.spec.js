@@ -85,3 +85,31 @@ test('Kosongkan keranjang empties at once and Urungkan brings the cart back', as
     await page.getByRole('button', { name: 'Urungkan' }).click();
     await expect(cartBar(page)).toHaveText('2 barang');
 });
+
+test('a discount refused with the keyboard up scrolls its message into view', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await openCart(page);
+    await page.locator('.tk-cline').getByRole('button', { name: 'Diskon' }).click();
+    const editor = page.getByRole('dialog', { name: 'Diskon barang' });
+    await page.setViewportSize({ width: 360, height: 300 });
+    await editor.getByLabel('Potongan').fill('abc');
+    await editor.getByLabel('Potongan').press('Enter');
+    await expect(editor.getByRole('alert')).toBeInViewport({ ratio: 1 });
+});
+
+test('Urungkan takes the text colour of a tinted toast, light and dark', async ({ page }) => {
+    await openCart(page);
+    for (const theme of ['light', 'dark']) {
+        for (const kind of ['warning', 'danger']) {
+            await page.evaluate(([theme, kind]) => {
+                document.documentElement.dataset.theme = theme;
+                Alpine.$data(document.querySelector('[x-data="till"]')).say('x', kind, () => {});
+            }, [theme, kind]);
+            const toast = page.locator('.tk-toast');
+            await expect(toast).toHaveClass(new RegExp(`text-${kind}`));
+            const colour = await toast.evaluate((el) => getComputedStyle(el).color);
+            await expect(toast.getByRole('button', { name: 'Urungkan' })).toHaveCSS('color', colour);
+        }
+    }
+});
+

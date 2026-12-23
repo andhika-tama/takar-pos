@@ -93,7 +93,7 @@ test('SELL-4: the answer is lost and the device cannot store the sale: the cart 
     });
     await page.getByRole('button', { name: 'QRIS' }).click();
     await finish(page, 'Uang sudah masuk').click();
-    await expect(page.locator('#finish-unsettled')).toHaveText('Server belum menjawab. Transaksi mungkin sudah tercatat. Tekan lagi, jangan ubah keranjang.');
+    await expect(page.locator('#finish-unsettled')).toHaveText('Server belum menjawab. Transaksi mungkin sudah tercatat. Kirim lagi dari layar Bayar, jangan ubah keranjang.');
     await expect(page.getByRole('button', { name: 'Tunai' })).toBeDisabled(); // the payment belongs to the sale that may be recorded
     await expect(finish(page, 'Uang sudah masuk')).toHaveAccessibleDescription(/^Server belum menjawab/);
     await product(page, 'Teh Botol').click(); // refused
@@ -163,7 +163,7 @@ test('SELL-4: answer lost, then the session ends: signing in in a new tab keeps 
 
     php("DB::table('sessions')->delete()"); // the session ends on the server
     await finish(page, 'Uang sudah masuk').click();
-    await expect(page.locator('#finish-unsettled')).toContainText('Masuk lagi di tab baru, kembali ke sini, lalu tekan lagi.');
+    await expect(page.locator('#finish-unsettled')).toContainText('Masuk lagi di tab baru, kembali ke sini, lalu kirim lagi dari layar Bayar.');
     await expect(page.locator('#till-status a')).toHaveAttribute('target', '_blank');
     const link = page.locator('aside').getByRole('link', { name: 'Masuk lagi' });
     await expect(link).toBeInViewport({ ratio: 1 });

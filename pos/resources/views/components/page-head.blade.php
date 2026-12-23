@@ -95,5 +95,5 @@
     <x-banner :tone="'success'" :class="$stick" role="status" wire:key="notice-{{ uniqid() }}" x-data="{ shown: true }" x-init="setTimeout(() => shown = false, 5000)" x-show="shown">{{ session('notice') }}</x-banner>
 @endif
 @if (session('belowCost'))
-    <x-banner :tone="'warning'" :class="$stick" role="status">{{ session('belowCost') }}</x-banner>
+    <x-banner :tone="'warning'" :class="$stick.' max-h-[40dvh] overflow-y-auto'" role="status" tabindex="0">{{ session('belowCost') }}</x-banner>
 @endif

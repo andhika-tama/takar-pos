@@ -384,7 +384,7 @@ test('the age of the product data, and a waiting sale in one line', () => {
 // A catalog reload that takes a product off sale says which lines left the cart; "Perbarui" never claims more than it did.
 const reloading = () => {
     const t = shop();
-    t.text = { ...t.text, lines_gone: 'gone: :items.', total_changed: 'total :amount', maybe_recorded: 'recorded', not_sent: 'not sent' };
+    t.text = { ...t.text, lines_gone: 'gone: :items.', total_changed: 'total :amount', maybe_recorded: 'recorded', not_sent: 'not sent', kept_in_cart: '' };
     t.online = true;
     return t;
 };
@@ -599,4 +599,79 @@ test('"Tampilan gelap" flips the theme and keeps the choice, also when storage r
     delete globalThis.takarTheme;
     delete globalThis.localStorage;
     if (storage) Object.defineProperty(globalThis, 'localStorage', storage);
+});
+
+// Gerbang Fase 5.
+test('a stock refusal names the product that is over its stock, not the one tapped', () => {
+    const t = shop();
+    put(t, 10, 3);
+    put(t, 20, 1);
+    stock(t, { 1: 2 });
+    assert.equal(t.addUnit(30), 'stock');
+    assert.equal(t.toast.text, 'stock P1');
+    t.toast = null;
+    t.step(lineOf(t, 20), 1);
+    assert.equal(t.toast.text, 'stock P1');
+    t.openDiscount('tx', null);
+    Object.assign(t, { discType: 'percent', discText: '10' });
+    t.applyDiscount();
+    assert.equal(t.discError, 'stock P1');
+
+    const normal = shop();
+    stock(normal, { 2: 1 });
+    put(normal, 20, 1);
+    assert.equal(normal.addUnit(20), 'stock');
+    assert.equal(normal.toast.text, 'stock P2');
+});
+
+test('an unsettled sale is not left through Beranda, Tutup kasir or Keluar until release()', async (context) => {
+    context.mock.method(globalThis, 'fetch', async () => { throw new TypeError('lost'); });
+    const t = reloading();
+    put(t, 10, 1);
+    await unsettle(t);
+    let prevented = 0;
+    const event = { preventDefault: () => prevented++ };
+    for (const [i, link] of ['owner', 'closing', 'signout'].entries()) {
+        t.toast = null;
+        t.needsConnection(event, link);
+        assert.deepEqual([prevented, t.toast?.text], [i + 1, 'recorded'], link);
+    }
+    t.release();
+    for (const link of ['owner', 'closing', 'signout']) t.needsConnection(event, link);
+    assert.equal(prevented, 3);
+});
+
+test('release() says the goods are still in the cart', async (context) => {
+    context.mock.method(globalThis, 'fetch', async () => { throw new TypeError('lost'); });
+    const t = reloading();
+    t.text.kept_in_cart = 'still in the cart';
+    put(t, 10, 1);
+    await unsettle(t);
+    t.release();
+    assert.deepEqual([t.toast.text, t.toast.kind, t.lines.length], ['still in the cart', 'warning', 1]);
+});
+
+test('the camera does not open over the payment', () => {
+    const t = scanning();
+    t.cameraOn = false;
+    put(t, 10, 1);
+    t.pay();
+    t.openCamera();
+    assert.deepEqual([t.cameraOn, t.toast.text], [false, 'scan locked']);
+});
+
+test('"Transaksi baru" ignores a tap in the first 500 ms after the sale', () => {
+    let now = 1000;
+    const t = till({ tick: () => now });
+    t.text = {};
+    t.load({ ...shop().catalog });
+    put(t, 10, 1);
+    Object.assign(t, { method: 'tunai', paid: 100000 });
+    t.complete(t.prepare(), { number: 'TRX-1' });
+    now += 499;
+    t.nextSale();
+    assert.equal(t.view, 'done');
+    now += 1;
+    t.nextSale();
+    assert.deepEqual([t.view, t.done], ['sell', null]);
 });

@@ -73,8 +73,8 @@
             <x-icon.triangle-alert x-show="toast?.kind === 'warning'" class="ic-sm" />
             <span class="min-w-0 flex-1" x-text="toast?.text"></span>
             {{-- !!: Alpine calls a function an expression returns, which would undo at once.
-                 Dark: the toast's action colour is for the plain toast; on a tinted one it would be unreadable. --}}
-            <button type="button" x-show="!!toast?.undo" @click="toast?.undo?.()" :class="toast?.kind !== 'success' && '[[data-theme=dark]_&]:text-current'" class="tk-btn tk-btn--ghost">{{ __('Undo') }}</button>
+                 The toast's action colour is for the plain toast; on a tinted one it would be unreadable. --}}
+            <button type="button" x-show="!!toast?.undo" @click="toast?.undo?.()" :class="toast?.kind !== 'success' && 'text-current'" class="tk-btn tk-btn--ghost">{{ __('Undo') }}</button>
             <button type="button" x-show="toast && toast.kind !== 'success'" @click="dismissToast()" class="tk-btn tk-btn--ghost h-11 text-current">{{ __('Close') }}</button>
         </div>
     </div>
@@ -362,7 +362,7 @@
                 </div>
                 <div class="shrink-0 pb-safe">
                     <div class="px-4 pt-3 pb-3.5">
-                        <button type="button" @click="newSale()" class="tk-btn tk-btn--primary tk-btn--lg tk-btn--block"><x-icon.plus class="ic-sm" />{{ __('New sale') }}</button>
+                        <button type="button" @click="nextSale()" class="tk-btn tk-btn--primary tk-btn--lg tk-btn--block"><x-icon.plus class="ic-sm" />{{ __('New sale') }}</button>
                     </div>
                 </div>
             </div>
@@ -594,6 +594,7 @@
         'short' => __('Short :amount'),
         'qris_unconfirmed' => __('Tick that the money is in the bank app first.'),
         'maybe_recorded' => __('The server has not answered. The sale may already be recorded. Tap again, do not change the cart.'),
+        'kept_in_cart' => __('The goods are still in the cart. Empty it if this is another customer.'),
         'signin_retry' => __('Sign in again in a new tab, come back here, then tap again.'),
         'total_changed' => __('The total is now :amount. Compare it with the money received.'),
         'not_sent' => __('The sale was not saved. Try again.'),

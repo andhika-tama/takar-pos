@@ -77,6 +77,14 @@ class PageHeadTest extends TestCase
         }
     }
 
+    public function test_the_sticky_below_cost_warning_scrolls_inside_itself(): void
+    {
+        session()->flash('belowCost', 'Teh Pucuk');
+        $html = $this->pageHead('/promos', '<x-page-head title="Promo" />');
+
+        $this->assertMatchesRegularExpression('~<div[^>]*max-h-\[40dvh\] overflow-y-auto[^>]*tabindex="0"~', $html);
+    }
+
     private function pageHead(string $uri, string $blade, ?User $user = null): string
     {
         $this->actingAs($user ?? User::factory()->owner()->create());

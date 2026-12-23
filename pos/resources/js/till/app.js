@@ -18,6 +18,13 @@ import { receiptNumber, staleHours, startSyncLoop, submitSale } from './sync.js'
 // As in sync.js: a signed-out user is answered 401 or 419, or redirected to /login.
 const signedOut = (response) => response?.type === 'opaqueredirect' || response?.status === 401 || response?.status === 419;
 
+/** Product id -> base quantity of it in these cart lines. */
+function baseByProduct(lines) {
+    const sum = {};
+    for (const l of lines) sum[l.product.id] = (sum[l.product.id] ?? 0) + l.base_quantity;
+    return sum;
+}
+
 const json = (doc, id) => JSON.parse(doc.getElementById(id).textContent);
 
 // randomUUID needs a secure context; a shop till on plain http gets the same v4 UUID from getRandomValues.
@@ -51,6 +58,7 @@ export function till(deps = {}) {
     let attempt = null; // the sale being sent, or sent without an answer: a retry sends exactly this one (SELL-4)
     let held = null; // the load() arguments of a catalog that came in during an attempt
     let quietUntil = 0; // finish() ignores taps until then: a double tap must not answer the total warning
+    let newSaleFrom = 0; // "Transaksi baru" ignores taps until then: the second of a double tap must not skip the change
     let { outbox = null, loop = null, deviceId = null, tick = () => performance.now() } = deps;
 
     return {
@@ -138,6 +146,8 @@ export function till(deps = {}) {
         /** SCAN-4: the camera feeds the same scan() as the keyboard scanner; its own overlay is not a dialog for SCAN-3. */
         openCamera() {
             if (this.refuseChange()) return;
+            // Tablets keep the button beside the payment; every scan would be refused there.
+            if (this.view === 'pay') return this.say(this.text.scan_locked, 'warning');
             opener = globalThis.document?.activeElement ?? null;
             this.cameraOn = true;
             this.$nextTick(() => {
@@ -300,6 +310,11 @@ export function till(deps = {}) {
 
         /** OFF-7: a link that needs the server is refused while offline. */
         needsConnection(event, action) {
+            // Leaving would drop the key of a sale that may be recorded: entering the goods again could sell them twice.
+            if (this.unsettled) {
+                event.preventDefault();
+                return this.say(this.text.maybe_recorded, 'warning');
+            }
             if (this.online || !requiresConnection(action)) return;
             event.preventDefault();
             this.say(this.text.needs_connection, 'warning');
@@ -400,6 +415,7 @@ export function till(deps = {}) {
             this.clearToast();
             this.view = 'cart';
             this.changed();
+            if (this.lines.length) this.say(this.text.kept_in_cart, 'warning');
         },
 
         get products() {
@@ -486,7 +502,12 @@ export function till(deps = {}) {
         },
 
         refusal(code, product) {
-            if (code === 'stock') return this.text.stock.replace(':name', () => product?.name ?? '');
+            if (code === 'stock') {
+                // The cart refuses every change while any line is over its stock: that product is named, not the one tapped.
+                const held = baseByProduct(cart.lines());
+                const over = cart.lines().find((l) => held[l.product.id] > this.available(l.product))?.product ?? product;
+                return this.text.stock.replace(':name', () => over?.name ?? '');
+            }
             if (code === 'discount_limit') return this.text.discount_limit.replace(':percent', () => percentText(this.catalog.discount_limit_bp));
             return this.text[code] ?? this.text.invalid_discount;
         },
@@ -515,9 +536,7 @@ export function till(deps = {}) {
             if (dialogOpen) return fail(this.text.scan_dialog, 'warning');
             if (this.unsettled) return fail(this.text.maybe_recorded, 'warning');
             if (this.locked || this.view === 'pay') return fail(this.text.scan_locked, 'warning');
-            const held = {};
-            for (const l of cart.lines()) held[l.product.id] = (held[l.product.id] ?? 0) + l.base_quantity;
-            const found = resolveScan(barcode, this.catalog, held);
+            const found = resolveScan(barcode, this.catalog, baseByProduct(cart.lines()));
             if (found.error) return fail(this.text[`scan_${found.error}`].replace(':code', () => barcode), 'danger');
             if (this.addUnit(found.unit.id)) return this.sound?.error(); // addUnit has said why
             this.sound?.success();
@@ -882,6 +901,7 @@ export function till(deps = {}) {
             // A queued sale is held back as unsent (OFF-5) and comes off stock when it is sent; an online sale does now.
             if (!answer.offline) this.takeOffStock(lines.map((l) => ({ product_id: l.product.id, base_quantity: l.base_quantity })));
             this.view = 'done';
+            newSaleFrom = tick() + 500;
         },
 
         /**
@@ -945,6 +965,11 @@ export function till(deps = {}) {
             const count = receipt.items.reduce((n, l) => n + l.quantity, 0);
             const time = new Date(receipt.sold_at).toLocaleTimeString('id-ID', { timeZone: this.catalog.shop.time_zone, hour: '2-digit', minute: '2-digit' });
             return [method === 'tunai' ? this.text.cash : this.text.qris, this.text.items_count.replace(':count', angka(count)), rupiah(receipt.grand_total), time].join(' · ');
+        },
+
+        /** The "Transaksi baru" button. */
+        nextSale() {
+            if (tick() >= newSaleFrom) this.newSale();
         },
 
         newSale() {
