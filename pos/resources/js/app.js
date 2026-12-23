@@ -45,13 +45,22 @@ document.addEventListener('alpine:init', () => window.Alpine.data('productPicker
 // x-data is true: the rows bind :inert to it, as what is typed there would be overwritten. wire:loading would only start when
 // the removal is sent, and the reply to an earlier request takes its attribute away.
 // The removal is sent once the field checks still out are answered: Livewire waits for the first of them only, and a later
-// one's reply, made before the removal, would bring the row back.
+// one's reply, made before the removal, would bring the row back. Until it is answered the form is not saved, however that is
+// asked (a button, Enter): the save would go first and keep the row.
 document.addEventListener('alpine:init', () => window.Alpine.magic('focusAfter', (el) => (remove, to) => {
     const [rows, scope] = [el.closest('table'), el.closest('[data-tiers], form')];
+    const form = el.closest('form');
     const data = window.Alpine.$data(el);
     data.removing = true;
+    const hold = (event) => {
+        if (event.target !== form) return;
+        event.preventDefault();
+        event.stopPropagation();
+    };
+    document.addEventListener('submit', hold, true);
     const settled = () => setTimeout(() => {
         data.removing = false;
+        document.removeEventListener('submit', hold, true);
         const at = document.activeElement;
         if (at === document.body || rows.contains(at)) scope.querySelector(to).focus({ preventScroll: true });
     });

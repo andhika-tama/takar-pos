@@ -306,6 +306,77 @@ test('a removed row stays away when the answer to an earlier field check comes l
     await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
+/**
+ * Leaves a changed field by pressing a row removal, then saves in every way there is while that is under way, first behind
+ * the field's own check and then behind the removal itself: nothing is saved. With `lost`, the removal gets no answer.
+ */
+async function saveDuringRemoval(page, [id, value], remove, save, selector, lost = false) {
+    await field(page, id).focus();
+    await page.waitForTimeout(500); // the check of the field before is answered
+    const rows = await page.locator(selector).count();
+    const sent = [];
+    await page.route(/livewire[^/]*\/update/, async (route) => {
+        const body = route.request().postData();
+        sent.push(/"method":"(remove|save)/.exec(body)?.[1] ?? 'check');
+        await new Promise((done) => setTimeout(done, 800));
+        if (lost && body.includes('"method":"remove')) await route.abort();
+        else await route.continue();
+    });
+    const trySaving = async () => {
+        await save.click();
+        await page.evaluate(() => document.querySelector('main form[wire\\:submit]').requestSubmit()); // as Enter in a field does
+    };
+    await field(page, id).fill(value);
+    await remove.click({ delay: 90 }); // the field's check is out before the button comes up
+    await page.waitForTimeout(250);
+    expect(sent).toEqual(['check']);
+    await trySaving();
+    await expect.poll(() => sent).toContain('remove');
+    await trySaving();
+    await expect(page.locator('[inert]')).toHaveCount(0);
+    await page.waitForTimeout(1200); // a save that was only put off would be answered by now
+    expect(sent).toEqual(['check', 'remove']);
+    await expect(page.locator(selector)).toHaveCount(lost ? rows : rows - 1);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+}
+
+test('a save pressed while a row is being removed does not go first: the removed row is never saved', async ({ page }) => {
+    await signIn(page, OWNER);
+    await page.goto('/stock/receipts');
+    await field(page, 'supplier_id').selectOption({ index: 1 });
+    for (const i of [0, 1]) {
+        if (i) await page.getByRole('button', { name: 'Tambah baris' }).click();
+        await field(page, `lines.${i}.product_unit_id`).selectOption({ index: i + 1 });
+        await field(page, `lines.${i}.unit_cost`).fill(`${i + 1}111`);
+    }
+    const receipts = () => php('App\\Models\\PurchaseReceipt::count()');
+    const before = receipts();
+    const costs = 'input[id^="lines."][id$=".unit_cost"]';
+    const removeLine = page.getByRole('button', { name: 'Hapus baris' }).last();
+    const saveLines = page.getByRole('button', { name: 'Simpan barang masuk' });
+    await saveDuringRemoval(page, ['lines.0.quantity', '3'], removeLine, saveLines, costs, true);
+    await saveDuringRemoval(page, ['lines.0.quantity', '4'], removeLine, saveLines, costs);
+    expect(receipts()).toBe(before);
+    await saveLines.click();
+    await expect(page.getByRole('status').filter({ hasText: 'Barang masuk tersimpan.' })).toBeVisible();
+    expect(receipts()).toBe(before + 1);
+    expect(php("App\\Models\\PurchaseReceipt::latest('id')->first()->items()->get(['quantity', 'unit_cost'])")).toEqual([{ quantity: 4, unit_cost: 1111 }]);
+
+    await page.goto(`/products?edit=${php("App\\Models\\Product::where('name', 'Produk 25')->value('id')")}`);
+    const price = await field(page, 'units.0.sell_price').inputValue();
+    await page.getByRole('button', { name: 'Tambah satuan' }).click();
+    for (const [name, value] of [['name', 'pak'], ['factor', '5'], ['sell_price', '19000']]) await field(page, `units.1.${name}`).fill(value);
+    await page.getByRole('button', { name: 'Tambah harga grosir' }).first().click();
+    await field(page, 'units.0.tiers.0.min_qty').fill('5');
+    await field(page, 'units.0.tiers.0.unit_price').fill('3000');
+    const saveProduct = page.getByRole('button', { name: 'Simpan', exact: true }).filter({ visible: true });
+    await saveDuringRemoval(page, ['units.0.sell_price', `${Number(price) + 100}`], page.getByRole('button', { name: 'Hapus harga grosir' }), saveProduct, 'input[id^="units.0.tiers."][id$=".unit_price"]');
+    await saveDuringRemoval(page, ['units.0.sell_price', price], page.getByRole('button', { name: 'Hapus satuan' }), saveProduct, 'input[id^="units."][id$=".sell_price"]');
+    await saveProduct.click();
+    await expect(page.getByRole('status').filter({ hasText: 'tersimpan.' })).toBeVisible();
+    expect(php("App\\Models\\Product::where('name', 'Produk 25')->first()->units()->whereNull('deactivated_at')->get(['factor', 'tiers'])")).toEqual([{ factor: 1, tiers: [] }]);
+});
+
 test('rows take no text from the press on a removal until its answer, with two field checks still out', async ({ page }) => {
     await signIn(page, OWNER);
     await page.goto('/stock/receipts');
