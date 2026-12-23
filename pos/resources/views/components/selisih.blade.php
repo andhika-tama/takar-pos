@@ -1,4 +1,4 @@
-{{-- A cash or QRIS difference in words with an icon (DESIGN.md: never a bare minus, never colour alone). Null: not entered yet. --}}
+{{-- A cash or QRIS difference in words with an icon (REDESIGN.md section 5: never a bare minus, never colour alone). Null: not entered yet. --}}
 @props(['amount'])
 
 @if ($amount === null)

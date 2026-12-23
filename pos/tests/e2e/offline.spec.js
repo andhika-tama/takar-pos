@@ -4,7 +4,7 @@ import { artisan, BASE_URL, LOCAL, php } from './env.js';
 import { cartBar, drained, expectRecordedOnce, KASIR_2, OWNER, outbox, product, sell, serverKeys, signIn, tillReady } from './till.js';
 
 const PHONE = { width: 360, height: 740 };
-const SMALL = { width: 360, height: 560 }; // DESIGN.md: the hard minimum for SELL-10
+const SMALL = { width: 360, height: 560 }; // REDESIGN.md 7.1: the hard minimum for SELL-10
 
 /** A browser profile on disk, so closing and reopening keeps IndexedDB, the service worker and its cache. */
 const device = (dir, options = {}) => chromium.launchPersistentContext(dir, { baseURL: BASE_URL, viewport: PHONE, ignoreHTTPSErrors: true, ...options });

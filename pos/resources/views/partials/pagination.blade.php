@@ -1,4 +1,4 @@
-{{-- Livewire pagination in Takar classes (DESIGN.md: Sebelumnya / Berikutnya as secondary buttons, the page count as text). --}}
+{{-- Livewire pagination in Takar classes (REDESIGN.md section 5: Sebelumnya / Berikutnya as secondary buttons, the page count as text). --}}
 @if ($paginator->hasPages())
     <nav aria-label="{{ __('Pages') }}" class="flex items-center justify-between gap-2">
         <button type="button" wire:click="previousPage('{{ $paginator->getPageName() }}')" {{ $paginator->onFirstPage() ? 'disabled' : '' }}

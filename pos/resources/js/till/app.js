@@ -363,7 +363,7 @@ export function till(deps = {}) {
             return staleHours(this.catalog.generated_at, Date.now() + skew);
         },
 
-        /** OFF-11, DESIGN.md "App bar and sync status": one state, highest priority first; the unsent count is always in it. */
+        /** OFF-11, REDESIGN.md 7.1: one state, highest priority first; the unsent count is always in it. */
         get status() {
             const { unsent, rejected } = this.counts;
             const t = this.text;

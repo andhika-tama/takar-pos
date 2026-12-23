@@ -143,7 +143,7 @@ class PosScreenTest extends TestCase
     {
         $content = $this->actingAs($this->kasir)->get('/pos')->getContent();
 
-        // DESIGN.md Sheets: both dialogs trap focus. Ruling M4-9: the give-up sheet is gone; a lost answer queues the sale.
+        // REDESIGN.md section 5: both dialogs trap focus. Ruling M4-9: the give-up sheet is gone; a lost answer queues the sale.
         $this->assertMatchesRegularExpression('#<div id="till-status" popover role="dialog" aria-modal="true"[^>]*x-trap#', $content);
         $this->assertMatchesRegularExpression('#<div id="till-menu" popover role="dialog" aria-modal="true"[^>]*x-trap#', $content);
         $this->assertStringContainsString('sm:inset-0 sm:m-auto sm:h-fit sm:w-120', substr($content, strpos($content, 'id="till-menu"'), 700));

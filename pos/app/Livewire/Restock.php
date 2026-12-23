@@ -145,7 +145,7 @@ class Restock extends Component
     }
 
     /**
-     * What needs the Owner's action, shown at the top (DESIGN.md notices slot). REV-3: open stock gaps and rejected sales.
+     * What needs the Owner's action, shown at the top (REDESIGN.md 7.6). REV-3: open stock gaps and rejected sales.
      *
      * @return list<array{tone: 'warning'|'danger', text: string, href: string, action: string}>
      */

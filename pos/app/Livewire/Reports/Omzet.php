@@ -24,7 +24,7 @@ class Omzet extends Component
 {
     use ComparesPeriods;
 
-    /** DESIGN.md heatmap steps 1..5 (0 = no sales). */
+    /** REDESIGN.md 7.7 heatmap steps 1..5 (0 = no sales). */
     private const HEAT = [
         0 => 'border border-line bg-surface text-fg-muted',
         1 => 'bg-primary-subtle text-fg',

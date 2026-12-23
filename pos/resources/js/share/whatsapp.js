@@ -30,7 +30,7 @@ export function waLink(number62, text) {
     return number ? `https://wa.me/${number}?text=${encodeURIComponent(text)}` : null;
 }
 
-/** A difference in words, never a bare minus (DESIGN.md): Pas, Kurang Rp5.000, Lebih Rp1.000; null is not entered yet. */
+/** A difference in words, never a bare minus (REDESIGN.md section 5): Cocok, Kurang Rp5.000, Lebih Rp1.000; null is not entered yet. */
 function difference(amount) {
     if (amount === null || amount === undefined) return LABEL.notEntered;
     if (amount === 0) return LABEL.balanced;

@@ -5,7 +5,7 @@
         <p class="text-body-sm text-fg-muted">{{ $window }}</p>
     </div>
 
-    {{-- Inline SVG (DESIGN.md revenue chart): bars for this window, the previous window as a dashed line. Heights are
+    {{-- Inline SVG (REDESIGN.md 7.7): bars for this window, the previous window as a dashed line. Heights are
          thousandths computed on the server. Transparent buttons over each bar show its full value in the fixed line. --}}
     @php($last = $bars[array_key_last($bars)]['text'])
     {{-- x-data stays constant: a reply must not reset the picked bar. The default follows the server in data-last. --}}

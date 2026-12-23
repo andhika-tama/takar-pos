@@ -250,7 +250,7 @@ class StockGapTest extends TestCase
             $this->actingAs($this->owner)->get($url)->assertOk()
                 ->assertSee(__(':count open stock gaps', ['count' => 3]))->assertSee(__(':count rejected offline sales', ['count' => 2]));
         }
-        // DESIGN.md Meaning: a stock gap is a warning, a rejected sale is danger.
+        // REDESIGN.md section 4: a stock gap is a warning, a rejected sale is danger.
         $this->assertSame(['warning', 'danger'], array_column(ReviewNotices::list(), 'tone'));
     }
 

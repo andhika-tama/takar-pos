@@ -255,7 +255,7 @@ class DashboardTest extends TestCase
             ->assertSee('id="notices"', false);
     }
 
-    /** DESIGN.md KPI tile: today vs the same weekday last week, this week vs last week and this month vs last month, both to the same day. */
+    /** REDESIGN.md 7.3: today vs the same weekday last week, this week vs last week and this month vs last month, both to the same day. */
     public function test_kpis_compare_with_the_previous_period(): void
     {
         $this->sellAroundTheWeek();
