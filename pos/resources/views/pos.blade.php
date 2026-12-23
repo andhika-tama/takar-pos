@@ -337,29 +337,30 @@
             </div>
 
             {{-- Transaksi berhasil. --}}
-            <div x-show="view === 'done'" x-cloak class="flex min-h-0 flex-1 flex-col">
-                <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 overflow-y-auto p-4 text-center">
-                    <p class="flex items-center gap-2 text-title text-success"><x-icon.circle-check class="size-6" />{{ __('Sale complete') }}</p>
+            <div x-show="view === 'done'" x-cloak class="flex min-h-0 flex-1 flex-col bg-canvas">
+                <div class="flex min-h-0 flex-1 flex-col items-center gap-3 overflow-y-auto px-6 pt-10 pb-3 text-center short:gap-2 short:pt-3">
+                    <span class="grid size-22 shrink-0 place-items-center rounded-full bg-success-subtle text-success short:size-14"><x-icon.check class="size-12 short:size-8" /></span>
+                    <h2 class="mt-2 text-[24px] leading-[30px] font-extrabold short:mt-0">{{ __('Sale complete') }}</h2>
+                    <div class="text-fg-muted">
+                        <p class="text-[15px]" x-text="doneSummary"></p>
+                        <p class="text-body-sm" x-text="done?.number"></p>
+                    </div>
                     <template x-if="done?.method === 'tunai'">
-                        <div>
-                            <p class="text-label">{{ __('Change given') }}</p>
-                            <p :class="changeClass(done.change)" class="tabular-nums" x-text="rupiah(done.change)"></p>
+                        <div class="mt-5 w-full rounded-xl border border-line bg-surface p-5 short:mt-0 short:p-2">
+                            <p class="text-[15px] font-semibold text-fg-muted">{{ __('Change for the customer') }}</p>
+                            <p :class="changeClass(done.change)" class="mt-1 short:mt-0" x-text="rupiah(done.change)"></p>
                         </div>
                     </template>
-                    <p class="text-label tabular-nums" x-text="done?.number"></p>
-                    <span x-show="done?.offline" x-cloak class="inline-flex items-center gap-1 rounded-sm bg-warning-subtle px-2 py-0.5 text-body-sm text-warning"><x-icon.clock class="size-4" />{{ __('Not sent yet') }}</span>
-                    <div class="mt-2 flex flex-wrap justify-center gap-2">
-                        <button type="button" @click="print()" class="flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">
-                            <x-icon.printer class="size-5" />{{ __('Print receipt') }}
-                        </button>
-                        <button type="button" popovertarget="till-share" class="flex h-12 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-label text-fg active:bg-surface-muted">
-                            <x-icon.send class="size-5" />{{ __('Send WA') }}
-                        </button>
+                    <div class="mt-2 grid w-full grid-cols-2 gap-2.5 short:mt-0">
+                        <button type="button" @click="print()" class="tk-btn tk-btn--secondary tk-btn--lg px-2 text-[16px]"><x-icon.printer class="ic-sm" />{{ __('Print receipt') }}</button>
+                        <button type="button" popovertarget="till-share" class="tk-btn tk-btn--secondary tk-btn--lg px-2 text-[16px]"><x-icon.message-circle class="ic-sm" />{{ __('Send WA') }}</button>
                     </div>
+                    <p x-show="done?.offline" x-cloak class="mt-1 flex items-center gap-1.5 text-body-sm font-semibold text-warning short:mt-0"><x-icon.clock class="ic-xs" />{{ __('Not sent yet') }}</p>
+                    <p x-show="!done?.offline" class="mt-1 flex items-center gap-1.5 text-body-sm text-fg-muted short:mt-0"><x-icon.circle-check class="ic-xs text-success" />{{ __('Saved and sent to the server') }}</p>
                 </div>
-                <div class="shrink-0 border-t border-line bg-surface pb-safe shadow-sheet">
-                    <div class="flex h-20 items-center px-4">
-                        <button type="button" @click="newSale()" class="h-14 w-full rounded-md bg-primary text-label-lg text-on-primary active:bg-primary-strong">{{ __('New sale') }}</button>
+                <div class="shrink-0 pb-safe">
+                    <div class="px-4 pt-3 pb-3.5">
+                        <button type="button" @click="newSale()" class="tk-btn tk-btn--primary tk-btn--lg tk-btn--block"><x-icon.plus class="ic-sm" />{{ __('New sale') }}</button>
                     </div>
                 </div>
             </div>
@@ -371,14 +372,47 @@
     {{-- SCAN-4: the camera, full screen. Not a <dialog> or popover, so scans through it follow the till's own rules. --}}
     <div x-show="cameraOn" x-cloak x-trap.noscroll="cameraOn" @keydown.escape.window="closeCamera()" role="dialog" aria-modal="true" aria-label="{{ __('Scan with camera') }}"
         class="fixed inset-0 z-40 flex flex-col bg-surface">
-        <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-line pl-4">
-            <h2 class="text-label">{{ __('Scan with camera') }}</h2>
-            <button type="button" @click="closeCamera()" aria-label="{{ __('Close camera') }}" class="grid size-11 place-items-center">
-                <x-icon.x class="size-6" />
+        {{-- The viewfinder is dark in both themes; the panel under it follows the till. --}}
+        <div data-theme="dark" class="flex min-h-0 flex-1 flex-col bg-canvas text-fg">
+        <div class="flex shrink-0 items-center justify-between gap-2 p-3 short:py-1">
+            <button type="button" @click="closeCamera()" aria-label="{{ __('Close camera') }}" class="tk-iconbtn border-transparent bg-fg/12 text-fg">
+                <x-icon.x class="ic" />
+            </button>
+            <h2 class="text-[15px] font-semibold">{{ __('Scan barcode') }}</h2>
+            <button type="button" @click="toggleSound()" :aria-label="muted ? text.sound_unmute : text.sound_mute" class="tk-iconbtn border-transparent bg-fg/12 text-fg">
+                <x-icon.volume-2 x-show="!muted" class="ic" /><x-icon.volume-x x-show="muted" x-cloak class="ic" />
             </button>
         </div>
-        <video x-ref="cameraVideo" muted playsinline class="min-h-0 w-full flex-1 bg-surface-muted object-contain"></video>
-        <p class="shrink-0 p-4 pb-safe text-center text-body text-fg-muted">{{ __('Point the camera at a barcode.') }}</p>
+        <div class="relative min-h-0 flex-1 overflow-hidden">
+            <video x-ref="cameraVideo" muted playsinline class="absolute inset-0 size-full object-cover"></video>
+            <div aria-hidden="true" class="pointer-events-none absolute inset-0 grid place-items-center">
+                <div class="relative h-[170px] w-[280px] rounded-lg border-3 border-accent shadow-[0_0_0_999px_var(--takar-scrim)]">
+                    <div class="absolute inset-x-4 top-1/2 h-0.5 bg-accent"></div>
+                </div>
+            </div>
+        </div>
+        <p class="shrink-0 px-8 pt-3 pb-8 text-center text-[15px] short:pt-2 short:pb-7">{{ __('Point the camera at a barcode. The product goes straight into the cart.') }}</p>
+        </div>
+        <div class="relative -mt-5 shrink-0 rounded-t-xl bg-surface pb-safe text-fg">
+            <div class="mx-auto flex max-w-md flex-col gap-3 px-4 pt-4">
+                <div role="status">
+                    <div x-show="lastScan" class="tk-banner tk-banner--success items-center">
+                        <x-icon.circle-check class="ic-sm" />
+                        <span class="min-w-0 flex-1 wrap-anywhere"><b x-text="lastScan?.name"></b> <span x-text="'· ' + text.scan_last.replace(':unit', () => lastScan?.unit.name)"></span></span>
+                        <button type="button" @click="undoScan()" class="tk-btn tk-btn--ghost -my-1 h-11 text-success">{{ __('Undo') }}</button>
+                    </div>
+                </div>
+                {{-- No role=status on the count: the cart bar behind already announces it. --}}
+                <div x-show="totals.count > 0" class="tk-cartbar p-0 pb-3.5 shadow-none">
+                    <button type="button" @click="closeCamera(); view = 'cart'" class="tk-cartbar__count">
+                        <span class="tk-count" x-text="totals.count"></span> <span>{{ __('items') }}</span><x-icon.chevron-up class="ic-sm" />
+                    </button>
+                    <button type="button" @click="closeCamera(); pay()" class="tk-btn tk-btn--primary tk-btn--lg tk-btn--split min-w-0 flex-wrap content-center">
+                        <span>{{ __('Pay') }}</span> <span x-text="rupiah(totals.grand_total)"></span>
+                    </button>
+                </div>
+            </div>
+        </div>
     </div>
 
     {{-- OFF-9, OFF-11: the sales on this device, opened from the status in the app bar. At most 2 notices (DESIGN.md). --}}
@@ -459,22 +493,22 @@
 
     {{-- RCPT-4: the receipt as WhatsApp text. The number is optional, has no name or x-model, and is cleared when the sheet closes (PRIV-1). --}}
     <div id="till-share" popover role="dialog" aria-modal="true" aria-labelledby="till-share-title" x-data="{ open: false }" @toggle="open = $event.newState === 'open'; open || clearShare()" x-trap.noscroll="open"
-        class="inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto rounded-t-lg border-0 bg-surface p-0 pb-safe text-fg shadow-sheet backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-lg">
-        <div class="flex items-center justify-between gap-2 px-4 pt-4">
-            <h2 id="till-share-title" class="text-title">{{ __('Send receipt by WhatsApp') }}</h2>
-            <button type="button" popovertarget="till-share" popovertargetaction="hide" aria-label="{{ __('Close') }}" class="grid size-11 place-items-center rounded-md">
-                <x-icon.x class="size-6" />
+        class="tk-sheet inset-x-0 top-auto bottom-0 m-0 h-auto max-h-sheet w-full max-w-full overflow-y-auto border-0 pb-[calc(20px+var(--safe-bottom))] text-fg backdrop:bg-scrim sm:inset-0 sm:m-auto sm:h-fit sm:w-120 sm:rounded-xl">
+        <div class="tk-sheet__handle sm:hidden"></div>
+        <div class="mb-3 flex items-center justify-between gap-2">
+            <h2 id="till-share-title" class="tk-sheet__title">{{ __('Send receipt by WhatsApp') }}</h2>
+            <button type="button" popovertarget="till-share" popovertargetaction="hide" aria-label="{{ __('Close') }}" class="tk-iconbtn tk-iconbtn--plain">
+                <x-icon.x class="ic" />
             </button>
         </div>
-        <div class="flex flex-col gap-3 p-4">
-            <label for="share-number" class="text-label">{{ __('Customer WhatsApp number (optional)') }}</label>
-            <input id="share-number" x-ref="shareNumber" type="tel" inputmode="tel" autocomplete="off" placeholder="0812…" @input="shareError = false" :aria-invalid="shareError.toString()" aria-describedby="share-hint"
-                class="h-12 w-full rounded-md border border-line-strong bg-surface px-3 text-body">
-            <p id="share-hint" :class="shareError ? 'text-danger' : 'text-fg-muted'" class="text-body-sm" role="status"
-                x-text="shareError ? text.share_invalid : text.share_hint"></p>
-            <button type="button" @click="share()" class="flex h-14 w-full items-center justify-center gap-2 rounded-md bg-primary text-label-lg text-on-primary active:bg-primary-strong">
-                <x-icon.send class="size-5" />{{ __('Send WA') }}
-            </button>
+        <div class="flex flex-col gap-3.5">
+            <div class="tk-field">
+                <label for="share-number">{{ __('Buyer WA number (optional)') }}</label>
+                <input id="share-number" x-ref="shareNumber" type="tel" inputmode="tel" autocomplete="off" placeholder="0812 3456 7890" @input="shareError = false" :aria-invalid="shareError.toString()" aria-describedby="share-hint" class="tk-input">
+                <p id="share-hint" :class="shareError ? 'text-danger font-semibold' : 'tk-field__hint'" class="text-body-sm" role="status"
+                    x-text="shareError ? text.share_invalid : text.share_hint"></p>
+            </div>
+            <button type="button" @click="share()" class="tk-btn tk-btn--primary tk-btn--lg tk-btn--block"><x-icon.message-circle class="ic-sm" />{{ __('Open WhatsApp') }}</button>
         </div>
     </div>
 
@@ -540,6 +574,12 @@
         'locked' => __('The sale is being sent. The cart cannot change now.'),
         'fix_discount' => __('A discount no longer fits its price. Fix the marked discount first.'),
         'scan_added' => __(':name · 1 :unit added'),
+        'scan_last' => __('1 :unit added'),
+        'sound_mute' => __('Turn scan sound off'),
+        'sound_unmute' => __('Turn scan sound on'),
+        'cash' => __('Cash'),
+        'qris' => __('QRIS'),
+        'items_count' => __(':count items'),
         'scan_unknown' => __('Barcode :code is not registered'),
         'scan_inactive' => __('Product is inactive'),
         'scan_out_of_stock' => __('No stock left'),

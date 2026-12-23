@@ -282,3 +282,56 @@ test('closing the editor drops the draft; it closes when its line goes or gets a
     t.load({ ...t.catalog, products: t.catalog.products.filter((p) => p.id !== 2) });
     assert.equal(t.editing, null);
 });
+
+// The camera's "Urungkan" on the last scan, and the finished sale's one-line summary (KasirScan, KasirSelesai).
+const scanning = () => {
+    const t = shop();
+    t.text = { ...t.text, scan_added: ':name :unit', maybe_recorded: 'recorded', scan_locked: 'scan locked' };
+    t.catalog.products[0].units[1].barcode = 'DUS';
+    t.cameraOn = true;
+    return t;
+};
+
+test('a camera scan can be undone: exactly one of that unit, once', () => {
+    const t = scanning();
+    put(t, 11, 1);
+    put(t, 20, 2);
+    t.scan('DUS');
+    assert.deepEqual([t.lastScan.name, t.lastScan.unit.name, t.toast], ['P1', 'dus', null]);
+    t.undoScan();
+    assert.deepEqual([t.unitQty(11), t.unitQty(20), t.lastScan], [1, 2, null]);
+    t.undoScan();
+    assert.equal(t.unitQty(11), 1);
+});
+
+test('the scan undo goes away once the cart changed otherwise or the camera closed, and is refused while locked', () => {
+    const t = scanning();
+    t.scan('DUS');
+    put(t, 20, 1);
+    assert.equal(t.lastScan, null);
+
+    t.scan('DUS');
+    t.busy = true;
+    t.undoScan();
+    assert.deepEqual([t.unitQty(11), t.toast.text], [2, 'locked']);
+    t.busy = false;
+
+    t.closeCamera();
+    assert.equal(t.lastScan, null);
+});
+
+test('without the camera a scan says so in the toast and offers no undo', () => {
+    const t = scanning();
+    t.cameraOn = false;
+    t.scan('DUS');
+    assert.deepEqual([t.lastScan, t.toast.text], [null, 'P1 dus']);
+});
+
+test('the finished sale reads as method, items, total and the shop clock', () => {
+    const t = shop();
+    t.text = { cash: 'Tunai', qris: 'QRIS', items_count: ':count barang' };
+    t.catalog.shop = { time_zone: 'Asia/Jakarta' };
+    assert.equal(t.doneSummary, '');
+    t.done = { method: 'tunai', receipt: { sold_at: '2026-12-23T07:32:00Z', grand_total: 47500, items: [{ quantity: 2 }, { quantity: 3 }] } };
+    assert.equal(t.doneSummary, 'Tunai · 5 barang · Rp47.500 · 14.32');
+});

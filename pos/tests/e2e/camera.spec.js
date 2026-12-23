@@ -47,7 +47,7 @@ test('SCAN-4: offline, the camera adds a unit by the same rules as a scanner, an
     await expect(overlay(page)).toBeVisible();
 
     await show(page, '8991000000028'); // Teh Botol dus
-    await expect(page.getByText('Teh Botol · 1 dus ditambahkan')).toBeVisible();
+    await expect(page.getByText('Teh Botol · 1 dus ditambah')).toBeVisible();
     await expect(cartBar(page)).toHaveText('1 barang');
 
     await show(page, '0000000000000'); // the same refusal a scanner gets
@@ -68,6 +68,23 @@ test('the close button stops the camera tracks', async ({ page }) => {
     await expect(cartBar(page)).toHaveText('1 barang');
     await page.getByRole('button', { name: 'Tutup kamera' }).click();
     await expect(overlay(page)).toBeHidden();
+    expect(await page.evaluate(() => window.__tracks.every((t) => t.readyState === 'ended'))).toBe(true);
+});
+
+test('KasirScan: "Urungkan" takes back the last scan, and "Bayar" under the camera stops it', async ({ page }) => {
+    await page.addInitScript(stubDetector);
+    await signIn(page);
+    await tillReady(page);
+    await product(page, 'Gula 1kg').click();
+    await camera(page).click();
+    await show(page, '8991000000028');
+    await expect(cartBar(page)).toHaveText('2 barang');
+    await overlay(page).getByRole('button', { name: 'Urungkan' }).click();
+    await expect(cartBar(page)).toHaveText('1 barang');
+    await expect(overlay(page).getByRole('button', { name: 'Urungkan' })).toBeHidden();
+    await overlay(page).getByRole('button', { name: /^Bayar Rp/ }).click();
+    await expect(overlay(page)).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Selesai', exact: true })).toBeVisible();
     expect(await page.evaluate(() => window.__tracks.every((t) => t.readyState === 'ended'))).toBe(true);
 });
 
@@ -96,7 +113,7 @@ test.describe('on a tablet', () => {
 
         await camera(page).click(); // still on screen beside the done view
         await show(page, '8991000000028'); // the first read starts the next sale
-        await expect(page.getByText('Teh Botol · 1 dus ditambahkan')).toBeVisible();
+        await expect(page.getByText('Teh Botol · 1 dus ditambah')).toBeVisible();
         await expect(overlay(page)).toBeVisible();
         expect(await page.evaluate(() => window.__tracks.some((t) => t.readyState === 'live'))).toBe(true);
     });

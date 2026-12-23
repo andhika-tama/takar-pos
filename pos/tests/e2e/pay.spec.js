@@ -87,7 +87,7 @@ test('SELL-4: the answer is lost and the device cannot store the sale: the cart 
     let lost = false;
     await page.route('**/pos/checkout', async (route) => {
         if (lost) return route.continue();
-        await route.fetch(); // the server records the sale and the till never hears it
+        expect((await route.fetch()).status()).toBe(201); // the server records the sale and the till never hears it
         lost = true;
         await route.abort();
     });
@@ -153,7 +153,7 @@ test('SELL-4: answer lost, then the session ends: signing in in a new tab keeps 
     await page.route('**/pos/checkout', async (route) => {
         keys.push(route.request().postDataJSON().checkout_key);
         if (keys.length > 1) return route.continue();
-        await route.fetch(); // the server records the sale and the till never hears it
+        expect((await route.fetch()).status()).toBe(201); // the server records the sale and the till never hears it
         await route.abort();
     });
     await page.getByRole('button', { name: 'QRIS' }).click();

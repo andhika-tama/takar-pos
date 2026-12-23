@@ -90,6 +90,7 @@ export function till(deps = {}) {
         muted: false, // scan sounds off on this device
         cameraOk: false, // SCAN-4: the browser can scan with the camera
         cameraOn: false, // the camera overlay is open
+        lastScan: null, // {name, unit}: what the camera added last, offered for undo until the cart changes again
 
         init() {
             this.text = json(document, 'till-text');
@@ -144,6 +145,7 @@ export function till(deps = {}) {
             stopCamera?.();
             stopCamera = null;
             this.cameraOn = false;
+            this.lastScan = null;
         },
 
         /** fetchedAt: the device time a snapshot was fetched in this page session; only then does the skew change. */
@@ -268,6 +270,7 @@ export function till(deps = {}) {
         changed() {
             this.rev++;
             this.saleKey = null; // a changed cart is a new sale attempt
+            this.lastScan = null;
             attempt = null;
             if (held) {
                 const args = held;
@@ -416,8 +419,17 @@ export function till(deps = {}) {
             const found = resolveScan(barcode, this.catalog, held);
             if (found.error) return fail(this.text[`scan_${found.error}`].replace(':code', () => barcode), 'danger');
             if (this.addUnit(found.unit.id)) return this.sound?.error(); // addUnit has said why
-            this.say(this.text.scan_added.replace(':name', () => found.product.name).replace(':unit', () => found.unit.name), 'success');
             this.sound?.success();
+            if (!this.cameraOn) return this.say(this.text.scan_added.replace(':name', () => found.product.name).replace(':unit', () => found.unit.name), 'success');
+            this.toast = null; // the camera shows it beside its undo instead
+            this.lastScan = { name: found.product.name, unit: found.unit };
+        },
+
+        /** KasirScan: takes back exactly one of the unit just scanned. */
+        undoScan() {
+            if (this.refuseChange() || !this.lastScan) return;
+            const line = this.lines.find((l) => l.unit.id === this.lastScan.unit.id);
+            if (line) this.step(line, -1);
         },
 
         toggleSound() {
@@ -805,6 +817,15 @@ export function till(deps = {}) {
         clearShare() {
             this.$refs.shareNumber.value = '';
             this.shareError = false;
+        },
+
+        /** KasirSelesai: from the receipt, so it is what was sent. */
+        get doneSummary() {
+            if (!this.done) return '';
+            const { receipt, method } = this.done;
+            const count = receipt.items.reduce((n, l) => n + l.quantity, 0);
+            const time = new Date(receipt.sold_at).toLocaleTimeString('id-ID', { timeZone: this.catalog.shop.time_zone, hour: '2-digit', minute: '2-digit' });
+            return [method === 'tunai' ? this.text.cash : this.text.qris, this.text.items_count.replace(':count', angka(count)), rupiah(receipt.grand_total), time].join(' · ');
         },
 
         newSale() {

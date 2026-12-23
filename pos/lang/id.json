@@ -440,7 +440,6 @@
     "The cart cannot change now. The scan was ignored.": "Keranjang tidak bisa diubah sekarang. Hasil scan diabaikan.",
     "Scan with camera": "Scan dengan kamera",
     "Close camera": "Tutup kamera",
-    "Point the camera at a barcode.": "Arahkan kamera ke barcode.",
     "The camera could not be opened. Check the camera permission.": "Kamera tidak bisa dibuka. Periksa izin kamera.",
     "Scan sound": "Suara scan",
     "On": "Nyala",
@@ -577,7 +576,6 @@
     "No slow movers right now.": "Tidak ada barang yang jarang laku saat ini.",
     "Send WA": "Kirim WA",
     "Send receipt by WhatsApp": "Kirim struk lewat WA",
-    "Customer WhatsApp number (optional)": "Nomor WhatsApp pelanggan (boleh kosong)",
     "Leave it blank to choose the contact in WhatsApp. The number is not saved.": "Kosongkan untuk memilih kontak di WhatsApp. Nomor tidak disimpan.",
     "Enter a valid mobile number, for example 0812 3456 7890.": "Masukkan nomor HP yang benar, misalnya 0812 3456 7890.",
     "Demo": "Demo",
@@ -929,5 +927,14 @@
     "Price after discount": "Harga setelah diskon",
     "Total after discount": "Total setelah diskon",
     "Promo savings": "Hemat promo",
-    "A promo takes no other discount": "Promo tidak bisa didiskon lagi"
+    "A promo takes no other discount": "Promo tidak bisa didiskon lagi",
+    "Change for the customer": "Kembalian untuk pembeli",
+    "Saved and sent to the server": "Tersimpan dan terkirim ke server",
+    "Buyer WA number (optional)": "Nomor WA pembeli (opsional)",
+    "Open WhatsApp": "Buka WhatsApp",
+    "Scan barcode": "Scan barcode",
+    "Point the camera at a barcode. The product goes straight into the cart.": "Arahkan kamera ke barcode. Produk langsung masuk keranjang.",
+    "1 :unit added": "1 :unit ditambah",
+    "Turn scan sound off": "Matikan suara scan",
+    "Turn scan sound on": "Nyalakan suara scan"
 }

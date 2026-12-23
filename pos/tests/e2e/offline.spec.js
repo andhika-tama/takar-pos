@@ -409,7 +409,7 @@ test('RCPT-4: when the browser blocks the new tab, the same tab goes to WhatsApp
     await expect(page.getByText('Penjualan selesai')).toBeVisible();
     await page.getByRole('button', { name: 'Kirim WA' }).first().click();
     const sheet = page.getByRole('dialog', { name: 'Kirim struk lewat WA' });
-    await sheet.getByRole('button', { name: 'Kirim WA' }).click();
+    await sheet.getByRole('button', { name: 'Buka WhatsApp' }).click();
     await page.waitForURL(/^https:\/\/wa\.me\//);
 });
 
@@ -428,13 +428,13 @@ test('RCPT-4: an offline sale is shared by WhatsApp with "belum terkirim", and t
 
     await page.getByRole('button', { name: 'Kirim WA' }).first().click();
     const sheet = page.getByRole('dialog', { name: 'Kirim struk lewat WA' });
-    await sheet.getByLabel('Nomor WhatsApp pelanggan').fill('12345');
-    await sheet.getByRole('button', { name: 'Kirim WA' }).click();
+    await sheet.getByLabel('Nomor WA pembeli').fill('12345');
+    await sheet.getByRole('button', { name: 'Buka WhatsApp' }).click();
     await expect(sheet.getByText('Masukkan nomor HP yang benar')).toBeVisible();
     expect(await page.evaluate(() => window.opened)).toEqual([]);
 
-    await sheet.getByLabel('Nomor WhatsApp pelanggan').fill('0812-3456-7890');
-    await sheet.getByRole('button', { name: 'Kirim WA' }).click();
+    await sheet.getByLabel('Nomor WA pembeli').fill('0812-3456-7890');
+    await sheet.getByRole('button', { name: 'Buka WhatsApp' }).click();
     const [url] = await page.evaluate(() => window.opened);
     expect(url).toMatch(/^https:\/\/wa\.me\/6281234567890\?text=/);
     expect(decodeURIComponent(url)).toContain('belum terkirim');
@@ -443,7 +443,7 @@ test('RCPT-4: an offline sale is shared by WhatsApp with "belum terkirim", and t
     await expect(sheet).toBeHidden();
 
     await page.getByRole('button', { name: 'Kirim WA' }).first().click();
-    await expect(sheet.getByLabel('Nomor WhatsApp pelanggan')).toHaveValue(''); // cleared when the sheet closed
+    await expect(sheet.getByLabel('Nomor WA pembeli')).toHaveValue(''); // cleared when the sheet closed
 
     // PRIV-1: after the queued sale is synced, no request and no IndexedDB record holds the number.
     await context.setOffline(false);
