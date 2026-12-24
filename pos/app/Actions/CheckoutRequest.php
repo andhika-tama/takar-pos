@@ -19,11 +19,12 @@ final readonly class CheckoutRequest
         public ?array $transactionDiscount,
         public array $payment,
         public int $clientTotal,
+        public ?int $cashierId = null, // whom the till was selling for, when it says so
     ) {}
 
     /** @param  array<string, mixed>  $data  snake_case keys, as the till sends them */
     public static function fromArray(array $data): self
     {
-        return new self($data['checkout_key'], array_values($data['lines']), $data['transaction_discount'] ?? null, $data['payment'], $data['client_total']);
+        return new self($data['checkout_key'], array_values($data['lines']), $data['transaction_discount'] ?? null, $data['payment'], $data['client_total'], $data['cashier_id'] ?? null);
     }
 }

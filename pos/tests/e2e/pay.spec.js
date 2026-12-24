@@ -1,7 +1,7 @@
 // The payment screen (SELL-4, SELL-10, PAY-2, PAY-3; REDESIGN.md section 7.1): Tunai, the keypad and QRIS.
 import { expect, test } from '@playwright/test';
 import { php } from './env.js';
-import { KASIR, serverKeys, product, signIn } from './till.js';
+import { KASIR, KASIR_2, serverKeys, product, signIn } from './till.js';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -185,6 +185,28 @@ test('SELL-4: answer lost, then the session ends: signing in in a new tab keeps 
     const recorded = await serverKeys();
     expect(recorded).toHaveLength(before + 1);
     expect(recorded.filter((key) => key === keys[0])).toHaveLength(1);
+});
+
+test('another Kasir signs in in a second tab: the open till records nothing under either name, keeps the cart and becomes theirs', async ({ page, context }) => {
+    await openPay(page, ['Produk 16']);
+    await expect(page.locator('#till-menu b').first()).toHaveText('Kasir Satu');
+    await page.getByRole('button', { name: 'Uang pas' }).click();
+    const before = (await serverKeys()).length;
+
+    const tab = await context.newPage();
+    await context.clearCookies();
+    await signIn(tab, KASIR_2);
+    await tab.close();
+
+    await finish(page, 'Selesai').click();
+    await expect(page.getByRole('alert').filter({ hasText: 'sekarang masuk sebagai Kasir Dua' })).toBeVisible();
+    expect(await serverKeys()).toHaveLength(before);
+    await expect(page.locator('#till-menu b').first()).toHaveText('Kasir Dua');
+
+    await finish(page, 'Selesai').click();
+    await expect(page.getByText('Penjualan selesai')).toBeVisible();
+    expect(await serverKeys()).toHaveLength(before + 1);
+    expect(php("App\\Models\\Sale::latest('id')->first()->cashier->name")).toBe('Kasir Dua');
 });
 
 /** A refused link closes the menu, which lies over the toast (top layer), and leaves the Kasir on the till. */

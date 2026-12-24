@@ -26,6 +26,10 @@ final class Checkout
             return $sale;
         }
 
+        if ($r->cashierId !== null && $r->cashierId !== $cashier->id) {
+            throw new CheckoutRejected(CheckoutRejected::CASHIER, __('This device is now signed in as :name. Nothing was recorded: check the cart, then finish again.', ['name' => $cashier->name]));
+        }
+
         $units = ProductUnit::with('product')->findMany(array_column($r->lines, 'product_unit_id'))->keyBy('id');
         foreach ($r->lines as $line) {
             $unit = $units->get($line['product_unit_id']);

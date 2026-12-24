@@ -25,6 +25,8 @@ class CheckoutRejected extends RuntimeException
 
     public const PAYMENT = 'payment'; // tunai below the total, or QRIS not confirmed
 
+    public const CASHIER = 'cashier'; // another user signed in on the device since the till was opened
+
     /** @param  list<array{product_unit_id: int, unit_price: int, promo_id: int|null}>  $lines */
     public function __construct(public readonly string $reason, string $message, public readonly ?PricedSale $cart = null, public readonly array $lines = [])
     {

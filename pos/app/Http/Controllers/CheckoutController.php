@@ -14,7 +14,7 @@ class CheckoutController extends Controller
 {
     public function __invoke(Request $request, Checkout $checkout): JsonResponse
     {
-        $data = $request->validate(CheckoutRules::for($request->all()));
+        $data = $request->validate([...CheckoutRules::for($request->all()), 'cashier_id' => ['nullable', 'integer:strict']]);
 
         try {
             $sale = $checkout->handle(CheckoutRequest::fromArray($data), $request->user());

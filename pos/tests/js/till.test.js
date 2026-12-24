@@ -1035,6 +1035,24 @@ test('goods that left the cart are said together with the server\'s refusal', as
     assert.deepEqual([t.toast.text, t.toast.kind], ['gone: P1 (1 pcs). refused', 'danger']);
 });
 
+test('a sale refused because another user signed in: the cart stays, and the next try is a new sale of that user', async (context) => {
+    const t = shop({ user: { id: 1, name: 'Rina', role: 'kasir' } });
+    t.urls = { checkout: '/pos/checkout', snapshot: '/api/pos/snapshot' };
+    put(t, 10, 2);
+    const sent = [];
+    context.mock.method(globalThis, 'fetch', async (url, options) => {
+        if (options.method !== 'POST') return { ok: true, status: 200, json: async () => ({ ...t.catalog, user: { id: 2, name: 'Siti', role: 'kasir' } }) };
+        sent.push(JSON.parse(options.body));
+        return { ok: false, status: 422, json: async () => ({ reason: 'cashier', message: 'now Siti' }) };
+    });
+    Object.assign(t, { method: 'tunai', paid: 100000 });
+    await t.finish();
+    assert.deepEqual([t.unitQty(10), t.unsettled, t.toast.text, t.catalog.user.name], [2, false, 'now Siti', 'Siti']);
+    await t.finish();
+    assert.deepEqual(sent.map((b) => b.cashier_id), [1, 2]);
+    assert.notEqual(sent[0].checkout_key, sent[1].checkout_key);
+});
+
 test('a quiet reload that is answered again ends "Masuk lagi" too, and a page that is no snapshot does not', async (context) => {
     let resumed = 0;
     const t = till({ loop: { resume: () => resumed++ } });

@@ -55,8 +55,9 @@
             <span data-demo-badge class="tk-badge tk-badge--neutral shrink-0">{{ __('Demo') }}</span>
         @endif
         {{-- The name gives way first; then, on phones, the status takes a second line. It is never cut there. --}}
+        {{-- Whom the till sells for: another user may sign in in a second tab, and the reloaded data follows. --}}
         <div :class="inner && 'max-sm:hidden'" class="ml-auto flex min-w-11 shrink-[999] items-center gap-1">
-            <span class="min-w-0 truncate text-body-sm font-semibold">{{ auth()->user()->name }}<span class="max-sm:hidden"> · @can('owner'){{ __('Owner') }}@else{{ __('Cashier') }}@endcan</span></span>
+            <span class="min-w-0 truncate text-body-sm font-semibold"><span x-text="catalog.user.name">{{ auth()->user()->name }}</span><span class="max-sm:hidden"> · <span x-text="catalog.user.role === 'owner' ? text.owner : text.cashier">@can('owner'){{ __('Owner') }}@else{{ __('Cashier') }}@endcan</span></span></span>
             <button type="button" popovertarget="till-menu" aria-label="{{ __('Till menu') }}" class="tk-iconbtn tk-iconbtn--plain">
                 <x-icon.ellipsis class="ic" />
             </button>
@@ -541,8 +542,8 @@
             </button>
         </div>
         <div class="flex items-center gap-3 px-1 pb-3.5 short:pb-1">
-            <span class="tk-avatar size-11">{{ auth()->user()->initials() }}</span>
-            <span class="min-w-0"><b class="block text-[17px] wrap-anywhere">{{ auth()->user()->name }}</b><span class="text-body-sm text-fg-muted">@can('owner'){{ __('Owner') }}@else{{ __('Cashier') }}@endcan</span></span>
+            <span class="tk-avatar size-11" x-text="catalog.user.name.trim().split(/\s+/, 2).map((word) => word[0].toUpperCase()).join('')">{{ auth()->user()->initials() }}</span>
+            <span class="min-w-0"><b class="block text-[17px] wrap-anywhere" x-text="catalog.user.name">{{ auth()->user()->name }}</b><span class="text-body-sm text-fg-muted" x-text="catalog.user.role === 'owner' ? text.owner : text.cashier">@can('owner'){{ __('Owner') }}@else{{ __('Cashier') }}@endcan</span></span>
         </div>
         <nav aria-label="{{ __('Menu') }}">
             @can('owner')
@@ -609,6 +610,8 @@
         'invalid_number' => __('Enter a number.'),
         'short' => __('Short :amount'),
         'qris_unconfirmed' => __('Tick that the money is in the bank app first.'),
+        'owner' => __('Owner'),
+        'cashier' => __('Cashier'),
         'maybe_recorded' => __('The server has not answered. The sale may already be recorded. Tap again, do not change the cart.'),
         'kept_in_cart' => __('The goods are still in the cart. Empty it if this is another customer.'),
         'signin_retry' => __('Sign in again in a new tab, come back here, then tap again.'),

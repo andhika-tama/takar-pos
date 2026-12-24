@@ -5,9 +5,11 @@ namespace Tests\Feature;
 use App\Http\Controllers\PosController;
 use App\Models\Category;
 use App\Models\DiscountLimitChange;
+use App\Models\Payment;
 use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\Promo;
+use App\Models\Sale;
 use App\Models\ShopSetting;
 use App\Models\StockMovement;
 use App\Models\User;
@@ -247,6 +249,35 @@ class PosScreenTest extends TestCase
             ->assertJsonPath('reason', 'price_mismatch')
             ->assertJsonPath('cart.lines.0.unit_price', 4000)
             ->assertJsonPath('cart.lines.0.promo_id', $promo->id);
+    }
+
+    public function test_a_checkout_from_a_till_of_another_user_records_nothing(): void
+    {
+        $teh = $this->stocked('Teh Pucuk', 10, 3500);
+        $siti = User::factory()->kasir()->create(['name' => 'Siti']);
+
+        // Rina's till was left open; Siti signed in on the same device since.
+        $response = $this->checkout($this->body($teh, ['cashier_id' => $this->kasir->id]), $siti)->assertStatus(422)->assertJsonPath('reason', 'cashier');
+
+        $this->assertStringContainsString('Siti', $response->json('message'));
+        $this->assertSame([0, 0, 0], [Sale::count(), Payment::count(), StockMovement::where('type', 'sale')->count()]);
+        $this->assertSame(10, $teh->refresh()->stock_on_hand);
+
+        $this->checkout($this->body($teh, ['cashier_id' => $siti->id]), $siti)->assertCreated();
+        $this->assertSame($siti->id, Sale::sole()->cashier_id);
+        $this->checkout($this->body($teh, ['cashier_id' => 'x']), $siti)->assertStatus(422)->assertJsonValidationErrors('cashier_id');
+    }
+
+    public function test_a_recorded_key_sent_again_after_another_user_signed_in_still_returns_its_sale(): void
+    {
+        $teh = $this->stocked('Teh Pucuk', 10, 3500);
+        $body = $this->body($teh, ['cashier_id' => $this->kasir->id]);
+        $id = $this->checkout($body)->assertCreated()->json('sale_id');
+
+        $this->checkout($body, User::factory()->kasir()->create())->assertOk()->assertJsonPath('sale_id', $id);
+
+        $this->assertSame($this->kasir->id, Sale::sole()->cashier_id);
+        $this->assertSame(8, $teh->refresh()->stock_on_hand);
     }
 
     public function test_qris_takes_no_cash_amount(): void
