@@ -315,10 +315,13 @@ async function saveDuringRemoval(page, [id, value], remove, save, selector, lost
     await page.waitForTimeout(500); // the check of the field before is answered
     const rows = await page.locator(selector).count();
     const sent = [];
+    let answerRemoval;
+    const tried = new Promise((done) => { answerRemoval = done; });
     await page.route(/livewire[^/]*\/update/, async (route) => {
         const body = route.request().postData();
         sent.push(/"method":"(remove|save)/.exec(body)?.[1] ?? 'check');
-        await new Promise((done) => setTimeout(done, 800));
+        // The removal waits for the second try, however slow this machine is: a save after its answer would be a good one.
+        await (body.includes('"method":"remove') ? tried : new Promise((done) => setTimeout(done, 800)));
         if (lost && body.includes('"method":"remove')) await route.abort();
         else await route.continue();
     });
@@ -333,6 +336,7 @@ async function saveDuringRemoval(page, [id, value], remove, save, selector, lost
     await trySaving();
     await expect.poll(() => sent).toContain('remove');
     await trySaving();
+    answerRemoval();
     await expect(page.locator('[inert]')).toHaveCount(0);
     await page.waitForTimeout(1200); // a save that was only put off would be answered by now
     expect(sent).toEqual(['check', 'remove']);
