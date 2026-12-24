@@ -185,11 +185,34 @@ class PromoTest extends TestCase
         $unsold = $this->promo('Promo Nanti', '2026-12-20 08:00', '2026-12-27 21:00', products: [$teh]);
 
         $component = Livewire::actingAs($this->owner)->test(Promos::class)->call('delete', $sold->id)->assertHasErrors('promo');
-        $this->assertSame(__(':name has sales, so it cannot be deleted. You can end it early.', ['name' => 'Promo Jalan']), $component->errors()->first('promo'));
+        $this->assertSame(__(':name has started, so it cannot be deleted, only ended.', ['name' => 'Promo Jalan']), $component->errors()->first('promo'));
         $this->assertModelExists($sold);
 
         Livewire::actingAs($this->owner)->test(Promos::class)->call('delete', $unsold->id)->assertHasNoErrors();
         $this->assertModelMissing($unsold);
+    }
+
+    public function test_a_promo_that_has_started_is_not_deleted_even_without_sales(): void
+    {
+        $teh = $this->product('Teh Pucuk', 3000);
+        $running = $this->promo('Promo Jalan', '2026-12-12 08:00', '2026-12-14 21:00', products: [$teh]);
+        $ended = $this->promo('Promo Usai', '2026-12-01 08:00', '2026-12-02 21:00', products: [$teh]);
+        $later = $this->promo('Promo Nanti', '2026-12-20 08:00', '2026-12-27 21:00', products: [$teh]);
+        $page = Livewire::actingAs($this->owner)->test(Promos::class)
+            ->assertDontSeeHtml("confirmDelete({$running->id})")->assertDontSeeHtml("confirmDelete({$ended->id})")
+            ->assertSeeHtml("confirmDelete({$later->id})")->assertSeeHtml("confirmEnd({$running->id})");
+
+        foreach ([$running, $ended] as $promo) {
+            $page->call('delete', $promo->id)->assertHasErrors('promo');
+            $this->assertSame(__(':name has started, so it cannot be deleted, only ended.', ['name' => $promo->name]), $page->errors()->first('promo'));
+            $this->assertModelExists($promo);
+        }
+
+        // It starts while the question is open.
+        $page->call('confirmDelete', $later->id);
+        $this->travelTo($later->starts_at);
+        $page->call('delete', $later->id)->assertHasErrors('promo');
+        $this->assertModelExists($later);
     }
 
     public function test_a_promo_needs_coverage_and_valid_input(): void
@@ -334,14 +357,17 @@ class PromoTest extends TestCase
     {
         $teh = $this->product('Teh Pucuk', 3000);
         StockMovement::record($teh, 10, 'adjustment', $this->owner, 'Stok awal');
-        $promo = $this->promo('Promo Jalan', '2026-12-12 08:00', '2026-12-14 21:00', products: [$teh]);
+        $promo = $this->promo('Promo Jalan', '2026-12-20 08:00', '2026-12-27 21:00', products: [$teh]);
         $kasir = User::factory()->kasir()->create();
-        // Runs after the "has sales" check and before the row is deleted.
-        Promo::deleting(fn () => $this->sell($kasir, [[$teh->baseUnit(), 1]]));
+        // The promo starts and sells after the "has started" check and before the row is deleted.
+        Promo::deleting(function () use ($promo, $kasir, $teh) {
+            $this->travelTo($promo->starts_at);
+            $this->sell($kasir, [[$teh->baseUnit(), 1]]);
+        });
 
         $component = Livewire::actingAs($this->owner)->test(Promos::class)->call('delete', $promo->id)->assertHasErrors('promo');
 
-        $this->assertSame(__(':name has sales, so it cannot be deleted. You can end it early.', ['name' => 'Promo Jalan']), $component->errors()->first('promo'));
+        $this->assertSame(__(':name has started, so it cannot be deleted, only ended.', ['name' => 'Promo Jalan']), $component->errors()->first('promo'));
         $this->assertModelExists($promo);
     }
 

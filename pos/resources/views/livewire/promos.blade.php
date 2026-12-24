@@ -90,8 +90,8 @@
                                                 @if ($running)
                                                     <button type="button" wire:click="confirmEnd({{ $promo->id }})" aria-label="{{ __('End now: :name', ['name' => $promo->name]) }}" class="tk-btn tk-btn--secondary h-11">{{ __('End now') }}</button>
                                                 @endif
-                                                {{-- PROMO-2: a promo with sales is ended, never deleted. --}}
-                                                @unless ($promo->sale_items_exists)
+                                                {{-- PROMO-2: a promo that has started is ended, never deleted. --}}
+                                                @unless ($promo->hasStarted())
                                                     <button type="button" wire:click="confirmDelete({{ $promo->id }})" aria-label="{{ __('Delete :name', ['name' => $promo->name]) }}"
                                                         class="tk-btn tk-btn--ghost h-11 text-danger">{{ __('Delete') }}</button>
                                                 @endunless

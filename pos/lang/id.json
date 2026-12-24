@@ -346,7 +346,7 @@
     "Enter a percentage above 0 and up to 100, such as 10 or 12,5.": "Masukkan persentase di atas 0 sampai 100, misalnya 10 atau 12,5.",
     "Promo saved. The promo price is below cost for: :products.": "Promo disimpan. Harga promo di bawah harga modal untuk: :products.",
     "Only a running promo can be ended early.": "Hanya promo yang sedang berjalan yang bisa diakhiri lebih awal.",
-    ":name has sales, so it cannot be deleted. You can end it early.": ":name sudah punya penjualan, jadi tidak bisa dihapus. Anda bisa mengakhirinya lebih awal.",
+    ":name has started, so it cannot be deleted, only ended.": ":name sudah pernah berjalan, jadi tidak bisa dihapus, hanya bisa diakhiri.",
     "Promos": "Promo",
     "Add promo": "Buat promo",
     "No promos yet.": "Belum ada promo.",

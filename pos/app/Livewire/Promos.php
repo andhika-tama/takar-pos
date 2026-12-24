@@ -172,13 +172,14 @@ class Promos extends Component
         $this->confirmingId = Promo::findOrFail($id)->id;
     }
 
+    /** PROMO-2: once started it is only ended: a till that is still offline may hold sales at its price. */
     public function delete(int $id): void
     {
         $promo = Promo::findOrFail($id);
         $this->cancel();
 
-        $refused = __(':name has sales, so it cannot be deleted. You can end it early.', ['name' => $promo->name]);
-        if ($promo->saleItems()->exists()) {
+        $refused = __(':name has started, so it cannot be deleted, only ended.', ['name' => $promo->name]);
+        if ($promo->hasStarted()) {
             $this->addError('promo', $refused);
 
             return;
@@ -187,7 +188,7 @@ class Promos extends Component
         try {
             DB::transaction(fn () => $promo->delete());
         } catch (QueryException $e) {
-            // A sale landed since the check: the foreign key refuses (23001 from PostgreSQL 18, 23503 before).
+            // It started and sold since the check: the foreign key refuses (23001 from PostgreSQL 18, 23503 before).
             if (! in_array($e->getCode(), ['23001', '23503'], true)) {
                 throw $e;
             }
