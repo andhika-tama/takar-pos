@@ -332,7 +332,7 @@
                                     <span>{!! __(':warning as proof of payment. Wait for the notification.', ['warning' => '<b>'.e(__('Do not accept a screenshot')).'</b>']) !!}</span>
                                 </p>
                                 <div :class="unsettled && 'short:hidden'" class="tk-field short:gap-1">
-                                    <label for="pay-reference">{{ __('Reference or last 4 digits (optional)') }}</label>
+                                    <label for="pay-reference" class="short:text-body-sm">{{ __('Reference or last 4 digits (optional)') }}</label>
                                     <input id="pay-reference" type="text" x-model="reference" maxlength="32" autocomplete="off" placeholder="{{ __('e.g. 4821') }}" class="tk-input placeholder:text-fg-muted">
                                 </div>
                             </div>
